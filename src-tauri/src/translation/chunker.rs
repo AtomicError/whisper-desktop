@@ -37,6 +37,7 @@ pub fn chunk_byte_budget(context_limit_tokens: usize) -> usize {
     budget_bytes.saturating_sub(margin).max(256)
 }
 
+#[cfg(test)]
 pub fn chunk_dialogues(
     entries: &[(usize, String)],
     context_limit_tokens: usize,
