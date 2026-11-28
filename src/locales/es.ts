@@ -467,7 +467,10 @@ export const es: Translations = {
     batchAuto30: '30 (Auto)',
     checkpointResumable: 'Progreso guardado: {done} / {total} líneas',
     startFresh: 'Empezar de cero',
-    checkpointClearedToast: 'Punto de control borrado. La próxima ejecución comenzará desde el inicio.'
+    checkpointClearedToast: 'Punto de control borrado. La próxima ejecución comenzará desde el inicio.',
+    searchPlaceholder: 'Buscar en subtítulos originales o traducidos...',
+    searchNoMatches: 'No hay líneas de subtítulos coincidentes',
+    searchMatchCount: '{matched} / {total}'
   },
   hardsub: {
     title: 'Estudio de Hardsub',

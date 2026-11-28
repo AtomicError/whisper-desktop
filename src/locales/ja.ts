@@ -467,7 +467,10 @@ export const ja: Translations = {
     batchAuto30: '30 (自動)',
     checkpointResumable: '保存済みチェックポイント: {done} / {total} 行',
     startFresh: '最初からやり直す',
-    checkpointClearedToast: '翻訳チェックポイントを削除しました。次回は最初から実行されます。'
+    checkpointClearedToast: '翻訳チェックポイントを削除しました。次回は最初から実行されます。',
+    searchPlaceholder: '原文または翻訳字幕を検索...',
+    searchNoMatches: '一致する字幕行がありません',
+    searchMatchCount: '{matched} / {total}'
   },
   hardsub: {
     title: '字幕焼き込みスタジオ',

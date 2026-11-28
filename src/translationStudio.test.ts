@@ -3785,6 +3785,385 @@ describe('Phase 2 Translation Setup parity controls', () => {
       (globalThis as any).window = origWin;
     }
   });
+
+  it('provides dual-pane cue search with Persian/Arabic normalization, safe mark highlights, empty notice, and keyboard skipping', async () => {
+    const {
+      normalizeSearchText,
+      matchesNormalizedSearch,
+      findNormalizedMatchRanges,
+      renderHighlightedText,
+    } = await import('./modules/searchHelpers');
+
+    expect(normalizeSearchText('  مي‌روم  ١٢  ')).toBe('میروم 12');
+    expect(matchesNormalizedSearch('من به خانه می‌روم', 'میروم')).toBe(true);
+    expect(matchesNormalizedSearch('من به خانه می‌روم', 'می روم')).toBe(true);
+    expect(matchesNormalizedSearch('Hello World', 'helloworld')).toBe(true);
+    expect(matchesNormalizedSearch('ab', 'a ')).toBe(true);
+    expect(matchesNormalizedSearch('xy', 'x ')).toBe(true);
+    expect(findNormalizedMatchRanges('من به خانه می‌روم', 'میروم')).toEqual([[11, 17]]);
+    expect(findNormalizedMatchRanges('😀 می‌روم 😀', 'میروم')).toEqual([[3, 9]]);
+    expect(findNormalizedMatchRanges('İstanbul', 'i')).toEqual([[0, 1], [1, 1]].slice(0, 1));
+    expect(findNormalizedMatchRanges('İİ', 'i')).toEqual([[0, 2]]);
+
+    // XSS-safe highlight rendering uses <mark> and text nodes without executing HTML tags
+    const html = loadSourceFile('views/translate.html');
+    const css = loadSourceFile('styles/views/translate.css');
+    expect(html).toContain('id="translate-search-bar"');
+    expect(html).toContain('id="translate-search-input"');
+    expect(html).toContain('id="translate-search-count"');
+    expect(html).toContain('id="btn-clear-translate-search"');
+    expect(css).toContain('.translate-search-bar');
+    expect(css).toContain('.translate-search-bar .translate-search-input');
+    expect(css).not.toContain('padding-inline-end: 108px');
+    expect(css).toMatch(/\.translate-search-mark[\s\S]*?padding:\s*0;/);
+    expect(css).toContain('.translate-search-empty');
+    expect(css).toContain('.translate-search-empty-btn:focus-visible');
+
+    const origDoc = (globalThis as any).document;
+    const origWin = (globalThis as any).window;
+
+    function createSearchDomEl(tag: string, id = '') {
+      const listeners: Record<string, Array<(e: any) => void>> = {};
+      const attrs = new Map<string, string>();
+      const classes = new Set<string>();
+      const children: any[] = [];
+      let _text = '';
+      const el: any = {
+        tagName: tag.toUpperCase(),
+        nodeType: 1,
+        id,
+        dataset: {} as Record<string, string>,
+        style: {} as Record<string, string>,
+        disabled: false,
+        value: '',
+        tabIndex: 0,
+        parentElement: null as any,
+        children,
+        classList: {
+          add: (...c: string[]) => c.forEach(x => classes.add(x)),
+          remove: (...c: string[]) => c.forEach(x => classes.delete(x)),
+          toggle: (c: string, force?: boolean) => {
+            const on = force !== undefined ? force : !classes.has(c);
+            if (on) classes.add(c);
+            else classes.delete(c);
+            return on;
+          },
+          contains: (c: string) => classes.has(c),
+        },
+        setAttribute: (k: string, v: string) => attrs.set(k, String(v)),
+        getAttribute: (k: string) => attrs.get(k) ?? null,
+        removeAttribute: (k: string) => attrs.delete(k),
+        addEventListener: (evt: string, fn: (e: any) => void) => {
+          listeners[evt] = listeners[evt] || [];
+          listeners[evt].push(fn);
+        },
+        removeEventListener: (evt: string, fn: (e: any) => void) => {
+          if (!listeners[evt]) return;
+          listeners[evt] = listeners[evt].filter(x => x !== fn);
+        },
+        dispatchEvent: (e: any) => {
+          for (const fn of listeners[e.type] || []) fn(e);
+        },
+        focus: vi.fn(),
+        blur: vi.fn(),
+        remove: () => {
+          if (el.parentElement) {
+            const idx = el.parentElement.children.indexOf(el);
+            if (idx >= 0) el.parentElement.children.splice(idx, 1);
+            el.parentElement = null;
+          }
+        },
+        appendChild: (child: any) => {
+          if (child?.nodeType === 11 && Array.isArray(child.children)) {
+            for (const c of child.children) el.appendChild(c);
+            return child;
+          }
+          child.parentElement = el;
+          children.push(child);
+          return child;
+        },
+        replaceChildren: (...nodes: any[]) => {
+          children.length = 0;
+          for (const n of nodes) el.appendChild(n);
+        },
+        querySelectorAll: (selector: string): any[] => {
+          const results: any[] = [];
+          const walk = (node: any) => {
+            for (const c of node.children || []) {
+              if (c.nodeType === 1) {
+                if (selector.startsWith('.') && c.classList?.contains(selector.slice(1))) {
+                  results.push(c);
+                }
+                walk(c);
+              }
+            }
+          };
+          walk(el);
+          return results;
+        },
+        querySelector: (selector: string): any => el.querySelectorAll(selector)[0] ?? null,
+        closest: (selector: string): any => {
+          let cur: any = el;
+          while (cur) {
+            if (selector.startsWith('.') && cur.classList?.contains(selector.slice(1))) return cur;
+            cur = cur.parentElement;
+          }
+          return null;
+        },
+        get nextElementSibling() {
+          if (!el.parentElement) return null;
+          const idx = el.parentElement.children.indexOf(el);
+          return idx >= 0 && idx + 1 < el.parentElement.children.length
+            ? el.parentElement.children[idx + 1]
+            : null;
+        },
+        get previousElementSibling() {
+          if (!el.parentElement) return null;
+          const idx = el.parentElement.children.indexOf(el);
+          return idx > 0 ? el.parentElement.children[idx - 1] : null;
+        },
+        get className() {
+          return Array.from(classes).join(' ');
+        },
+        set className(val: string) {
+          classes.clear();
+          val.split(/\s+/).filter(Boolean).forEach(c => classes.add(c));
+        },
+        get textContent() {
+          if (children.length > 0) return children.map(c => c.textContent ?? '').join('');
+          return _text;
+        },
+        set textContent(val: string) {
+          children.length = 0;
+          _text = String(val ?? '');
+        },
+        set innerHTML(val: string) {
+          if (!val) children.length = 0;
+        },
+      };
+      return el;
+    }
+
+    const byId = new Map<string, any>();
+    for (const id of [
+      'translate-search-bar',
+      'translate-search-input',
+      'translate-search-count',
+      'btn-clear-translate-search',
+      'translate-source-cues-list',
+      'translate-target-cues-list',
+      'translate-source-count',
+      'translate-target-count',
+      'translate-preview-grid',
+      'translate-source-pane',
+      'translate-target-pane',
+      'btn-view-split',
+      'btn-view-source',
+      'btn-view-target',
+    ]) {
+      const tag = id.includes('input') ? 'input' : id.startsWith('btn-') ? 'button' : 'div';
+      byId.set(id, createSearchDomEl(tag, id));
+    }
+
+    try {
+      (globalThis as any).document = {
+        ...origDoc,
+        readyState: 'complete',
+        documentElement: { getAttribute: () => 'ltr' },
+        getElementById: (id: string) => byId.get(id) ?? null,
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        createElement: (tag: string) => createSearchDomEl(tag),
+        createTextNode: (text: string) => ({ nodeType: 3, textContent: text }),
+        createDocumentFragment: () => ({ nodeType: 11, children: [] as any[], appendChild(c: any) { this.children.push(c); return c; } }),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      };
+      (globalThis as any).window = {
+        ...origWin,
+        __TAURI__: { core: { invoke } },
+        applyDynamicDirection: vi.fn(),
+      };
+
+      // Highlight helper preserves dangerous characters safely as text inside <mark>
+      const markHost = createSearchDomEl('div');
+      renderHighlightedText(markHost, '<script>alert(1)</script> world', 'world');
+      expect(markHost.textContent).toBe('<script>alert(1)</script> world');
+      expect(markHost.querySelectorAll('.translate-search-mark').length).toBe(1);
+      expect(markHost.querySelectorAll('.translate-search-mark')[0].textContent).toBe('world');
+
+      // Fallback without DocumentFragment or replaceChildren still highlights safely
+      const origCreateDocFrag = (globalThis as any).document.createDocumentFragment;
+      (globalThis as any).document.createDocumentFragment = undefined;
+      const noFragHost = createSearchDomEl('div');
+      delete noFragHost.replaceChildren;
+      renderHighlightedText(noFragHost, 'Hello 😀 world', 'world');
+      expect(noFragHost.textContent).toBe('Hello 😀 world');
+      expect(noFragHost.querySelectorAll('.translate-search-mark')[0].textContent).toBe('world');
+      (globalThis as any).document.createDocumentFragment = origCreateDocFrag;
+
+      const controller = new TranslationStudioController();
+      const searchInput = byId.get('translate-search-input');
+      const searchBar = byId.get('translate-search-bar');
+      const searchCount = byId.get('translate-search-count');
+      const clearBtn = byId.get('btn-clear-translate-search');
+      const sourceList = byId.get('translate-source-cues-list');
+      const targetList = byId.get('translate-target-cues-list');
+
+      // Disabled when no cues loaded
+      (controller as any).updateActionButtons();
+      expect(searchInput.disabled).toBe(true);
+
+      // Populate source and translated cues
+      controller.state.sourceCues = [
+        { id: 1, startMs: 0, endMs: 1000, startTimeStr: '00:00:00,000', endTimeStr: '00:00:01,000', text: 'First alpha line' },
+        { id: 2, startMs: 1000, endMs: 2000, startTimeStr: '00:00:01,000', endTimeStr: '00:00:02,000', text: 'Second beta line' },
+        { id: 3, startMs: 2000, endMs: 3000, startTimeStr: '00:00:02,000', endTimeStr: '00:00:03,000', text: 'Third alpha closing' },
+      ];
+      controller.state.translatedCues = [
+        { id: 1, startMs: 0, endMs: 1000, startTimeStr: '00:00:00,000', endTimeStr: '00:00:01,000', text: 'خط اول' },
+        { id: 2, startMs: 1000, endMs: 2000, startTimeStr: '00:00:01,000', endTimeStr: '00:00:02,000', text: 'خط دوم می‌روم' },
+        { id: 3, startMs: 2000, endMs: 3000, startTimeStr: '00:00:02,000', endTimeStr: '00:00:03,000', text: 'خط سوم' },
+      ];
+      (controller as any).renderSourceCues(false);
+      (controller as any).renderTargetCues(false);
+      controller.applySearchFilter();
+      (controller as any).updateActionButtons();
+      expect(searchInput.disabled).toBe(false);
+
+      // Split mode searches across both source and translated cues and keeps pairs aligned
+      controller.setSearchQuery('میروم');
+      expect(searchBar.classList.contains('has-query')).toBe(true);
+      expect(clearBtn.style.display).toBe('inline-flex');
+      expect(searchCount.style.display).toBe('inline-flex');
+      expect(searchCount.textContent).toBe('1 / 3');
+
+      const srcItems = sourceList.querySelectorAll('.translate-cue-item');
+      const tgtItems = targetList.querySelectorAll('.translate-cue-item');
+      expect(srcItems.map((el: any) => el.style.display)).toEqual(['none', '', 'none']);
+      expect(tgtItems.map((el: any) => el.style.display)).toEqual(['none', '', 'none']);
+      expect(tgtItems[1].querySelectorAll('.translate-search-mark')[0].textContent).toBe('می‌روم');
+
+      // Target view mode matches against translated cues only; cue ID/timestamp search works too
+      controller.setViewMode('target');
+      expect(searchCount.textContent).toBe('1 / 3');
+      controller.setSearchQuery('#3');
+      expect(searchCount.textContent).toBe('1 / 3');
+      expect(tgtItems.map((el: any) => el.style.display)).toEqual(['none', 'none', '']);
+
+      // Switching to source mode recalculates match against source cues only (0 matches for 'میروم')
+      controller.setSearchQuery('میروم');
+      controller.setViewMode('source');
+      expect(searchCount.textContent).toBe('0 / 3');
+      expect(searchCount.classList.contains('is-empty')).toBe(true);
+      expect(sourceList.querySelectorAll('.translate-search-empty').length).toBe(1);
+
+      // Clicking clear button inside empty notice resets search
+      const emptyClearBtn = sourceList.querySelector('.translate-search-empty-btn');
+      expect(emptyClearBtn).toBeTruthy();
+      sourceList.dispatchEvent({ type: 'click', target: emptyClearBtn });
+      expect(searchInput.value).toBe('');
+      expect(sourceList.querySelectorAll('.translate-search-empty').length).toBe(0);
+
+      // Debounced input event filters after debounce window
+      vi.useFakeTimers();
+      try {
+        searchInput.value = 'beta';
+        searchInput.dispatchEvent({ type: 'input' });
+        expect(searchBar.classList.contains('has-query')).toBe(true);
+        expect(srcItems.map((el: any) => el.style.display)).toEqual(['', '', '']);
+        vi.advanceTimersByTime(100);
+        expect(srcItems.map((el: any) => el.style.display)).toEqual(['none', '', 'none']);
+      } finally {
+        vi.useRealTimers();
+      }
+
+      // Switching back to split and searching 'alpha' highlights cues 1 and 3 and skips hidden cue 2 on ArrowDown/ArrowUp/Home/End
+      controller.setViewMode('split');
+      controller.setSearchQuery('alpha');
+      expect(searchCount.textContent).toBe('2 / 3');
+      expect(srcItems.map((el: any) => el.style.display)).toEqual(['', 'none', '']);
+      expect(srcItems[0].querySelectorAll('.translate-search-mark')[0].textContent).toBe('alpha');
+
+      const makeNavKey = (key: string, target: any) => ({
+        type: 'keydown',
+        key,
+        defaultPrevented: false,
+        isComposing: false,
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+        target,
+        preventDefault: vi.fn(),
+      });
+      sourceList.dispatchEvent(makeNavKey('ArrowDown', srcItems[0]));
+      expect(srcItems[2].focus).toHaveBeenCalledTimes(1);
+      expect(srcItems[1].focus).not.toHaveBeenCalled();
+
+      sourceList.dispatchEvent(makeNavKey('ArrowUp', srcItems[2]));
+      expect(srcItems[0].focus).toHaveBeenCalledTimes(1);
+
+      sourceList.dispatchEvent(makeNavKey('End', srcItems[0]));
+      expect(srcItems[2].focus).toHaveBeenCalledTimes(2);
+
+      sourceList.dispatchEvent(makeNavKey('Home', srcItems[2]));
+      expect(srcItems[0].focus).toHaveBeenCalledTimes(2);
+
+      // Escape while IME is composing does NOT clear query
+      searchInput.dispatchEvent({
+        type: 'keydown',
+        key: 'Escape',
+        isComposing: true,
+        preventDefault: vi.fn(),
+        stopPropagation: vi.fn(),
+      });
+      expect(searchInput.value).toBe('alpha');
+
+      // Escape clears non-empty query first, then blurs on second Escape
+      searchInput.dispatchEvent({ type: 'keydown', key: 'Escape', isComposing: false, preventDefault: vi.fn(), stopPropagation: vi.fn() });
+      expect(searchInput.value).toBe('');
+      expect(searchCount.style.display).toBe('none');
+      expect(srcItems.map((el: any) => el.style.display)).toEqual(['', '', '']);
+      expect(srcItems[0].querySelectorAll('.translate-search-mark').length).toBe(0);
+
+      searchInput.dispatchEvent({ type: 'keydown', key: 'Escape', isComposing: false, preventDefault: vi.fn(), stopPropagation: vi.fn() });
+      expect(searchInput.blur).toHaveBeenCalledTimes(1);
+
+      // Inline clear button clears query and focuses input
+      controller.setSearchQuery('alpha');
+      clearBtn.dispatchEvent({ type: 'click' });
+      expect(searchInput.value).toBe('');
+      expect(searchInput.focus).toHaveBeenCalledTimes(2);
+
+      // Handles 2000+ cues cleanly without errors
+      const bulkCues = Array.from({ length: 2200 }, (_, i) => ({
+        id: i + 1,
+        startMs: i * 1000,
+        endMs: (i + 1) * 1000,
+        startTimeStr: '00:00:00,000',
+        endTimeStr: '00:00:01,000',
+        text: i === 1500 ? 'Needle line two thousand' : `Line number ${i + 1}`,
+      }));
+      controller.state.sourceCues = bulkCues;
+      controller.state.translatedCues = [];
+      (controller as any).renderSourceCues(false);
+      (controller as any).renderTargetCues(false);
+      controller.setSearchQuery('Needle');
+      expect(searchCount.textContent).toBe('1 / 2,200');
+
+      // clearLoadedSubtitle resets active query and disables input
+      controller.clearLoadedSubtitle();
+      expect(searchInput.value).toBe('');
+      expect(searchInput.disabled).toBe(true);
+      expect(searchBar.classList.contains('has-query')).toBe(false);
+
+      controller.dispose();
+    } finally {
+      (globalThis as any).document = origDoc;
+      (globalThis as any).window = origWin;
+    }
+  });
 });
 
 

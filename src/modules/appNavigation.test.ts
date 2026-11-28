@@ -470,5 +470,48 @@ describe('appNavigation module', () => {
       (docListeners['keydown'] || []).forEach(cb => cb(slashEvent));
       expect(searchInput.focus).toHaveBeenCalledTimes(1);
     });
+
+    it('focuses #translate-search-input on Ctrl+F or / in translate view only when enabled', () => {
+      const searchInput = new MockElement('INPUT') as any;
+      searchInput.id = 'translate-search-input';
+      searchInput.offsetParent = {};
+      searchInput.disabled = true;
+      searchInput.focus = vi.fn();
+      searchInput.select = vi.fn();
+      domMap.set('translate-search-input', searchInput);
+
+      const docListeners: Record<string, ((e: any) => void)[]> = {};
+      (globalThis as any).document.addEventListener = (type: string, cb: (e: any) => void) => {
+        docListeners[type] = docListeners[type] || [];
+        docListeners[type].push(cb);
+      };
+
+      setActiveView('translate');
+      setupSearchShortcuts();
+
+      const slashEvent = { key: '/', ctrlKey: false, metaKey: false, altKey: false, target: null, preventDefault: vi.fn() };
+      const ctrlFEvent = { key: 'f', ctrlKey: true, metaKey: false, altKey: false, target: null, preventDefault: vi.fn() };
+      (docListeners['keydown'] || []).forEach(cb => {
+        cb(slashEvent);
+        cb(ctrlFEvent);
+      });
+      expect(searchInput.focus).not.toHaveBeenCalled();
+
+      searchInput.disabled = false;
+      (docListeners['keydown'] || []).forEach(cb => cb(ctrlFEvent));
+      expect(searchInput.focus).toHaveBeenCalledTimes(1);
+      expect(searchInput.select).toHaveBeenCalledTimes(1);
+
+      // '/' also focuses when enabled and no modal is open
+      (docListeners['keydown'] || []).forEach(cb => cb(slashEvent));
+      expect(searchInput.focus).toHaveBeenCalledTimes(2);
+
+      // Does not steal focus when a modal is open
+      const origQs = (globalThis as any).document.querySelector;
+      (globalThis as any).document.querySelector = (sel: string) =>
+        sel.includes('shortcuts-modal-overlay') ? new MockElement('DIV') : origQs(sel);
+      (docListeners['keydown'] || []).forEach(cb => cb(ctrlFEvent));
+      expect(searchInput.focus).toHaveBeenCalledTimes(2);
+    });
   });
 });

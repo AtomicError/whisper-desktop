@@ -467,7 +467,10 @@ export const ru: Translations = {
     batchAuto30: '30 (Авто)',
     checkpointResumable: 'Сохранен прогресс: {done} / {total} строк',
     startFresh: 'Начать заново',
-    checkpointClearedToast: 'Контрольная точка перевода очищена. Следующий запуск начнется с начала.'
+    checkpointClearedToast: 'Контрольная точка перевода очищена. Следующий запуск начнется с начала.',
+    searchPlaceholder: 'Поиск по исходным или переведённым субтитрам...',
+    searchNoMatches: 'Подходящие строки субтитров не найдены',
+    searchMatchCount: '{matched} / {total}'
   },
   hardsub: {
     title: 'Студия хардсаба',

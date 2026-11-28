@@ -465,7 +465,10 @@ export const en = {
     batchAuto30: '30 (Auto)',
     checkpointResumable: 'Saved checkpoint: {done} / {total} lines',
     startFresh: 'Start Fresh',
-    checkpointClearedToast: 'Translation checkpoint cleared. Next run will start fresh.'
+    checkpointClearedToast: 'Translation checkpoint cleared. Next run will start fresh.',
+    searchPlaceholder: 'Search original or translated subtitles...',
+    searchNoMatches: 'No matching subtitle cues',
+    searchMatchCount: '{matched} / {total}'
   },
   hardsub: {
     title: 'Hardsub Studio',

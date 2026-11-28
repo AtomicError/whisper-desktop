@@ -467,7 +467,10 @@ export const zh: Translations = {
     batchAuto30: '30 (自动)',
     checkpointResumable: '已保存断点: {done} / {total} 行',
     startFresh: '重新开始',
-    checkpointClearedToast: '已清除翻译断点，下次运行将从头开始。'
+    checkpointClearedToast: '已清除翻译断点，下次运行将从头开始。',
+    searchPlaceholder: '搜索原文或译文字幕...',
+    searchNoMatches: '未找到匹配的字幕行',
+    searchMatchCount: '{matched} / {total}'
   },
   hardsub: {
     title: '视频压制工作室',

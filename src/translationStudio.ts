@@ -13,6 +13,7 @@ import { formatTokensShort } from './i18n/formatters';
 import { copyToClipboard, openFileInEditor } from './modules/nativeWindow';
 import { hardsubController } from './hardsub';
 import { readProviders, writeProviders, isModelIdMatch, isModelReasoningSupported, type ProviderConfig, type ModelObject } from './modules/providerHelpers';
+import { matchesNormalizedSearch, normalizeSearchText, renderHighlightedText } from './modules/searchHelpers';
 import {
   clampIntSettingValue,
   clampFloatSettingValue,
@@ -382,6 +383,13 @@ export class TranslationStudioController {
   private btnViewTarget: HTMLButtonElement | null = null;
   private btnSendToHardsub: HTMLButtonElement | null = null;
   private btnShortcuts: HTMLButtonElement | null = null;
+  private searchBar: HTMLElement | null = null;
+  private searchInput: HTMLInputElement | null = null;
+  private searchCountBadge: HTMLElement | null = null;
+  private btnClearSearch: HTMLButtonElement | null = null;
+  private searchQuery = '';
+  private searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private cueNormCache = new WeakMap<SubtitleCue, { text: string; textNoSpace: string; meta: string; metaNoSpace: string }>();
 
   private activeScrollDriver: HTMLElement | null = null;
   private isScrollingThrottled: boolean = false;
@@ -554,6 +562,10 @@ export class TranslationStudioController {
     this.btnViewTarget = document.getElementById('btn-view-target') as HTMLButtonElement;
     this.btnSendToHardsub = document.getElementById('btn-send-to-hardsub') as HTMLButtonElement;
     this.btnShortcuts = document.getElementById('btn-translate-shortcuts') as HTMLButtonElement | null;
+    this.searchBar = document.getElementById('translate-search-bar');
+    this.searchInput = document.getElementById('translate-search-input') as HTMLInputElement | null;
+    this.searchCountBadge = document.getElementById('translate-search-count');
+    this.btnClearSearch = document.getElementById('btn-clear-translate-search') as HTMLButtonElement | null;
   }
 
   private bindListener(
@@ -911,6 +923,37 @@ export class TranslationStudioController {
       }
     });
 
+    this.bindListener(this.searchInput, 'input', () => {
+      if (!this.searchInput) return;
+      this.scheduleSearchQuery(this.searchInput.value);
+    });
+    this.bindListener(this.searchInput, 'keydown', (e: Event) => {
+      const kb = e as KeyboardEvent;
+      if (kb.isComposing) return;
+      if (kb.key === 'Escape') {
+        if (this.searchQuery || this.searchInput?.value) {
+          kb.preventDefault();
+          kb.stopPropagation();
+          this.setSearchQuery('');
+        } else {
+          this.searchInput?.blur?.();
+        }
+      }
+    });
+    this.bindListener(this.btnClearSearch, 'click', () => {
+      this.setSearchQuery('');
+      this.searchInput?.focus?.();
+    });
+    const onEmptySearchAction = (e: Event) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest?.('.translate-search-empty-btn')) {
+        this.setSearchQuery('');
+        this.searchInput?.focus?.();
+      }
+    };
+    this.bindListener(this.sourceList, 'click', onEmptySearchAction);
+    this.bindListener(this.targetList, 'click', onEmptySearchAction);
+
     this.setupSynchronizedScrolling();
     this.setupSynchronizedHighlighting();
     this.setupStudioShortcuts();
@@ -977,7 +1020,9 @@ export class TranslationStudioController {
 
     const pickItems = (list: HTMLElement | null) =>
       (list && typeof list.querySelectorAll === 'function')
-        ? list.querySelectorAll('.translate-cue-item')
+        ? Array.from(list.querySelectorAll('.translate-cue-item')).filter(
+            (el) => (el as HTMLElement).style?.display !== 'none'
+          ) as HTMLElement[]
         : null;
 
     const preferredItems = pickItems(this.state.viewMode === 'target' ? this.targetList : this.sourceList);
@@ -986,7 +1031,7 @@ export class TranslationStudioController {
       : (this.state.viewMode === 'split' ? pickItems(this.targetList) : null);
     if (!items || items.length === 0) return;
 
-    const cue = (e.key === 'ArrowDown' ? items[0] : items[items.length - 1]) as HTMLElement;
+    const cue = e.key === 'ArrowDown' ? items[0] : items[items.length - 1];
     e.preventDefault();
     cue.focus?.();
     const owningList = cue.parentElement === this.targetList
@@ -1198,29 +1243,43 @@ export class TranslationStudioController {
       if (!target) return;
 
       if (e.key === 'ArrowDown') {
-        const next = target.nextElementSibling as HTMLElement | null;
+        let next = target.nextElementSibling as HTMLElement | null;
+        while (next && (!next.classList?.contains('translate-cue-item') || next.style?.display === 'none')) {
+          next = next.nextElementSibling as HTMLElement | null;
+        }
         if (next && next.classList.contains('translate-cue-item')) {
           e.preventDefault();
           focusMovedCue(next);
         }
       } else if (e.key === 'ArrowUp') {
-        const prev = target.previousElementSibling as HTMLElement | null;
+        let prev = target.previousElementSibling as HTMLElement | null;
+        while (prev && (!prev.classList?.contains('translate-cue-item') || prev.style?.display === 'none')) {
+          prev = prev.previousElementSibling as HTMLElement | null;
+        }
         if (prev && prev.classList.contains('translate-cue-item')) {
           e.preventDefault();
           focusMovedCue(prev);
         }
       } else if (e.key === 'Home') {
         const parent = target.parentElement;
-        const first = parent?.querySelector('.translate-cue-item') as HTMLElement | null;
+        const first = parent
+          ? (Array.from(parent.querySelectorAll('.translate-cue-item')).find(
+              (el) => (el as HTMLElement).style?.display !== 'none'
+            ) as HTMLElement | undefined)
+          : undefined;
         if (first) {
           e.preventDefault();
           focusMovedCue(first);
         }
       } else if (e.key === 'End') {
         const parent = target.parentElement;
-        const items = parent?.querySelectorAll('.translate-cue-item');
-        if (items && items.length > 0) {
-          const last = items[items.length - 1] as HTMLElement;
+        const items = parent
+          ? (Array.from(parent.querySelectorAll('.translate-cue-item')).filter(
+              (el) => (el as HTMLElement).style?.display !== 'none'
+            ) as HTMLElement[])
+          : [];
+        if (items.length > 0) {
+          const last = items[items.length - 1];
           e.preventDefault();
           focusMovedCue(last);
         }
@@ -1234,13 +1293,13 @@ export class TranslationStudioController {
             const shouldJumpToSource = isRtl ? (e.key === 'ArrowRight' && !isSource) : (e.key === 'ArrowLeft' && !isSource);
             if (shouldJumpToTarget) {
               const counterpart = document.getElementById(`translate-target-cue-${cueId}`);
-              if (counterpart) {
+              if (counterpart && counterpart.style?.display !== 'none') {
                 e.preventDefault();
                 focusMovedCue(counterpart);
               }
             } else if (shouldJumpToSource) {
               const counterpart = document.getElementById(`translate-source-cue-${cueId}`);
-              if (counterpart) {
+              if (counterpart && counterpart.style?.display !== 'none') {
                 e.preventDefault();
                 focusMovedCue(counterpart);
               }
@@ -1474,9 +1533,11 @@ export class TranslationStudioController {
       this.clearProgressMeta();
       this.setStatusBadge('translate.statusReady', '');
 
+      this.resetSearchState();
       this.updateSubtitleInfoUI();
-      this.renderSourceCues();
-      this.renderTargetCues();
+      this.renderSourceCues(false);
+      this.renderTargetCues(false);
+      this.applySearchFilter();
       if (this.sourceList) this.sourceList.scrollTop = 0;
       if (this.targetList) this.targetList.scrollTop = 0;
       this.updateActionButtons();
@@ -1538,10 +1599,12 @@ export class TranslationStudioController {
     this.clearProgressMeta();
     this.setStatusBadge('translate.statusReady', '');
 
+    this.resetSearchState();
     this.updateSubtitleInfoUI();
     this.updateCheckpointBannerUI();
-    this.renderSourceCues();
-    this.renderTargetCues();
+    this.renderSourceCues(false);
+    this.renderTargetCues(false);
+    this.applySearchFilter();
     if (this.sourceList) this.sourceList.scrollTop = 0;
     if (this.targetList) this.targetList.scrollTop = 0;
     this.updateActionButtons();
@@ -2767,16 +2830,258 @@ export class TranslationStudioController {
     listEl.innerHTML = html;
   }
 
-  private renderSourceCues() {
+  private clearSearchDebounce() {
+    if (this.searchDebounceTimer) {
+      clearTimeout(this.searchDebounceTimer);
+      this.searchDebounceTimer = null;
+    }
+  }
+
+  private resetSearchState() {
+    this.clearSearchDebounce();
+    this.searchQuery = '';
+    if (this.searchInput) {
+      this.searchInput.value = '';
+      (window as any).applyDynamicDirection?.(this.searchInput);
+    }
+    this.searchBar?.classList?.remove('has-query');
+    if (this.searchCountBadge) {
+      this.searchCountBadge.textContent = '';
+      this.searchCountBadge.style.display = 'none';
+      this.searchCountBadge.classList?.remove('is-empty');
+    }
+    if (this.btnClearSearch) {
+      this.btnClearSearch.style.display = 'none';
+    }
+  }
+
+  private scheduleSearchQuery(query: string) {
+    const nextQuery = typeof query === 'string' ? query : '';
+    this.clearSearchDebounce();
+    if (!normalizeSearchText(nextQuery)) {
+      this.setSearchQuery(nextQuery);
+      return;
+    }
+    this.searchQuery = nextQuery;
+    this.searchBar?.classList?.toggle('has-query', nextQuery.length > 0);
+    if (this.btnClearSearch) {
+      this.btnClearSearch.style.display = nextQuery.length > 0 ? 'inline-flex' : 'none';
+    }
+    if (this.searchInput) {
+      (window as any).applyDynamicDirection?.(this.searchInput);
+    }
+    this.searchDebounceTimer = setTimeout(() => {
+      this.searchDebounceTimer = null;
+      if (!this.isDisposed) {
+        this.applySearchFilter();
+      }
+    }, 90);
+  }
+
+  public setSearchQuery(query: string) {
+    this.clearSearchDebounce();
+    this.searchQuery = typeof query === 'string' ? query : '';
+    if (this.searchInput && this.searchInput.value !== this.searchQuery) {
+      this.searchInput.value = this.searchQuery;
+    }
+    if (this.searchInput) {
+      (window as any).applyDynamicDirection?.(this.searchInput);
+    }
+    this.applySearchFilter();
+  }
+
+  private getNormalizedCueEntry(cue: SubtitleCue) {
+    let cached = this.cueNormCache.get(cue);
+    if (!cached) {
+      const text = normalizeSearchText(cue.text);
+      const rawMeta = [
+        `#${cue.id}`,
+        cue.startTimeStr || '',
+        cue.endTimeStr || '',
+      ].filter(Boolean).join(' ');
+      const meta = normalizeSearchText(rawMeta);
+      cached = {
+        text,
+        textNoSpace: text.replace(/\s+/g, ''),
+        meta,
+        metaNoSpace: meta.replace(/\s+/g, ''),
+      };
+      this.cueNormCache.set(cue, cached);
+    }
+    return cached;
+  }
+
+  private cueMatchesNormalizedQuery(
+    cue: SubtitleCue | undefined,
+    normQuery: string,
+    queryNoSpace: string
+  ): boolean {
+    if (!cue) return false;
+    const entry = this.getNormalizedCueEntry(cue);
+    if (entry.text.includes(normQuery)) return true;
+    if (queryNoSpace.length >= 2 && entry.textNoSpace.includes(queryNoSpace)) return true;
+    if (entry.meta.includes(normQuery)) return true;
+    return queryNoSpace.length >= 2 && entry.metaNoSpace.includes(queryNoSpace);
+  }
+
+  private updateListSearchEmptyNotice(listEl: HTMLElement | null, show: boolean) {
+    if (!listEl || typeof listEl.querySelector !== 'function') return;
+    const existing = listEl.querySelector('.translate-search-empty') as HTMLElement | null;
+    if (!show) {
+      existing?.remove?.();
+      return;
+    }
+    if (existing) {
+      const titleEl = existing.querySelector('.translate-search-empty-title');
+      if (titleEl) titleEl.textContent = t('translate.searchNoMatches');
+      const btnEl = existing.querySelector('.translate-search-empty-btn');
+      if (btnEl) btnEl.textContent = t('settings.clearSearch');
+      return;
+    }
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function' || typeof listEl.appendChild !== 'function') {
+      return;
+    }
+    const emptyEl = document.createElement('div');
+    emptyEl.className = 'translate-search-empty';
+    emptyEl.setAttribute('role', 'status');
+    emptyEl.innerHTML = `<svg class="translate-search-empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`;
+    const titleEl = document.createElement('div');
+    titleEl.className = 'translate-search-empty-title';
+    titleEl.textContent = t('translate.searchNoMatches');
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'btn-secondary translate-search-empty-btn';
+    clearBtn.textContent = t('settings.clearSearch');
+    emptyEl.appendChild(titleEl);
+    emptyEl.appendChild(clearBtn);
+    listEl.appendChild(emptyEl);
+  }
+
+  private syncCueListSearchState(
+    listEl: HTMLElement | null,
+    cues: SubtitleCue[],
+    matchedSet: Set<string> | null,
+    rawQuery: string
+  ) {
+    if (!listEl || typeof listEl.querySelectorAll !== 'function') return;
+    const items = listEl.querySelectorAll('.translate-cue-item');
+    items.forEach((node) => {
+      const item = node as HTMLElement;
+      const domKey = item.dataset?.id || '';
+      const idx = parseInt(domKey, 10) - 1;
+      const cue = Number.isFinite(idx) && idx >= 0 ? cues[idx] : undefined;
+      const isMatch = !matchedSet || matchedSet.has(domKey);
+      if (item.style) {
+        item.style.display = isMatch ? '' : 'none';
+      }
+
+      const textEl = typeof item.querySelector === 'function'
+        ? (item.querySelector('.translate-cue-text') as HTMLElement | null)
+        : null;
+      if (textEl && cue) {
+        if (matchedSet && isMatch) {
+          if (item.dataset?.searchQuery !== rawQuery) {
+            renderHighlightedText(textEl, cue.text, rawQuery);
+            if (item.dataset) item.dataset.searchQuery = rawQuery;
+          }
+        } else if (item.dataset?.searchQuery !== undefined) {
+          textEl.textContent = cue.text;
+          delete item.dataset.searchQuery;
+        }
+      }
+    });
+  }
+
+  public applySearchFilter() {
+    const rawQuery = this.searchQuery;
+    const normalized = normalizeSearchText(rawQuery);
+    const hasRawQuery = rawQuery.length > 0;
+    const isActiveQuery = normalized.length > 0;
+
+    this.searchBar?.classList?.toggle('has-query', hasRawQuery);
+    if (this.btnClearSearch) {
+      this.btnClearSearch.style.display = hasRawQuery ? 'inline-flex' : 'none';
+    }
+
+    const sourceCues = this.state.sourceCues;
+    const targetCues = this.state.translatedCues;
+    const mode = this.state.viewMode;
+    const totalForMode =
+      mode === 'source'
+        ? sourceCues.length
+        : mode === 'target'
+          ? targetCues.length
+          : Math.max(sourceCues.length, targetCues.length);
+
+    if (!isActiveQuery) {
+      this.syncCueListSearchState(this.sourceList, sourceCues, null, '');
+      this.syncCueListSearchState(this.targetList, targetCues, null, '');
+      this.updateListSearchEmptyNotice(this.sourceList, false);
+      this.updateListSearchEmptyNotice(this.targetList, false);
+      if (this.searchCountBadge) {
+        this.searchCountBadge.textContent = '';
+        this.searchCountBadge.style.display = 'none';
+        this.searchCountBadge.classList?.remove('is-empty');
+      }
+      return;
+    }
+
+    const queryNoSpace = normalized.replace(/\s+/g, '');
+    const matchedIds = new Set<string>();
+    for (let i = 0; i < totalForMode; i++) {
+      const srcCue = sourceCues[i];
+      const tgtCue = targetCues[i];
+      let matched = false;
+      if (mode === 'source') {
+        matched = this.cueMatchesNormalizedQuery(srcCue, normalized, queryNoSpace);
+      } else if (mode === 'target') {
+        matched = this.cueMatchesNormalizedQuery(tgtCue, normalized, queryNoSpace);
+      } else {
+        matched =
+          this.cueMatchesNormalizedQuery(srcCue, normalized, queryNoSpace) ||
+          this.cueMatchesNormalizedQuery(tgtCue, normalized, queryNoSpace);
+      }
+      if (matched) {
+        matchedIds.add(String(i + 1));
+      }
+    }
+
+    this.syncCueListSearchState(this.sourceList, sourceCues, matchedIds, rawQuery);
+    this.syncCueListSearchState(this.targetList, targetCues, matchedIds, rawQuery);
+
+    const noMatches = matchedIds.size === 0;
+    this.updateListSearchEmptyNotice(this.sourceList, noMatches && sourceCues.length > 0);
+    this.updateListSearchEmptyNotice(this.targetList, noMatches && targetCues.length > 0);
+
+    if (this.searchCountBadge) {
+      if (totalForMode > 0) {
+        const lang = getLanguage();
+        this.searchCountBadge.textContent = t('translate.searchMatchCount', {
+          matched: formatLocalizedNumber(matchedIds.size, lang, 0),
+          total: formatLocalizedNumber(totalForMode, lang, 0),
+        });
+        this.searchCountBadge.style.display = 'inline-flex';
+        this.searchCountBadge.classList?.toggle('is-empty', noMatches);
+      } else {
+        this.searchCountBadge.textContent = '';
+        this.searchCountBadge.style.display = 'none';
+        this.searchCountBadge.classList?.remove('is-empty');
+      }
+    }
+  }
+
+  private renderSourceCues(applyFilter = true) {
     if (!this.sourceList || !this.sourceCountBadge) return;
     this.sourceCountBadge.textContent = String(this.state.sourceCues.length);
     this.renderCueList(this.sourceList, this.state.sourceCues, false);
+    if (applyFilter) this.applySearchFilter();
   }
 
-  private renderTargetCues() {
+  private renderTargetCues(applyFilter = true) {
     if (!this.targetList || !this.targetCountBadge) return;
     this.targetCountBadge.textContent = String(this.state.translatedCues.length);
     this.renderCueList(this.targetList, this.state.translatedCues, true);
+    if (applyFilter) this.applySearchFilter();
   }
 
   private updateActionButtons() {
@@ -2848,6 +3153,11 @@ export class TranslationStudioController {
       this.telemetryBox.style.display = (isTranslating || this.state.progress > 0 || this.lastProgressIsComplete || this.lastProgressIsCancelled || this.lastProgressIsFailed) ? 'block' : 'none';
     }
     this.updateDeckScrollCue();
+
+    const hasAnyCues = this.state.sourceCues.length > 0 || this.state.translatedCues.length > 0;
+    if (this.searchInput) {
+      this.searchInput.disabled = !hasAnyCues;
+    }
 
     const hasTranslatedFile = !isBusy && !!this.state.translatedPath;
     const hasTranslation = hasTranslatedFile && this.state.translatedCues.length > 0;
@@ -3569,6 +3879,7 @@ export class TranslationStudioController {
       }
     }
 
+    this.applySearchFilter();
     this.updateActionButtons();
   }
 
@@ -3613,8 +3924,9 @@ export class TranslationStudioController {
     this.updatePromptUI();
     this.updateAdvancedTuningUI();
     this.updateCheckpointBannerUI();
-    this.renderSourceCues();
-    this.renderTargetCues();
+    this.renderSourceCues(false);
+    this.renderTargetCues(false);
+    this.applySearchFilter();
     if (this.sourceList) this.sourceList.scrollTop = 0;
     if (this.targetList) this.targetList.scrollTop = 0;
     this.updateActionButtons();
@@ -3686,6 +3998,7 @@ export class TranslationStudioController {
       clearTimeout(this.openDirCooldownTimer);
       this.openDirCooldownTimer = null;
     }
+    this.clearSearchDebounce();
     this.checkpointCheckSeq++;
     if (this.checkpointCheckTimer) {
       clearTimeout(this.checkpointCheckTimer);

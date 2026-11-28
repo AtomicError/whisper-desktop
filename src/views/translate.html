@@ -340,6 +340,44 @@
                     </div>
                   </div>
 
+                  <!-- Subtitle Cue Search Bar -->
+                  <div class="translate-search-bar" id="translate-search-bar">
+                    <svg class="translate-search-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <circle cx="11" cy="11" r="8"/>
+                      <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                    </svg>
+                    <input
+                      class="text-input translate-search-input"
+                      type="text"
+                      id="translate-search-input"
+                      placeholder="Search original or translated subtitles..."
+                      data-i18n-placeholder="translate.searchPlaceholder"
+                      data-i18n-aria="translate.searchPlaceholder"
+                      aria-label="Search original or translated subtitles..."
+                      autocomplete="off"
+                      spellcheck="false"
+                      disabled
+                    />
+                    <div class="translate-search-meta">
+                      <span class="translate-search-count" id="translate-search-count" aria-live="polite" style="display: none;"></span>
+                      <button
+                        type="button"
+                        class="translate-search-clear-btn"
+                        id="btn-clear-translate-search"
+                        data-i18n-title="settings.clearSearch"
+                        data-i18n-aria="settings.clearSearch"
+                        title="Clear Search"
+                        aria-label="Clear Search"
+                        style="display: none;"
+                      >
+                        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <line x1="18" y1="6" x2="6" y2="18"/>
+                          <line x1="6" y1="6" x2="18" y2="18"/>
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+
                   <!-- Dual Preview Grid -->
                   <div class="translate-preview-grid" id="translate-preview-grid" role="tabpanel" aria-labelledby="btn-view-split">
                     <!-- Source Subtitle Pane -->

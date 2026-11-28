@@ -380,6 +380,16 @@ describe('locale consistency for speed presets', () => {
       expect(toasts.ffmpegNotFoundSystem.length).toBeGreaterThan(0);
       expect(typeof toasts.whisperNotFoundSystem).toBe('string');
       expect(toasts.whisperNotFoundSystem.length).toBeGreaterThan(0);
+
+      const translate = (dict as any).translate;
+      expect(translate).toBeDefined();
+      expect(typeof translate.searchPlaceholder).toBe('string');
+      expect(translate.searchPlaceholder.length).toBeGreaterThan(0);
+      expect(typeof translate.searchNoMatches).toBe('string');
+      expect(translate.searchNoMatches.length).toBeGreaterThan(0);
+      expect(typeof translate.searchMatchCount).toBe('string');
+      expect(translate.searchMatchCount).toContain('{matched}');
+      expect(translate.searchMatchCount).toContain('{total}');
     });
   }
 

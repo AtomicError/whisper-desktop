@@ -1,6 +1,7 @@
 // Live Transcript Viewer Controller for Whisper Desktop
 import { t, applyTextDirection, applyContentDirection } from '../i18n/index';
 import { escapeHTML } from './logsController';
+import { normalizeSearchText, matchesNormalizedSearch } from './searchHelpers';
 import {
   CONFIDENCE_THRESHOLD_DEFAULT,
   clampConfidenceThreshold,
@@ -2124,20 +2125,6 @@ export function deleteTranscriptSegment(lineId: number): boolean {
   return true;
 }
 
-function normalizeSearchText(str: string): string {
-  return (str || '')
-    .toLowerCase()
-    .replace(/ي/g, 'ی')
-    .replace(/ك/g, 'ک')
-    .replace(/[آأإ]/g, 'ا')
-    .replace(/ة/g, 'ه')
-    .replace(/[\u200C\u200B]/g, '')
-    .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
-    .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
 export function filterTranscriptLines(): void {
   if (typeof document === 'undefined') return;
   const searchInput = document.getElementById('transcript-search') as HTMLInputElement | null;
@@ -2147,7 +2134,6 @@ export function filterTranscriptLines(): void {
   }
   const rawQuery = searchInput ? searchInput.value.trim() : '';
   const query = normalizeSearchText(rawQuery);
-  const queryNoSpace = query.replace(/\s+/g, '');
   const applyLowOnly = confidenceHighlightingActive && confidenceLowOnlyFilter;
   const lines = document.querySelectorAll('.transcript-line');
   const viewport = document.getElementById('transcript-viewport');
@@ -2156,10 +2142,7 @@ export function filterTranscriptLines(): void {
   lines.forEach((lineEl: any) => {
     const textInput = lineEl.querySelector('.transcript-text-input');
     if (textInput) {
-      const normText = normalizeSearchText(textInput.value);
-      const matchesSearch = !query ||
-        normText.includes(query) ||
-        (queryNoSpace.length >= 2 && normText.replace(/\s+/g, '').includes(queryNoSpace));
+      const matchesSearch = !query || matchesNormalizedSearch(textInput.value, rawQuery);
 
       let matchesConfidence = true;
       if (applyLowOnly) {

@@ -467,7 +467,10 @@ export const pt: Translations = {
     batchAuto30: '30 (Auto)',
     checkpointResumable: 'Checkpoint salvo: {done} / {total} linhas',
     startFresh: 'Recomeçar',
-    checkpointClearedToast: 'Checkpoint de tradução limpo. A próxima execução começará do zero.'
+    checkpointClearedToast: 'Checkpoint de tradução limpo. A próxima execução começará do zero.',
+    searchPlaceholder: 'Pesquisar nas legendas originais ou traduzidas...',
+    searchNoMatches: 'Nenhuma linha de legenda correspondente',
+    searchMatchCount: '{matched} / {total}'
   },
   hardsub: {
     title: 'Estúdio de Hardsub',

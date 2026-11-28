@@ -467,7 +467,10 @@ export const fr: Translations = {
     batchAuto30: '30 (Auto)',
     checkpointResumable: 'Point de reprise : {done} / {total} lignes',
     startFresh: 'Repartir à zéro',
-    checkpointClearedToast: 'Point de reprise effacé. La prochaine exécution repartira du début.'
+    checkpointClearedToast: 'Point de reprise effacé. La prochaine exécution repartira du début.',
+    searchPlaceholder: 'Rechercher dans les sous-titres originaux ou traduits...',
+    searchNoMatches: 'Aucune ligne de sous-titre correspondante',
+    searchMatchCount: '{matched} / {total}'
   },
   hardsub: {
     title: 'Studio de Hardsub',

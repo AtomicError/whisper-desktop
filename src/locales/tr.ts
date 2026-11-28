@@ -467,7 +467,10 @@ export const tr: Translations = {
     batchAuto30: '30 (Oto)',
     checkpointResumable: 'Kayıtlı ilerleme: {done} / {total} satır',
     startFresh: 'Baştan Başla',
-    checkpointClearedToast: 'Çeviri kontrol noktası temizlendi. Sonraki çalıştırma baştan başlayacak.'
+    checkpointClearedToast: 'Çeviri kontrol noktası temizlendi. Sonraki çalıştırma baştan başlayacak.',
+    searchPlaceholder: 'Orijinal veya çevrilmiş altyazılarda ara...',
+    searchNoMatches: 'Eşleşen altyazı satırı bulunamadı',
+    searchMatchCount: '{matched} / {total}'
   },
   hardsub: {
     title: 'Hardsub Stüdyosu',

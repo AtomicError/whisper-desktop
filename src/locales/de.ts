@@ -467,7 +467,10 @@ export const de: Translations = {
     batchAuto30: '30 (Auto)',
     checkpointResumable: 'Gespeicherter Stand: {done} / {total} Zeilen',
     startFresh: 'Neu starten',
-    checkpointClearedToast: 'Übersetzungs-Checkpoint gelöscht. Der nächste Lauf startet neu.'
+    checkpointClearedToast: 'Übersetzungs-Checkpoint gelöscht. Der nächste Lauf startet neu.',
+    searchPlaceholder: 'Original- oder übersetzte Untertitel durchsuchen...',
+    searchNoMatches: 'Keine passenden Untertitelzeilen gefunden',
+    searchMatchCount: '{matched} / {total}'
   },
   hardsub: {
     title: 'Hardsub-Studio',

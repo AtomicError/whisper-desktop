@@ -429,6 +429,16 @@ export function setupSearchShortcuts(): void {
           input.focus();
           input.select();
         }
+      } else if (activeView === 'translate') {
+        const hasOpenModal = Boolean(
+          document.querySelector?.('.modal-overlay.show, #app-modal-overlay:not([style*="display: none"]), #shortcuts-modal-overlay.show')
+        );
+        const input = document.getElementById('translate-search-input') as HTMLInputElement | null;
+        if (!hasOpenModal && input && !input.disabled && input.offsetParent !== null) {
+          e.preventDefault();
+          input.focus();
+          input.select();
+        }
       } else if (activeView === 'hardsub') {
         const isHardsubFullscreen = Boolean(
           document.body?.classList?.contains('hardsub-fullscreen-active') || document.fullscreenElement
@@ -465,6 +475,7 @@ export function refreshDynamicDirectionInputs(): void {
     'mgr-models-search',
     'model-search',
     'transcript-search',
+    'translate-search-input',
     'log-search',
     'hardsub-search-input'
   ];
@@ -494,6 +505,7 @@ export function setupDynamicDirectionInputs(): void {
     'mgr-models-search',
     'model-search',
     'transcript-search',
+    'translate-search-input',
     'log-search',
     'hardsub-search-input'
   ];

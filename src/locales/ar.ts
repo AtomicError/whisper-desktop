@@ -467,7 +467,10 @@ export const ar: Translations = {
     batchAuto30: '30 (تلقائي)',
     checkpointResumable: 'نقطة حفظ: {done} / {total} سطر',
     startFresh: 'البدء من جديد',
-    checkpointClearedToast: 'تم مسح نقطة حفظ الترجمة. سيبدأ التشغيل التالي من البداية.'
+    checkpointClearedToast: 'تم مسح نقطة حفظ الترجمة. سيبدأ التشغيل التالي من البداية.',
+    searchPlaceholder: 'البحث في الترجمة الأصلية أو المترجمة...',
+    searchNoMatches: 'لا توجد سطور ترجمة مطابقة',
+    searchMatchCount: '{matched} / {total}'
   },
   hardsub: {
     title: 'استوديو دمج الترجمة (هاردسب)',

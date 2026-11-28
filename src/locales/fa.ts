@@ -467,7 +467,10 @@ export const fa: Translations = {
     batchAuto30: '۳۰ (خودکار)',
     checkpointResumable: 'پیشرفت ذخیره‌شده: {done} از {total} خط',
     startFresh: 'شروع از ابتدا',
-    checkpointClearedToast: 'نقطه ذخیرهٔ ترجمه پاک شد. اجرای بعدی از ابتدا آغاز می‌شود.'
+    checkpointClearedToast: 'نقطه ذخیرهٔ ترجمه پاک شد. اجرای بعدی از ابتدا آغاز می‌شود.',
+    searchPlaceholder: 'جستجو در زیرنویس اصلی یا ترجمه‌شده...',
+    searchNoMatches: 'هیچ خط زیرنویسی با این عبارت پیدا نشد',
+    searchMatchCount: '{matched} از {total}'
   },
   hardsub: {
     title: 'استودیو هاردساب',

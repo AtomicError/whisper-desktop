@@ -467,7 +467,10 @@ export const ko: Translations = {
     batchAuto30: '30 (자동)',
     checkpointResumable: '저장된 체크포인트: {done} / {total}줄',
     startFresh: '처음부터 시작',
-    checkpointClearedToast: '번역 체크포인트를 삭제했습니다. 다음 실행은 처음부터 시작됩니다.'
+    checkpointClearedToast: '번역 체크포인트를 삭제했습니다. 다음 실행은 처음부터 시작됩니다.',
+    searchPlaceholder: '원본 또는 번역 자막 검색...',
+    searchNoMatches: '일치하는 자막 줄이 없습니다',
+    searchMatchCount: '{matched} / {total}'
   },
   hardsub: {
     title: '자막 합성 스튜디오 (Hardsub)',
