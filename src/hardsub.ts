@@ -2,7 +2,7 @@ import { t, getLanguage, isRtlLanguage, firstStrongDirection, applyTextDirection
 import {
   ASS_PLAY_RES_Y,
   spanOrigins,
-  assRunOrder,
+  orderVisualLineSpans,
   protectRtlPunctuation,
   getScriptResolution,
   computeOpticalFontMetrics,
@@ -21,6 +21,7 @@ import {
   type SubtitleFrameConstraints,
   type SubtitleLineLayout,
   type OpticalFontMetrics,
+  type VisualLineRun,
 } from './hardsubLayout';
 import { formatTimecodeHTML, formatSpeedLabel } from './modules/companionPlayer';
 import { openFileInEditor } from './modules/nativeWindow';
@@ -51,6 +52,7 @@ interface SourceInfo {
   videoStreamIndex: number;
   audioStreamIndex: number | null;
   startTimeSec: number;
+  rotationDegrees?: number;
 }
 
 interface PreviewCandidate {
@@ -357,7 +359,13 @@ export function parseSubtitleContent(content: string, ext: string): SubtitleCue[
         if (parts.length >= 10) {
           const startStr = parts[1].trim();
           const endStr = parts[2].trim();
-          const text = parts.slice(9).join(',').replace(/\\N/g, '\n').replace(/\{[^}]+\}/g, '').trim();
+          const text = parts
+            .slice(9)
+            .join(',')
+            .replace(/\\N|\\n/g, '\n')
+            .replace(/\\h/g, ' ')
+            .replace(/\{[^}]*\}/g, '')
+            .trim();
           const startMs = parseTimeToMs(startStr);
           const endMs = parseTimeToMs(endStr);
           cues.push({
@@ -651,14 +659,15 @@ function parseLineToSpansWithState(
         state.underline = true;
       } else if (lower === '</u>') {
         state.underline = false;
-      } else if (lower.startsWith('<font') && lower.includes('color=')) {
-        const colorMatch = /color=(?:["']#?([0-9a-fA-F]{3,6}|[a-zA-Z]+)["']|#?([0-9a-fA-F]{3,6}|[a-zA-Z]+))/i.exec(tag);
+      } else if (lower.startsWith('<font')) {
+        const colorMatch = /color\s*=\s*(?:["']#?([0-9a-fA-F]{6}|[0-9a-fA-F]{3}|[a-zA-Z]+)["']|#?([0-9a-fA-F]{6}|[0-9a-fA-F]{3}|[a-zA-Z]+))/i.exec(tag);
         const val = colorMatch ? (colorMatch[1] || colorMatch[2]) : '';
         if (val) {
-          const colorHex = /^[0-9a-fA-F]{3,6}$/.test(val) ? `#${val}` : val;
+          const colorHex = /^(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/.test(val) ? `#${val}` : val;
           state.colorStack.push(colorHex);
         } else {
-          state.colorStack.push(state.defaultColor);
+          // Keep stack balanced for non-color <font size=...> tags so closing </font> won't pop outer colors
+          state.colorStack.push(state.colorStack[state.colorStack.length - 1]);
         }
       } else if (lower === '</font>') {
         if (state.colorStack.length > 1) {
@@ -667,23 +676,25 @@ function parseLineToSpansWithState(
       }
     } else if (tag.startsWith('{')) {
       const commands = tag.substring(1, tag.length - 1).split('\\');
-      for (const cmd of commands) {
-        if (cmd.startsWith('an')) {
-          const val = cmd.substring(2).trim();
+      for (const rawCmd of commands) {
+        const cmd = rawCmd.trim();
+        const lowerCmd = cmd.toLowerCase();
+        if (lowerCmd.startsWith('an')) {
+          const val = lowerCmd.substring(2).trim();
           alignmentOverride = parseInt(val, 10) || null;
-        } else if (/^i[01]?$/.test(cmd)) {
-          const val = cmd.substring(1).trim();
+        } else if (/^i[01]?$/.test(lowerCmd)) {
+          const val = lowerCmd.substring(1).trim();
           state.italic = val === '' ? state.defaultItalic : val === '1';
-        } else if (/^b[01]?$/.test(cmd)) {
-          const val = cmd.substring(1).trim();
+        } else if (/^b[01]?$/.test(lowerCmd)) {
+          const val = lowerCmd.substring(1).trim();
           state.bold = val === '' ? state.defaultBold : val === '1';
-        } else if (/^u[01]?$/.test(cmd)) {
-          const val = cmd.substring(1).trim();
+        } else if (/^u[01]?$/.test(lowerCmd)) {
+          const val = lowerCmd.substring(1).trim();
           state.underline = val === '1';
-        } else if (cmd.startsWith('c&H') || cmd.startsWith('1c&H')) {
-          const colorMatch = /(?:1?c&H)([0-9a-fA-F]+)&?/i.exec(cmd);
+        } else if (lowerCmd.startsWith('c&h') || lowerCmd.startsWith('1c&h')) {
+          const colorMatch = /(?:1?c&h)([0-9a-f]+)&?/i.exec(lowerCmd);
           if (colorMatch) {
-            const hex = colorMatch[1];
+            const hex = colorMatch[1].toUpperCase();
             let cleanHex = hex;
             if (cleanHex.length > 6) {
               cleanHex = cleanHex.substring(cleanHex.length - 6);
@@ -695,7 +706,7 @@ function parseLineToSpansWithState(
             const r = cleanHex.substring(4, 6);
             state.colorStack.push(`#${r}${g}${b}`);
           }
-        } else if (cmd === 'c' || cmd === '1c') {
+        } else if (lowerCmd === 'c' || lowerCmd === '1c') {
           if (state.colorStack.length > 1) {
             state.colorStack.pop();
           }
@@ -740,10 +751,15 @@ function parseCueLinesToSpans(
   return lines.map((line) => parseLineToSpansWithState(line, state));
 }
 
+function escapeCssFontFamily(family: string): string {
+  return family.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+}
+
 function setSpanFont(ctx: CanvasRenderingContext2D, family: string, size: number, bold: boolean, italic: boolean) {
   const style = italic ? 'italic' : 'normal';
   const weight = bold ? 'bold' : 'normal';
-  ctx.font = `${style} ${weight} ${size}px '${family}', 'Vazirmatn', 'Vazir', sans-serif`;
+  const safeFamily = escapeCssFontFamily(family);
+  ctx.font = `${style} ${weight} ${size}px '${safeFamily}', 'Vazirmatn', 'Vazir', sans-serif`;
 }
 
 function wrapSpans(
@@ -1814,18 +1830,19 @@ export class HardsubController {
 
   private async ensureSubtitleFontsLoaded(effectiveFont: string): Promise<void> {
     if (typeof document === 'undefined' || !document.fonts?.load) return;
+    const safeFont = escapeCssFontFamily(effectiveFont);
     const baseStyle = this.state.italic ? 'italic' : 'normal';
     const baseWeight = this.state.bold ? 'bold' : 'normal';
-    const specs = new Set<string>([`${baseStyle} ${baseWeight} 16px '${effectiveFont}'`]);
+    const specs = new Set<string>([`${baseStyle} ${baseWeight} 16px '${safeFont}'`]);
 
     const hasInlineStyleTags =
       /<(?:b|i)\b|\{\\[bi]/i.test(this.currentSubtitleText) ||
       this.subtitleCues.some((c) => /<(?:b|i)\b|\{\\[bi]/i.test(c.text));
     if (hasInlineStyleTags) {
-      specs.add(`normal normal 16px '${effectiveFont}'`);
-      specs.add(`normal bold 16px '${effectiveFont}'`);
-      specs.add(`italic normal 16px '${effectiveFont}'`);
-      specs.add(`italic bold 16px '${effectiveFont}'`);
+      specs.add(`normal normal 16px '${safeFont}'`);
+      specs.add(`normal bold 16px '${safeFont}'`);
+      specs.add(`italic normal 16px '${safeFont}'`);
+      specs.add(`italic bold 16px '${safeFont}'`);
     }
 
     try {
@@ -1997,6 +2014,12 @@ export class HardsubController {
       this.hasCustomFontSelection = true;
       this.state.fontName = this.fontSelect!.value;
       this.saveStyleSettingsToStorage();
+      if (this.hasArabicInCues(this.currentSubtitleText) && isBundledLatinOnlyFont(this.state.fontName)) {
+        const notifyFn = (window as any)?.showNotification;
+        if (typeof notifyFn === 'function') {
+          notifyFn(t('hardsub.latinFontFallbackNotice', { font: this.state.fontName }), 'info', 4500);
+        }
+      }
       this.updateLivePreview();
       const applied = await this.refreshFontRenderScale();
       if (applied && !this.disposed) {
@@ -2961,14 +2984,27 @@ export class HardsubController {
       const targetDims = targetDimsMap[this.state.resolutionScale];
       if (targetDims) {
         const [targetW, targetH] = targetDims;
-        const sourceW = this.sourceInfo?.displayWidth ?? this.directSourceGeometry?.width ?? 0;
-        const sourceH = this.sourceInfo?.displayHeight ?? this.directSourceGeometry?.height ?? 0;
+        let sourceW = 0;
+        let sourceH = 0;
+        if (this.sourceInfo && this.sourceInfo.width > 0 && this.sourceInfo.height > 0) {
+          const rot = (((this.sourceInfo.rotationDegrees ?? 0) % 360) + 360) % 360;
+          if (rot === 90 || rot === 270) {
+            sourceW = this.sourceInfo.height;
+            sourceH = this.sourceInfo.width;
+          } else {
+            sourceW = this.sourceInfo.width;
+            sourceH = this.sourceInfo.height;
+          }
+        } else {
+          sourceW = this.sourceInfo?.displayWidth ?? this.directSourceGeometry?.width ?? 0;
+          sourceH = this.sourceInfo?.displayHeight ?? this.directSourceGeometry?.height ?? 0;
+        }
         if (sourceW > 0 && sourceH > 0) {
           const isPortrait = sourceH > sourceW;
           const maxW = isPortrait ? targetH : targetW;
           const maxH = isPortrait ? targetW : targetH;
-          // Mirror Rust backend: skip downscale if source is already <= target bounds
-          // and pick the limiting axis so non-16:9 ratios (4:3, 16:10, 1:1, 4:5) fit inside both bounds.
+          // Mirror Rust backend: operate on post-rotation storage pixels, skip downscale
+          // if source is already <= target bounds, and pick the limiting axis for non-16:9 ratios.
           if (sourceW > maxW || sourceH > maxH) {
             const widthBound = isPortrait
               ? sourceW * maxH > sourceH * maxW
@@ -5508,6 +5544,7 @@ export class HardsubController {
     ctx: CanvasRenderingContext2D,
   ): {
     wrappedLines: TextSpan[][];
+    visualLines: VisualLineRun<TextSpan>[][];
     lineSpanWidths: number[][];
     lineMetrics: number[];
     maxLineWidth: number;
@@ -5563,7 +5600,13 @@ export class HardsubController {
       wrappedLines.push(...lineWrapped);
     }
 
-    const lineSpanWidths = wrappedLines.map((line) => measureSpanWidths(ctx, line, effectiveFont, scriptFontSize));
+    const visualLines = wrappedLines.map((lineSpans) => {
+      const lineDirection = detectBaseDirection(lineSpans.map((span) => span.text).join(''));
+      return orderVisualLineSpans(lineSpans, lineDirection, firstStrongDirection);
+    });
+    const lineSpanWidths = visualLines.map((lineRuns) =>
+      measureSpanWidths(ctx, lineRuns.map((run) => run.span), effectiveFont, scriptFontSize),
+    );
     const lineMetrics = lineSpanWidths.map((widths) => widths.reduce((total, width) => total + width, 0));
     const maxLineWidth = Math.max(...lineMetrics, 0);
     const optical = computeOpticalFontMetrics(scriptFontSize, this.fontMetrics, isArabic);
@@ -5603,6 +5646,7 @@ export class HardsubController {
 
     return {
       wrappedLines,
+      visualLines,
       lineSpanWidths,
       lineMetrics,
       maxLineWidth,
@@ -5700,8 +5744,8 @@ export class HardsubController {
       // --- Draw each line ---
       ctx.textBaseline = 'alphabetic';
 
-      for (let i = 0; i < layout.wrappedLines.length; i++) {
-        const lineSpans = layout.wrappedLines[i];
+      for (let i = 0; i < layout.visualLines.length; i++) {
+        const visualRuns = layout.visualLines[i];
         const y = layout.lineLayout.baselineYs[i];
 
         const lineWidths = layout.lineSpanWidths[i];
@@ -5715,20 +5759,19 @@ export class HardsubController {
           startX = layout.constraints.anchorX - totalLineWidth / 2;
         }
 
-        const lineDirection = detectBaseDirection(lineSpans.map((span) => span.text).join(''));
-        const spanX = spanOrigins(lineWidths, startX, lineDirection);
+        // `visualLines[i]` is already in visual left-to-right order (UAX #9 L2)
+        const spanX = spanOrigins(lineWidths, startX, 'ltr');
 
         ctx.textAlign = 'left';
 
-        const drawItems = lineSpans.map((span, sIdx) => {
-          const spanDirection = firstStrongDirection(span.text) ?? lineDirection;
-          const formattedSpan = protectRtlPunctuation(span.text, spanDirection);
-          const spanText = spanDirection === 'rtl' ? `\u202B${formattedSpan}\u202C` : span.text;
+        const drawItems = visualRuns.map((run, sIdx) => {
+          const formattedSpan = protectRtlPunctuation(run.span.text, run.direction);
+          const spanText = run.direction === 'rtl' ? `\u202B${formattedSpan}\u202C` : run.span.text;
           return {
-            span,
+            span: run.span,
             x: spanX[sIdx],
             width: lineWidths[sIdx],
-            spanDirection,
+            spanDirection: run.direction,
             spanText,
           };
         });
@@ -6011,10 +6054,10 @@ export class HardsubController {
     const assMarginV = Math.round(this.state.positionY * scaleFactor);
     const assOutlineSize = Math.round(this.state.outlineSize * scaleFactor * 100) / 100;
 
-    // Create temp canvas to measure text widths and perform balanced line wrapping
+    // Create a minimal 1×1 temp canvas solely for `measureText` (no pixel drawing needed)
     const tempCanvas = document.createElement('canvas');
-    tempCanvas.width = PLAY_RES_X;
-    tempCanvas.height = PLAY_RES_Y;
+    tempCanvas.width = 1;
+    tempCanvas.height = 1;
     const tempCtx = tempCanvas.getContext('2d');
 
     // libass sizes glyphs by the font's GDI cell height (usWinAscent+usWinDescent)
@@ -6043,7 +6086,7 @@ export class HardsubController {
           events += `Dialogue: 0,${startStr},${endStr},BoxStyle,,0,0,0,,{\\an7}{\\pos(${box.boxX},${box.boxY})}{\\p1}${drawingPath}{\\p0}\n`;
         }
 
-        layout.wrappedLines.forEach((lineSpans, index) => {
+        layout.visualLines.forEach((visualRuns, index) => {
           const lineBaselineY = layout.lineLayout.baselineYs[index];
           // libass places top of usWinAscent (`libassAscent`) at `lineY` for \an7/\an8/\an9
           const lineY = Math.round((lineBaselineY - layout.optical.libassAscent) * 100) / 100;
@@ -6054,22 +6097,12 @@ export class HardsubController {
             dialogueAlignment = 9;
           }
 
-          // Every span below gets its own tag block, but libass splits its runs on style
-          // changes rather than on tag blocks: a line whose spans share one style stays a
-          // single run, one whose spans differ is resolved and placed run by run. That is
-          // what decides whether the spans are written in logical or in visual order, and
-          // assRunOrder holds the rule — it is what keeps an RTL line with a styled word
-          // from burning mirrored without also mirroring a plain one.
-          const lineText = lineSpans.map((span) => span.text).join('');
-          const lineDirection = detectBaseDirection(lineText);
-          const orderedSpans = assRunOrder(
-            lineSpans,
-            lineDirection,
-            (span) => `${span.bold}|${span.italic}|${span.underline}|${span.color}`,
-          );
-
+          // `visualRuns` is already ordered left-to-right via UAX #9 run-level BiDi
+          // (keeping uniform lines as a single coalesced span and ordering mixed-style
+          // runs identically to Canvas, including multi-span LTR phrases inside RTL lines).
           let assLineText = '';
-          for (const span of orderedSpans) {
+          for (const run of visualRuns) {
+            const { span, direction } = run;
             const bTag = span.bold ? '\\b1' : '\\b0';
             const iTag = span.italic ? '\\i1' : '\\i0';
             const uTag = span.underline ? '\\u1' : '\\u0';
@@ -6077,8 +6110,7 @@ export class HardsubController {
             const assColor = normalizeColorToAssBgr(span.color);
             const cTag = `\\c&H${assColor}&`;
 
-            const spanDirection = firstStrongDirection(span.text) ?? lineDirection;
-            const formattedText = formatAssSpanText(span.text, spanDirection);
+            const formattedText = formatAssSpanText(span.text, direction);
             assLineText += `{${bTag}${iTag}${uTag}${cTag}}${formattedText}`;
           }
 

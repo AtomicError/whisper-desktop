@@ -570,7 +570,7 @@ export const pt: Translations = {
     labelQualityNvenc: 'CQ (Qualidade Constante NVIDIA)',
     labelQualityQsv: 'Qualidade Global (Intel QuickSync)',
     labelQualityVaapi: 'QP (QP Constante Linux VA-API)',
-    labelQualityProRes: 'Perfil ProRes (0=Proxy, 1=LT, 2=Std, 3=HQ, 4=4444)',
+    labelQualityProRes: 'Perfil ProRes (0=Proxy, 1=LT, 2=Std, 3=HQ, 4=4444, 5=4444 XQ)',
     labelQualityCrf: 'CRF (Fator de Taxa Constante {encoder})',
     cuesCount: '{count} Falas',
     cuesCountZero: '0 Falas',
@@ -706,7 +706,8 @@ export const pt: Translations = {
     audioBitrate128: '128 kbps (Padrão)',
     audioBitrate192: '192 kbps (Recomendado)',
     audioBitrate256: '256 kbps (Alta qualidade)',
-    audioBitrate320: '320 kbps (Qualidade de estúdio)'
+    audioBitrate320: '320 kbps (Qualidade de estúdio)',
+    latinFontFallbackNotice: '"{font}" não possui glifos árabes/persas; as legendas serão renderizadas com Vazirmatn.'
   },
   models: {
     title: 'Central de Modelos',

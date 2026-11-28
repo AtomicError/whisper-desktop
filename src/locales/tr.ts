@@ -570,7 +570,7 @@ export const tr: Translations = {
     labelQualityNvenc: 'CQ (NVIDIA Sabit Kalite)',
     labelQualityQsv: 'Genel Kalite (Intel QuickSync)',
     labelQualityVaapi: 'QP (Linux VA-API Sabit QP)',
-    labelQualityProRes: 'ProRes Profili (0=Proxy, 1=LT, 2=Std, 3=HQ, 4=4444)',
+    labelQualityProRes: 'ProRes Profili (0=Proxy, 1=LT, 2=Std, 3=HQ, 4=4444, 5=4444 XQ)',
     labelQualityCrf: 'CRF ({encoder} Sabit Oran Faktörü)',
     cuesCount: '{count} Parça',
     cuesCountZero: '0 Parça',
@@ -706,7 +706,8 @@ export const tr: Translations = {
     audioBitrate128: '128 kbps (Standart)',
     audioBitrate192: '192 kbps (Önerilen)',
     audioBitrate256: '256 kbps (Yüksek Kalite)',
-    audioBitrate320: '320 kbps (Stüdyo Kalitesi)'
+    audioBitrate320: '320 kbps (Stüdyo Kalitesi)',
+    latinFontFallbackNotice: '"{font}" Arapça/Farsça karakter içermiyor; altyazılar bunun yerine Vazirmatn ile işlenecek.'
   },
   models: {
     title: 'Model Merkezi',

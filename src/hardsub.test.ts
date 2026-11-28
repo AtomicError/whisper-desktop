@@ -3861,6 +3861,69 @@ describe('hardsub output directory management', () => {
       expect(previewFontSpecs).toContain("italic normal 16px 'Vazirmatn'");
       expect(previewFontSpecs).toContain("normal bold 16px 'Vazirmatn'");
     });
+
+    it('preserves multi-span LTR word order and boundary spaces in RTL ASS/Canvas output, parses ASS \\n/\\h and case-insensitive tags, aligns anamorphic scale preview, and notifies on Latin font fallback', async () => {
+      const { internal } = fixture();
+
+      // 1. ASS parser handles \n soft breaks, \h hard spaces, and empty {} tags
+      const assParsed = parseSubtitleContentFn(
+        '[Events]\nDialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,Line 1\\nLine\\h2{}\n',
+        'ass',
+      );
+      expect(assParsed).toHaveLength(1);
+      expect(assParsed[0].text).toBe('Line 1\nLine 2');
+
+      // 2. Multi-span LTR phrase & leading space in RTL cue keep visual LTR order in ASS
+      (internal as any).sourceInfo = { width: 1920, height: 1080, displayWidth: 1920, displayHeight: 1080, durationSec: 10, videoStreamIndex: 0, audioStreamIndex: 1, startTimeSec: 0 };
+      (internal as any).fontMetrics = { scale: 0.5851, ascentRatio: 0.629, descentRatio: 0.371 };
+      (internal.state as any).fontName = 'Vazirmatn';
+      (internal.state as any).bold = true;
+      (internal as any).subtitleCues = [
+        { id: 1, startMs: 0, endMs: 2000, startTimeStr: '00:00:00,000', endTimeStr: '00:00:02,000', text: 'سلام <i>Whisper</i> <font color = "#FFD700">Desktop</font> است' },
+        { id: 2, startMs: 2000, endMs: 4000, startTimeStr: '00:00:02,000', endTimeStr: '00:00:04,000', text: 'سلام<i> Whisper</i> دنیا' },
+        { id: 3, startMs: 4000, endMs: 6000, startTimeStr: '00:00:04,000', endTimeStr: '00:00:06,000', text: '{\\AN8}{\\B0}{\\I1}{\\C&H00FF00&}<font size="20">Hi</font> Green' },
+      ];
+      const ass = (internal as any).generateAssContent();
+      const dialogues = ass.split('\n').filter((line: string) => line.startsWith('Dialogue: 1,'));
+      expect(dialogues).toHaveLength(3);
+      // Cue 1: Whisper must appear before Desktop in written left-to-right ASS order
+      expect(dialogues[0].indexOf('Whisper')).toBeGreaterThan(-1);
+      expect(dialogues[0].indexOf('Desktop')).toBeGreaterThan(dialogues[0].indexOf('Whisper'));
+      expect(dialogues[0]).toContain('\\c&H00D7FF&');
+      // Cue 2: detached space between Whisper and سلام stays between them in visual order
+      expect(dialogues[1].indexOf('دنیا')).toBeLessThan(dialogues[1].indexOf('Whisper'));
+      expect(dialogues[1].indexOf('Whisper')).toBeLessThan(dialogues[1].indexOf('سلام'));
+      expect(dialogues[1]).toContain('Whisper{\\b1\\i1\\u0\\c&HFFFFFF&}\u202B\u200F \u200F\u202C');
+      // Cue 3: uppercase ASS tags + nested <font size="20"> keep outer green color (&H00FF00&) and \an8
+      expect(dialogues[2]).toContain('{\\an8}');
+      expect(dialogues[2]).toContain('\\b0\\i1\\u0\\c&H00FF00&');
+      expect(dialogues[2]).not.toContain('{\\AN8}');
+
+      // 3. Anamorphic (SAR != 1) and rotated sources use post-rotation storage dimensions for scale preview
+      const cmdPreview = new Control();
+      (internal as any).ffmpegCmdPreview = cmdPreview;
+      (internal.state as any).resolutionScale = '720p';
+      // HDV anamorphic 1440x1080 (SAR 4:3 -> display 1920x1080): height-bound on storage pixels -> scale=-2:720
+      (internal as any).sourceInfo = { width: 1440, height: 1080, displayWidth: 1920, displayHeight: 1080, durationSec: 10, videoStreamIndex: 0, audioStreamIndex: 1, startTimeSec: 0, rotationDegrees: 0 };
+      (internal as any).updateFfmpegCommandPreview();
+      expect(cmdPreview.textContent).toContain('scale=-2:720:flags=bicubic');
+
+      // Rotated portrait 1920x1080 with rotationDegrees=90 -> effective storage 1080x1920 -> scale=-2:1280
+      (internal as any).sourceInfo = { width: 1920, height: 1080, displayWidth: 1080, displayHeight: 1920, durationSec: 10, videoStreamIndex: 0, audioStreamIndex: 1, startTimeSec: 0, rotationDegrees: 90 };
+      (internal as any).updateFfmpegCommandPreview();
+      expect(cmdPreview.textContent).toContain('scale=-2:1280:flags=bicubic');
+
+      // 4. Selecting a bundled Latin-only font while Persian cues are loaded notifies the user
+      const notifySpy = vi.fn();
+      (globalThis.window as any).showNotification = notifySpy;
+      const fontSelect = new Control();
+      fontSelect.value = 'Inter';
+      (internal as any).fontSelect = fontSelect;
+      (internal as any).setupEventListeners();
+      fontSelect.dispatchEvent(new Event('change'));
+      await flush();
+      expect(notifySpy).toHaveBeenCalledWith(expect.stringContaining('Inter'), 'info', 4500);
+    });
   });
 });
 

@@ -570,7 +570,7 @@ export const zh: Translations = {
     labelQualityNvenc: 'CQ 常量质量因子 (NVIDIA NVENC)',
     labelQualityQsv: '全局质量 (Intel QuickSync)',
     labelQualityVaapi: '固定 QP (Linux VA-API Constant QP)',
-    labelQualityProRes: 'ProRes 规格 (0=Proxy, 1=LT, 2=Std, 3=HQ, 4=4444)',
+    labelQualityProRes: 'ProRes 规格 (0=Proxy, 1=LT, 2=Std, 3=HQ, 4=4444, 5=4444 XQ)',
     labelQualityCrf: 'CRF 恒定速率因子 ({encoder})',
     cuesCount: '{count} 个字幕轴块',
     cuesCountZero: '0 个字幕块',
@@ -706,7 +706,8 @@ export const zh: Translations = {
     audioBitrate128: '128 kbps (标准)',
     audioBitrate192: '192 kbps (推荐)',
     audioBitrate256: '256 kbps (高质量)',
-    audioBitrate320: '320 kbps (母带级)'
+    audioBitrate320: '320 kbps (母带级)',
+    latinFontFallbackNotice: '“{font}”不包含阿拉伯语/波斯语字形，字幕将改用 Vazirmatn 渲染。'
   },
   models: {
     title: '模型管理中心',

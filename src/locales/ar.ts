@@ -570,7 +570,7 @@ export const ar: Translations = {
     labelQualityNvenc: 'CQ جودة ثابتة (NVIDIA Constant Quality)',
     labelQualityQsv: 'الجودة الكلية (Intel QuickSync)',
     labelQualityVaapi: 'QP ثابت (Linux VA-API Constant QP)',
-    labelQualityProRes: 'ملف تعريف ProRes (0=Proxy, 1=LT, 2=Std, 3=HQ, 4=4444)',
+    labelQualityProRes: 'ملف تعريف ProRes (0=Proxy, 1=LT, 2=Std, 3=HQ, 4=4444, 5=4444 XQ)',
     labelQualityCrf: 'CRF معامل الجودة الثابتة ({encoder})',
     cuesCount: '{count} مقطع ترجمة',
     cuesCountZero: '0 مقطع',
@@ -706,7 +706,8 @@ export const ar: Translations = {
     audioBitrate128: '128 kbps (قياسي)',
     audioBitrate192: '192 kbps (موصى به)',
     audioBitrate256: '256 kbps (جودة عالية)',
-    audioBitrate320: '320 kbps (جودة استوديو)'
+    audioBitrate320: '320 kbps (جودة استوديو)',
+    latinFontFallbackNotice: 'الخط "{font}" لا يدعم الأحرف العربية/الفارسية؛ سيتم عرض الترجمة تلقائياً بخط Vazirmatn.'
   },
   models: {
     title: 'مركز نماذج التفريغ الصوتي',

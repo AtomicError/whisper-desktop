@@ -570,7 +570,7 @@ export const ja: Translations = {
     labelQualityNvenc: 'CQ 固定品質係数 (NVIDIA NVENC)',
     labelQualityQsv: 'グローバル品質 (Intel QuickSync)',
     labelQualityVaapi: '固定 QP (Linux VA-API Constant QP)',
-    labelQualityProRes: 'ProRes プロファイル (0=Proxy, 1=LT, 2=Std, 3=HQ, 4=4444)',
+    labelQualityProRes: 'ProRes プロファイル (0=Proxy, 1=LT, 2=Std, 3=HQ, 4=4444, 5=4444 XQ)',
     labelQualityCrf: 'CRF 固定レート係数 ({encoder})',
     cuesCount: '{count} 個の字幕',
     cuesCountZero: '0 個の字幕',
@@ -706,7 +706,8 @@ export const ja: Translations = {
     audioBitrate128: '128 kbps (標準)',
     audioBitrate192: '192 kbps (推奨)',
     audioBitrate256: '256 kbps (高音質)',
-    audioBitrate320: '320 kbps (スタジオ品質)'
+    audioBitrate320: '320 kbps (スタジオ品質)',
+    latinFontFallbackNotice: '「{font}」はアラビア文字/ペルシア文字を含まないため、字幕は代わりに Vazirmatn で描画されます。'
   },
   models: {
     title: 'モデルハブ',

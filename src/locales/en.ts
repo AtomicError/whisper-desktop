@@ -568,7 +568,7 @@ export const en = {
     labelQualityNvenc: 'CQ (NVIDIA Constant Quality)',
     labelQualityQsv: 'Global Quality (Intel QuickSync)',
     labelQualityVaapi: 'QP (Linux VA-API Constant QP)',
-    labelQualityProRes: 'ProRes Profile (0=Proxy, 1=LT, 2=Std, 3=HQ, 4=4444)',
+    labelQualityProRes: 'ProRes Profile (0=Proxy, 1=LT, 2=Std, 3=HQ, 4=4444, 5=4444 XQ)',
     labelQualityCrf: 'CRF ({encoder} Constant Rate Factor)',
     cuesCount: '{count} Cues',
     cuesCountZero: '0 Cues',
@@ -704,7 +704,8 @@ export const en = {
     audioBitrate128: '128 kbps (Standard)',
     audioBitrate192: '192 kbps (Recommended)',
     audioBitrate256: '256 kbps (High Quality)',
-    audioBitrate320: '320 kbps (Studio Master)'
+    audioBitrate320: '320 kbps (Studio Master)',
+    latinFontFallbackNotice: '"{font}" does not include Arabic/Persian glyphs; rendering subtitles with Vazirmatn instead.'
   },
   models: {
     title: 'Model Hub',

@@ -570,7 +570,7 @@ export const ko: Translations = {
     labelQualityNvenc: 'CQ (NVIDIA 고정 화질)',
     labelQualityQsv: '전역 화질 (Intel QuickSync)',
     labelQualityVaapi: 'QP (Linux VA-API 고정 QP)',
-    labelQualityProRes: 'ProRes 프로필 (0=Proxy, 1=LT, 2=Std, 3=HQ, 4=4444)',
+    labelQualityProRes: 'ProRes 프로필 (0=Proxy, 1=LT, 2=Std, 3=HQ, 4=4444, 5=4444 XQ)',
     labelQualityCrf: 'CRF ({encoder} 고정 비트레이트 계수)',
     cuesCount: '{count}개 구간',
     cuesCountZero: '0개 구간',
@@ -706,7 +706,8 @@ export const ko: Translations = {
     audioBitrate128: '128 kbps (표준)',
     audioBitrate192: '192 kbps (권장)',
     audioBitrate256: '256 kbps (고음질)',
-    audioBitrate320: '320 kbps (스튜디오 마스터)'
+    audioBitrate320: '320 kbps (스튜디오 마스터)',
+    latinFontFallbackNotice: '"{font}" 글꼴에는 아랍어/페르시아어 문자가 없어 자막이 Vazirmatn으로 렌더링됩니다.'
   },
   models: {
     title: '모델 허브',

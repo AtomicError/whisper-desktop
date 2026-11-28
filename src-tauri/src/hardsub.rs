@@ -334,36 +334,69 @@ pub fn get_bundled_fonts_dir<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Op
     None
 }
 
-/// Resolves the font file libass would use: bundled fonts directory first (mirroring
-/// FFmpeg's :fontsdir and webview @font-face), then fontconfig/system fonts as fallback.
+/// Resolves the font file libass would use: checks styled bundled variants first,
+/// then fontconfig for exact bold/italic matches (mirroring libass weight/slant
+/// selection), then falls back to the bundled regular font or system fontconfig match.
 fn resolve_font_file<R: tauri::Runtime>(font_name: &str, bold: bool, italic: bool, app: &tauri::AppHandle<R>) -> Option<std::path::PathBuf> {
-    // 1. Check bundled fonts FIRST. Bundled fonts must take precedence to ensure
-    // that metrics calculated in Rust match exactly what libass renders via :fontsdir.
-    if let Some(dir) = get_bundled_fonts_dir(app) {
-        let clean_name = font_name.replace(' ', "");
-        for ext in ["ttf", "otf"] {
-            let p1 = dir.join(format!("{}.{}", font_name, ext));
-            if p1.exists() {
-                return Some(p1);
-            }
-            let p2 = dir.join(format!("{}.{}", clean_name, ext));
-            if p2.exists() {
-                return Some(p2);
-            }
-        }
-        if let Ok(entries) = std::fs::read_dir(&dir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
-                    if stem.eq_ignore_ascii_case(font_name) || stem.eq_ignore_ascii_case(&clean_name) {
-                        return Some(path);
+    let bundled_dir = get_bundled_fonts_dir(app);
+    let clean_name = font_name.replace(' ', "");
+
+    // 1. Check bundled fonts for an explicit style variant (e.g. Vazirmatn-Bold.ttf)
+    //    and remember the regular bundled path as fallback.
+    let mut bundled_regular: Option<std::path::PathBuf> = None;
+    if let Some(ref dir) = bundled_dir {
+        let style_suffixes: &[&str] = match (bold, italic) {
+            (true, true) => &["-BoldItalic", "BoldItalic", "-BoldOblique"],
+            (true, false) => &["-Bold", "Bold"],
+            (false, true) => &["-Italic", "Italic", "-Oblique"],
+            (false, false) => &[],
+        };
+        for suffix in style_suffixes {
+            for ext in ["ttf", "otf"] {
+                for base in [font_name, clean_name.as_str()] {
+                    let candidate = dir.join(format!("{}{}.{}", base, suffix, ext));
+                    if candidate.exists() {
+                        return Some(candidate);
                     }
                 }
             }
         }
+        for ext in ["ttf", "otf"] {
+            let p1 = dir.join(format!("{}.{}", font_name, ext));
+            if p1.exists() {
+                bundled_regular = Some(p1);
+                break;
+            }
+            let p2 = dir.join(format!("{}.{}", clean_name, ext));
+            if p2.exists() {
+                bundled_regular = Some(p2);
+                break;
+            }
+        }
+        if bundled_regular.is_none() {
+            if let Ok(entries) = std::fs::read_dir(dir) {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                        if stem.eq_ignore_ascii_case(font_name) || stem.eq_ignore_ascii_case(&clean_name) {
+                            bundled_regular = Some(path);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        // Regular non-italic bundled font always takes precedence (matching :fontsdir)
+        if !bold && !italic {
+            if let Some(path) = bundled_regular {
+                return Some(path);
+            }
+        }
     }
 
-    // 2. If not a bundled font (e.g. system font), query fontconfig via fc-match
+    // 2. Query fontconfig via fc-match. When a bundled regular font exists and bold/italic
+    //    is requested, only prefer the system font if it matches both family and style
+    //    (matching how libass picks e.g. system Vazirmatn-Bold.ttf for weight 700).
     let mut pattern = font_name.to_string();
     if bold {
         pattern.push_str(":bold");
@@ -372,7 +405,7 @@ fn resolve_font_file<R: tauri::Runtime>(font_name: &str, bold: bool, italic: boo
         pattern.push_str(":italic");
     }
     let mut fc_match_cmd = std::process::Command::new("fc-match");
-    fc_match_cmd.args(["-f", "%{file}\t%{family}", &pattern]);
+    fc_match_cmd.args(["-f", "%{file}\t%{family}\t%{weight}\t%{slant}", &pattern]);
     #[cfg(target_os = "linux")]
     crate::sanitize_host_command(&mut fc_match_cmd);
     if let Ok(out) = fc_match_cmd.output() {
@@ -381,19 +414,27 @@ fn resolve_font_file<R: tauri::Runtime>(font_name: &str, bold: bool, italic: boo
             let mut parts = stdout.trim().split('\t');
             if let Some(file) = parts.next() {
                 let family = parts.next().unwrap_or("");
+                let weight: u32 = parts.next().and_then(|s| s.trim().parse().ok()).unwrap_or(80);
+                let slant: u32 = parts.next().and_then(|s| s.trim().parse().ok()).unwrap_or(0);
                 let path = std::path::Path::new(file);
-                if path.exists()
-                    && family
-                        .split(',')
-                        .any(|f| f.trim().eq_ignore_ascii_case(font_name))
-                {
-                    return Some(path.to_path_buf());
+                let family_matches = family
+                    .split(',')
+                    .any(|f| f.trim().eq_ignore_ascii_case(font_name));
+                if path.exists() && family_matches {
+                    if bundled_regular.is_some() {
+                        let style_matches = (!bold || weight >= 180) && (!italic || slant >= 100);
+                        if style_matches {
+                            return Some(path.to_path_buf());
+                        }
+                    } else {
+                        return Some(path.to_path_buf());
+                    }
                 }
             }
         }
     }
 
-    None
+    bundled_regular
 }
 
 #[derive(serde::Serialize)]

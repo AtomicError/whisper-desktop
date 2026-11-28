@@ -570,7 +570,7 @@ export const ru: Translations = {
     labelQualityNvenc: 'CQ Постоянное качество (NVIDIA NVENC)',
     labelQualityQsv: 'Глобальное качество (Intel QuickSync)',
     labelQualityVaapi: 'QP Константный QP (Linux VA-API)',
-    labelQualityProRes: 'Профиль ProRes (0=Proxy, 1=LT, 2=Std, 3=HQ, 4=4444)',
+    labelQualityProRes: 'Профиль ProRes (0=Proxy, 1=LT, 2=Std, 3=HQ, 4=4444, 5=4444 XQ)',
     labelQualityCrf: 'CRF ({encoder} Коэффициент постоянного качества)',
     cuesCount: '{count} реплик',
     cuesCountZero: '0 реплик',
@@ -706,7 +706,8 @@ export const ru: Translations = {
     audioBitrate128: '128 kbps (Стандартный)',
     audioBitrate192: '192 kbps (Рекомендуемый)',
     audioBitrate256: '256 kbps (Высокое качество)',
-    audioBitrate320: '320 kbps (Студийный мастер)'
+    audioBitrate320: '320 kbps (Студийный мастер)',
+    latinFontFallbackNotice: 'Шрифт «{font}» не поддерживает арабские/персидские символы; субтитры будут отображаться шрифтом Vazirmatn.'
   },
   models: {
     title: 'Центр моделей',

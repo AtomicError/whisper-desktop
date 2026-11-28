@@ -5,6 +5,7 @@ import {
   LOGICAL_PLAY_RES_Y,
   spanOrigins,
   assRunOrder,
+  orderVisualLineSpans,
   protectRtlPunctuation,
   classifyVideoOrientation,
   getOrientationSafeMarginRatio,
@@ -113,6 +114,99 @@ describe('assRunOrder', () => {
 
   it('handles a line with no runs', () => {
     expect(assRunOrder([], 'rtl', key)).toEqual([]);
+  });
+});
+
+describe('orderVisualLineSpans', () => {
+  const strongDir = (text: string): 'rtl' | 'ltr' | null => {
+    for (const ch of text) {
+      if (!/\p{L}/u.test(ch)) continue;
+      return /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(ch) ? 'rtl' : 'ltr';
+    }
+    return null;
+  };
+
+  it('keeps multi-span LTR phrases in left-to-right order inside an RTL line', () => {
+    const spans = [
+      { text: 'سلام ', bold: false },
+      { text: 'Whisper', bold: true },
+      { text: ' ', bold: false },
+      { text: 'Desktop', bold: false, italic: true },
+      { text: ' است', bold: false },
+    ];
+    const visual = orderVisualLineSpans(spans, 'rtl', strongDir);
+    expect(visual.map((r) => [r.span.text, r.direction])).toEqual([
+      [' است', 'rtl'],
+      ['Whisper', 'ltr'],
+      [' ', 'ltr'],
+      ['Desktop', 'ltr'],
+      ['سلام ', 'rtl'],
+    ]);
+  });
+
+  it('keeps dotted LTR identifiers like README.md intact across style tags in an RTL line', () => {
+    const spans = [
+      { text: 'فایل ', bold: false },
+      { text: 'README', bold: true },
+      { text: '.', bold: false },
+      { text: 'md', bold: true },
+      { text: ' را باز کنید', bold: false },
+    ];
+    const visual = orderVisualLineSpans(spans, 'rtl', strongDir);
+    expect(visual.map((r) => r.span.text)).toEqual([' را باز کنید', 'README', '.', 'md', 'فایل ']);
+  });
+
+  it('detaches boundary whitespace from LTR spans in RTL lines so spaces stay between Persian and English words', () => {
+    const leadingSpace = [
+      { text: 'سلام', bold: false },
+      { text: ' Whisper', bold: true },
+      { text: ' دنیا', bold: false },
+    ];
+    const visualLeading = orderVisualLineSpans(leadingSpace, 'rtl', strongDir);
+    expect(visualLeading.map((r) => [r.span.text, r.direction])).toEqual([
+      [' دنیا', 'rtl'],
+      ['Whisper', 'ltr'],
+      [' ', 'rtl'],
+      ['سلام', 'rtl'],
+    ]);
+
+    const trailingSpace = [
+      { text: 'سلام ', bold: false },
+      { text: 'Whisper ', bold: true },
+      { text: 'دنیا', bold: false },
+    ];
+    const visualTrailing = orderVisualLineSpans(trailingSpace, 'rtl', strongDir);
+    expect(visualTrailing.map((r) => [r.span.text, r.direction])).toEqual([
+      ['دنیا', 'rtl'],
+      [' ', 'rtl'],
+      ['Whisper', 'ltr'],
+      ['سلام ', 'rtl'],
+    ]);
+  });
+
+  it('reverses contiguous RTL spans embedded inside an LTR line', () => {
+    const spans = [
+      { text: 'Hello ', bold: false },
+      { text: 'سلام', bold: true },
+      { text: ' ', bold: false },
+      { text: 'دنیا', italic: true },
+      { text: '!', bold: false },
+    ];
+    const visual = orderVisualLineSpans(spans, 'ltr', strongDir);
+    expect(visual.map((r) => [r.span.text, r.direction])).toEqual([
+      ['Hello ', 'ltr'],
+      ['دنیا', 'rtl'],
+      [' ', 'rtl'],
+      ['سلام', 'rtl'],
+      ['!', 'ltr'],
+    ]);
+  });
+
+  it('keeps single-span lines intact without splitting', () => {
+    const single = [{ text: 'نرم‌افزار Whisper Desktop عالی است.', bold: true }];
+    expect(orderVisualLineSpans(single, 'rtl', strongDir)).toEqual([
+      { span: single[0], direction: 'rtl' },
+    ]);
   });
 });
 

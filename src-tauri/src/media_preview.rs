@@ -27,6 +27,8 @@ pub(crate) struct SourceInfo {
     pub video_stream_index: u32,
     pub audio_stream_index: Option<u32>,
     pub start_time_sec: f64,
+    #[serde(default)]
+    pub rotation_degrees: i32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -431,7 +433,7 @@ fn parse_probe(bytes: &[u8]) -> Result<ProbedSource> {
     let empty = Value::Null;
     let audio_value = audio.unwrap_or(&empty);
     Ok(ProbedSource {
-        source: SourceInfo { width, height, display_width, display_height, duration_sec, video_stream_index: uint(&video["index"]), audio_stream_index: audio.map(|s| uint(&s["index"])), start_time_sec },
+        source: SourceInfo { width, height, display_width, display_height, duration_sec, video_stream_index: uint(&video["index"]), audio_stream_index: audio.map(|s| uint(&s["index"])), start_time_sec, rotation_degrees },
         rotation_degrees, rotation_from_tag, video_codec: text(&video["codec_name"]), profile: text(&video["profile"]), pixel_format: text(&video["pix_fmt"]), level: uint(&video["level"]),
         transfer: text(&video["color_transfer"]), field_order: text(&video["field_order"]),
         frame_rate: rational(&video["avg_frame_rate"]).or_else(|| rational(&video["r_frame_rate"])),

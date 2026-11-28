@@ -137,6 +137,117 @@ export function assRunOrder<T>(
   return uniform ? runs : [...runs].reverse();
 }
 
+export interface VisualLineRun<T extends WrappableSpan> {
+  span: T;
+  direction: 'rtl' | 'ltr';
+}
+
+/**
+ * Reorders a wrapped cue line's styled spans into visual left-to-right order using
+ * UAX #9 run-level BiDi rules (N1/N2 neutral resolution + L2 level reversal), shared
+ * by both the Canvas preview and mixed-style ASS Dialogue generation.
+ *
+ * - Detaches leading/trailing whitespace from opposite-direction spans so spaces
+ *   placed inside tags (e.g. `سلام<b> Whisper</b> دنیا`) stay on the logical boundary
+ *   instead of flipping to the far side of the embedded phrase.
+ * - Resolves neutral spans (spaces/punctuation) between two identical strong directions
+ *   to that direction, and between opposite directions to `lineDirection`.
+ * - Reverses top-level runs for RTL lines while keeping contiguous LTR runs (e.g.
+ *   `سلام <b>Whisper</b> <i>Desktop</i> است` or `<b>README</b>.<b>md</b>`) in natural
+ *   left-to-right reading order, and reverses contiguous RTL runs embedded in LTR lines.
+ */
+export function orderVisualLineSpans<T extends WrappableSpan>(
+  spans: T[],
+  lineDirection: 'rtl' | 'ltr',
+  getStrongDirection: (text: string) => 'rtl' | 'ltr' | null,
+): VisualLineRun<T>[] {
+  if (spans.length === 0) return [];
+  if (spans.length === 1) {
+    const dir = getStrongDirection(spans[0].text) ?? lineDirection;
+    return [{ span: spans[0], direction: dir }];
+  }
+
+  // Step 1: Detach leading/trailing whitespace from opposite-direction spans so
+  // boundary spaces participate in UAX #9 N1/N2 neutral resolution.
+  const pieces: Array<{ span: T; strong: 'rtl' | 'ltr' | null }> = [];
+  for (const span of spans) {
+    if (!span.text) continue;
+    const strong = getStrongDirection(span.text);
+    if (strong !== null && strong !== lineDirection) {
+      const match = /^(\s*)([\s\S]*?)(\s*)$/.exec(span.text);
+      if (match && (match[1] || match[3])) {
+        if (match[1]) pieces.push({ span: { ...span, text: match[1] }, strong: null });
+        if (match[2]) pieces.push({ span: { ...span, text: match[2] }, strong });
+        if (match[3]) pieces.push({ span: { ...span, text: match[3] }, strong: null });
+        continue;
+      }
+    }
+    pieces.push({ span, strong });
+  }
+
+  if (pieces.length === 0) return [];
+
+  // Step 2: Resolve neutral pieces (UAX #9 N1/N2) using neighboring strong directions,
+  // with sos/eos defaulting to `lineDirection`.
+  const resolved: VisualLineRun<T>[] = pieces.map((piece) => ({
+    span: piece.span,
+    direction: piece.strong ?? lineDirection,
+  }));
+
+  let idx = 0;
+  while (idx < pieces.length) {
+    if (pieces[idx].strong !== null) {
+      idx++;
+      continue;
+    }
+    const start = idx;
+    while (idx < pieces.length && pieces[idx].strong === null) {
+      idx++;
+    }
+    const end = idx - 1;
+    const prevStrong = start > 0 ? pieces[start - 1].strong! : lineDirection;
+    const nextStrong = end + 1 < pieces.length ? pieces[end + 1].strong! : lineDirection;
+    const neutralDir: 'rtl' | 'ltr' = prevStrong === nextStrong ? prevStrong : lineDirection;
+    for (let k = start; k <= end; k++) {
+      resolved[k].direction = neutralDir;
+    }
+  }
+
+  // Step 3: UAX #9 L2 visual reordering.
+  // - LTR base (level 0): RTL spans are level 1 -> reverse each maximal RTL run.
+  // - RTL base (level 1): LTR spans are level 2 -> reverse each maximal LTR run,
+  //   then reverse the whole line so LTR runs stay left-to-right inside the RTL line.
+  const oppositeDir: 'rtl' | 'ltr' = lineDirection === 'rtl' ? 'ltr' : 'rtl';
+  const reordered = [...resolved];
+
+  let r = 0;
+  while (r < reordered.length) {
+    if (reordered[r].direction !== oppositeDir) {
+      r++;
+      continue;
+    }
+    const runStart = r;
+    while (r < reordered.length && reordered[r].direction === oppositeDir) {
+      r++;
+    }
+    let lo = runStart;
+    let hi = r - 1;
+    while (lo < hi) {
+      const tmp = reordered[lo];
+      reordered[lo] = reordered[hi];
+      reordered[hi] = tmp;
+      lo++;
+      hi--;
+    }
+  }
+
+  if (lineDirection === 'rtl') {
+    reordered.reverse();
+  }
+
+  return reordered;
+}
+
 /**
  * Protects neutral punctuation (., !, ?, :, -, (), quotes, etc.) at span boundaries in RTL text
  * by anchoring them with Unicode Right-to-Left Marks (\u200F).
