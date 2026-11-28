@@ -13,13 +13,10 @@
  * right edge of the line box and walks left.
  *
  * That is the order the bidi algorithm gives the line, and it is the order libass
- * renders when the runs share one style: libass splits its runs on style changes rather
- * than on tag blocks, so a line of one style stays a single run and is reordered as a
- * whole. Runs that differ in style are the awkward case — libass resolves each of them
- * on its own and places them in the order written, so a line handed to it in logical
- * order burns in that order rather than the visible one. `assRunOrder` below is what
- * closes that gap, and it is deliberately conditional, because the two cases need
- * opposite handling.
+ * renders when a line stays a single run. Mixed-style lines split libass shaping runs
+ * on override tag boundaries, so `orderVisualLineSpans` below resolves run-level UAX #9
+ * ordering (including mixed-script spans, European digits after LTR runs, and neutral
+ * boundary whitespace/punctuation) once for both the Canvas preview and ASS export.
  */
 
 export const LOGICAL_PLAY_RES_Y = 288;
@@ -123,34 +120,102 @@ export function spanOrigins(
   return origins;
 }
 
-/**
- * The order the runs of one cue line must be written into the ASS script, so that what
- * libass burns matches what the preview draws.
- */
-export function assRunOrder<T>(
-  runs: T[],
-  direction: 'rtl' | 'ltr',
-  styleKey: (run: T) => string,
-): T[] {
-  if (direction !== 'rtl') return runs;
-  const uniform = runs.every((run) => styleKey(run) === styleKey(runs[0]));
-  return uniform ? runs : [...runs].reverse();
-}
-
 export interface VisualLineRun<T extends WrappableSpan> {
   span: T;
   direction: 'rtl' | 'ltr';
 }
 
+interface BidiPiece<T extends WrappableSpan> {
+  span: T;
+  strong: 'rtl' | 'ltr' | null;
+  isEn: boolean;
+}
+
+const BIDI_JOINER_OR_MARK_REGEX = /^[\p{M}\u200C\u200D]$/u;
+const ASCII_DIGIT_REGEX = /^[0-9]$/;
+const EN_SEPARATOR_REGEX = /^[.,:]$/;
+
+/**
+ * Splits a single styled span into maximal strong-RTL, strong-LTR, European-number (`EN`),
+ * and neutral sub-pieces when the span mixes scripts or contains ASCII digits that may
+ * participate in UAX #9 W7 (`L` + `EN` -> `L`). Combining marks and ZWNJ/ZWJ stay glued
+ * to their preceding strong run so Persian/Arabic word shaping is never disrupted.
+ */
+function tokenizeBidiPieces<T extends WrappableSpan>(
+  span: T,
+  getStrongDirection: (text: string) => 'rtl' | 'ltr' | null,
+): BidiPiece<T>[] {
+  const chars = Array.from(span.text);
+  const out: BidiPiece<T>[] = [];
+  let i = 0;
+
+  while (i < chars.length) {
+    const ch = chars[i];
+    const dir = getStrongDirection(ch);
+    if (dir !== null) {
+      let end = i + 1;
+      while (end < chars.length) {
+        const next = chars[end];
+        if (getStrongDirection(next) === dir || BIDI_JOINER_OR_MARK_REGEX.test(next)) {
+          end++;
+        } else {
+          break;
+        }
+      }
+      out.push({ span: { ...span, text: chars.slice(i, end).join('') }, strong: dir, isEn: false });
+      i = end;
+      continue;
+    }
+
+    if (ASCII_DIGIT_REGEX.test(ch)) {
+      let end = i + 1;
+      while (end < chars.length) {
+        const next = chars[end];
+        if (ASCII_DIGIT_REGEX.test(next)) {
+          end++;
+        } else if (
+          EN_SEPARATOR_REGEX.test(next) &&
+          end + 1 < chars.length &&
+          ASCII_DIGIT_REGEX.test(chars[end + 1])
+        ) {
+          end += 2;
+        } else {
+          break;
+        }
+      }
+      out.push({ span: { ...span, text: chars.slice(i, end).join('') }, strong: null, isEn: true });
+      i = end;
+      continue;
+    }
+
+    let end = i + 1;
+    while (end < chars.length) {
+      const next = chars[end];
+      if (getStrongDirection(next) !== null || ASCII_DIGIT_REGEX.test(next)) {
+        break;
+      }
+      end++;
+    }
+    out.push({ span: { ...span, text: chars.slice(i, end).join('') }, strong: null, isEn: false });
+    i = end;
+  }
+
+  return out;
+}
+
 /**
  * Reorders a wrapped cue line's styled spans into visual left-to-right order using
- * UAX #9 run-level BiDi rules (N1/N2 neutral resolution + L2 level reversal), shared
- * by both the Canvas preview and mixed-style ASS Dialogue generation.
+ * UAX #9 run-level BiDi rules (W7 European numbers after LTR + N1/N2 neutral resolution
+ * + L2 level reversal), shared by both the Canvas preview and mixed-style ASS export.
  *
+ * - Splits mixed-script spans (e.g. `<b>سلام</b> Whisper دنیا` or `<b>توجه:</b> API فارسی است.`)
+ *   at strong-direction transitions before resolution, then re-coalesces adjacent same-style,
+ *   same-direction pieces so plain runs stay intact without fragmenting Arabic shaping.
  * - Detaches leading/trailing whitespace from opposite-direction spans so spaces
  *   placed inside tags (e.g. `سلام<b> Whisper</b> دنیا`) stay on the logical boundary
  *   instead of flipping to the far side of the embedded phrase.
- * - Resolves neutral spans (spaces/punctuation) between two identical strong directions
+ * - Resolves European numbers (`0-9`) following a strong LTR run to `'ltr'` (UAX #9 W7),
+ *   and resolves neutral spans (spaces/punctuation) between identical strong directions
  *   to that direction, and between opposite directions to `lineDirection`.
  * - Reverses top-level runs for RTL lines while keeping contiguous LTR runs (e.g.
  *   `سلام <b>Whisper</b> <i>Desktop</i> است` or `<b>README</b>.<b>md</b>`) in natural
@@ -167,27 +232,53 @@ export function orderVisualLineSpans<T extends WrappableSpan>(
     return [{ span: spans[0], direction: dir }];
   }
 
-  // Step 1: Detach leading/trailing whitespace from opposite-direction spans so
-  // boundary spaces participate in UAX #9 N1/N2 neutral resolution.
-  const pieces: Array<{ span: T; strong: 'rtl' | 'ltr' | null }> = [];
+  // Step 1: Partition mixed-script / numeric spans and detach boundary whitespace on
+  // opposite-direction spans so every directional boundary participates in UAX #9 rules.
+  const pieces: BidiPiece<T>[] = [];
   for (const span of spans) {
     if (!span.text) continue;
-    const strong = getStrongDirection(span.text);
+    let hasRtl = false;
+    let hasLtr = false;
+    let hasAsciiDigit = false;
+    for (const ch of span.text) {
+      const chDir = getStrongDirection(ch);
+      if (chDir === 'rtl') hasRtl = true;
+      else if (chDir === 'ltr') hasLtr = true;
+      else if (ASCII_DIGIT_REGEX.test(ch)) hasAsciiDigit = true;
+      if (hasRtl && hasLtr && hasAsciiDigit) break;
+    }
+
+    if ((hasRtl && hasLtr) || hasAsciiDigit) {
+      pieces.push(...tokenizeBidiPieces(span, getStrongDirection));
+      continue;
+    }
+
+    const strong: 'rtl' | 'ltr' | null = hasRtl ? 'rtl' : hasLtr ? 'ltr' : null;
     if (strong !== null && strong !== lineDirection) {
       const match = /^(\s*)([\s\S]*?)(\s*)$/.exec(span.text);
       if (match && (match[1] || match[3])) {
-        if (match[1]) pieces.push({ span: { ...span, text: match[1] }, strong: null });
-        if (match[2]) pieces.push({ span: { ...span, text: match[2] }, strong });
-        if (match[3]) pieces.push({ span: { ...span, text: match[3] }, strong: null });
+        if (match[1]) pieces.push({ span: { ...span, text: match[1] }, strong: null, isEn: false });
+        if (match[2]) pieces.push({ span: { ...span, text: match[2] }, strong, isEn: false });
+        if (match[3]) pieces.push({ span: { ...span, text: match[3] }, strong: null, isEn: false });
         continue;
       }
     }
-    pieces.push({ span, strong });
+    pieces.push({ span, strong, isEn: false });
   }
 
   if (pieces.length === 0) return [];
 
-  // Step 2: Resolve neutral pieces (UAX #9 N1/N2) using neighboring strong directions,
+  // Step 2a: UAX #9 W7 — European numbers (`EN`) following a strong LTR run take `'ltr'`.
+  let lastStrong: 'rtl' | 'ltr' = lineDirection;
+  for (const piece of pieces) {
+    if (piece.strong !== null) {
+      lastStrong = piece.strong;
+    } else if (piece.isEn && lastStrong === 'ltr') {
+      piece.strong = 'ltr';
+    }
+  }
+
+  // Step 2b: Resolve neutral pieces (UAX #9 N1/N2) using neighboring strong directions,
   // with sos/eos defaulting to `lineDirection`.
   const resolved: VisualLineRun<T>[] = pieces.map((piece) => ({
     span: piece.span,
@@ -213,12 +304,28 @@ export function orderVisualLineSpans<T extends WrappableSpan>(
     }
   }
 
+  // Step 2c: Re-coalesce adjacent pieces that share both style metadata and resolved
+  // direction so split mixed-script / numeric spans merge cleanly into minimal shaping runs.
+  const coalesced: VisualLineRun<T>[] = [];
+  for (const run of resolved) {
+    if (!run.span.text) continue;
+    const prev = coalesced[coalesced.length - 1];
+    if (prev && prev.direction === run.direction && sameStyleTemplate(prev.span, run.span)) {
+      coalesced[coalesced.length - 1] = {
+        span: { ...prev.span, text: prev.span.text + run.span.text },
+        direction: prev.direction,
+      };
+    } else {
+      coalesced.push(run);
+    }
+  }
+
   // Step 3: UAX #9 L2 visual reordering.
   // - LTR base (level 0): RTL spans are level 1 -> reverse each maximal RTL run.
   // - RTL base (level 1): LTR spans are level 2 -> reverse each maximal LTR run,
   //   then reverse the whole line so LTR runs stay left-to-right inside the RTL line.
   const oppositeDir: 'rtl' | 'ltr' = lineDirection === 'rtl' ? 'ltr' : 'rtl';
-  const reordered = [...resolved];
+  const reordered = [...coalesced];
 
   let r = 0;
   while (r < reordered.length) {
@@ -721,8 +828,8 @@ function sameStyleTemplate<T extends WrappableSpan>(a: T, b: T): boolean {
 
 /**
  * Merges consecutive spans that share identical style metadata into a single span.
- * Preserves native BiDi/shaping for plain runs on Canvas and ensures `assRunOrder`
- * reverses only distinct style runs instead of scrambling words inside an RTL run.
+ * Preserves native BiDi/shaping for plain runs on Canvas and keeps `orderVisualLineSpans`
+ * operating on minimal style runs instead of fragmenting words.
  */
 export function coalesceSameStyleSpans<T extends WrappableSpan>(spans: T[]): T[] {
   const merged: T[] = [];

@@ -334,9 +334,187 @@ pub fn get_bundled_fonts_dir<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Op
     None
 }
 
+/// Maps display font names to the internal OpenType family name libass/fontconfig
+/// looks up in ASS scripts (mirroring frontend `toAssFontName`).
+fn ass_font_family_name(font_name: &str) -> String {
+    let clean = font_name.trim();
+    if clean.eq_ignore_ascii_case("Inter") {
+        "Inter 24pt".to_string()
+    } else {
+        clean.to_string()
+    }
+}
+
+/// Escapes fontconfig pattern metacharacters so family names containing hyphens,
+/// colons, commas, or backslashes are parsed literally by `fc-match`.
+fn escape_fc_pattern(family: &str) -> String {
+    let mut out = String::with_capacity(family.len());
+    for ch in family.chars() {
+        if matches!(ch, '\\' | ':' | '-' | ',') {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+/// Evaluates `fc-match -f "%{file}\t%{family}\t%{weight}\t%{slant}\t%{embolden}\t%{matrix}"`
+/// output, rejecting synthetic fontconfig oblique/embolden matrices when a bundled regular
+/// font already exists (matching libass's `:fontsdir` selection).
+fn parse_fc_match_output(
+    stdout: &str,
+    expected_family: &str,
+    bold: bool,
+    italic: bool,
+    has_bundled_regular: bool,
+) -> Option<std::path::PathBuf> {
+    let mut parts = stdout.trim_end_matches(['\r', '\n']).split('\t');
+    let file = parts.next()?.trim();
+    if file.is_empty() {
+        return None;
+    }
+    let family = parts.next().unwrap_or("");
+    let weight: u32 = parts.next().and_then(|s| s.trim().parse().ok()).unwrap_or(80);
+    let slant: u32 = parts.next().and_then(|s| s.trim().parse().ok()).unwrap_or(0);
+    let embolden = parts.next().unwrap_or("").trim().eq_ignore_ascii_case("true");
+    let has_synthetic_matrix = !parts.next().unwrap_or("").trim().is_empty();
+
+    let family_matches = family
+        .split(',')
+        .any(|f| f.trim().eq_ignore_ascii_case(expected_family));
+    if !family_matches {
+        return None;
+    }
+
+    if has_bundled_regular {
+        let has_real_bold = weight >= 180 && !embolden;
+        let has_real_italic = slant >= 100 && !has_synthetic_matrix;
+        let improves_requested_style = (bold && has_real_bold) || (italic && has_real_italic);
+        if !improves_requested_style {
+            return None;
+        }
+    }
+
+    Some(std::path::PathBuf::from(file))
+}
+
+fn find_font_in_dirs(
+    font_name: &str,
+    bold: bool,
+    italic: bool,
+    dirs: &[std::path::PathBuf],
+) -> Option<std::path::PathBuf> {
+    let trimmed = font_name.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let clean_name = trimmed.replace(' ', "");
+    let style_suffixes: &[&str] = match (bold, italic) {
+        (true, true) => &["-BoldItalic", "BoldItalic", "-BoldOblique", " Bold Italic"],
+        (true, false) => &["-Bold", "Bold", " Bold"],
+        (false, true) => &["-Italic", "Italic", "-Oblique", " Italic"],
+        (false, false) => &[],
+    };
+
+    let mut regular_fallback: Option<std::path::PathBuf> = None;
+    for dir in dirs {
+        if !dir.is_dir() {
+            continue;
+        }
+        for suffix in style_suffixes {
+            for ext in ["ttf", "otf", "ttc"] {
+                for base in [trimmed, clean_name.as_str()] {
+                    let candidate = dir.join(format!("{}{}.{}", base, suffix, ext));
+                    if candidate.is_file() {
+                        return Some(candidate);
+                    }
+                }
+            }
+        }
+        if regular_fallback.is_none() {
+            for ext in ["ttf", "otf", "ttc"] {
+                for base in [trimmed, clean_name.as_str()] {
+                    let candidate = dir.join(format!("{}.{}", base, ext));
+                    if candidate.is_file() {
+                        regular_fallback = Some(candidate);
+                        break;
+                    }
+                }
+                if regular_fallback.is_some() {
+                    break;
+                }
+            }
+        }
+        if regular_fallback.is_none() {
+            if let Ok(entries) = std::fs::read_dir(dir) {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    let is_font = path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(|e| {
+                            e.eq_ignore_ascii_case("ttf")
+                                || e.eq_ignore_ascii_case("otf")
+                                || e.eq_ignore_ascii_case("ttc")
+                        });
+                    if !is_font {
+                        continue;
+                    }
+                    if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                        let normalized_stem = stem.replace(' ', "");
+                        for suffix in style_suffixes {
+                            let target_with_space = format!("{}{}", trimmed, suffix);
+                            let target_compact = format!("{}{}", clean_name, suffix.replace(' ', ""));
+                            if stem.eq_ignore_ascii_case(&target_with_space)
+                                || normalized_stem.eq_ignore_ascii_case(&target_compact)
+                            {
+                                return Some(path);
+                            }
+                        }
+                        if regular_fallback.is_none()
+                            && (stem.eq_ignore_ascii_case(trimmed)
+                                || normalized_stem.eq_ignore_ascii_case(&clean_name))
+                        {
+                            regular_fallback = Some(path);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    regular_fallback
+}
+
+fn default_os_font_dirs() -> Vec<std::path::PathBuf> {
+    let mut dirs = Vec::new();
+    if cfg!(target_os = "windows") {
+        dirs.push(std::path::PathBuf::from(r"C:\Windows\Fonts"));
+        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+            dirs.push(
+                std::path::PathBuf::from(local_app_data)
+                    .join("Microsoft")
+                    .join("Windows")
+                    .join("Fonts"),
+            );
+        }
+    } else if cfg!(target_os = "macos") {
+        if let Ok(home) = std::env::var("HOME") {
+            dirs.push(std::path::PathBuf::from(home).join("Library").join("Fonts"));
+        }
+        dirs.push(std::path::PathBuf::from("/Library/Fonts"));
+        dirs.push(std::path::PathBuf::from("/System/Library/Fonts"));
+    } else {
+        dirs.push(std::path::PathBuf::from("/usr/share/fonts"));
+        dirs.push(std::path::PathBuf::from("/usr/local/share/fonts"));
+    }
+    dirs
+}
+
 /// Resolves the font file libass would use: checks styled bundled variants first,
-/// then fontconfig for exact bold/italic matches (mirroring libass weight/slant
-/// selection), then falls back to the bundled regular font or system fontconfig match.
+/// then fontconfig for genuine bold/italic matches (using the ASS family name and
+/// ignoring synthetic oblique/embolden transforms), then OS font directories for
+/// non-bundled system fonts (Windows/macOS), falling back to the bundled regular font.
 fn resolve_font_file<R: tauri::Runtime>(font_name: &str, bold: bool, italic: bool, app: &tauri::AppHandle<R>) -> Option<std::path::PathBuf> {
     let bundled_dir = get_bundled_fonts_dir(app);
     let clean_name = font_name.replace(' ', "");
@@ -394,10 +572,11 @@ fn resolve_font_file<R: tauri::Runtime>(font_name: &str, bold: bool, italic: boo
         }
     }
 
-    // 2. Query fontconfig via fc-match. When a bundled regular font exists and bold/italic
-    //    is requested, only prefer the system font if it matches both family and style
-    //    (matching how libass picks e.g. system Vazirmatn-Bold.ttf for weight 700).
-    let mut pattern = font_name.to_string();
+    // 2. Query fontconfig via fc-match using the exact ASS family name (e.g. "Inter 24pt").
+    //    When a bundled regular font exists and bold/italic is requested, only prefer a
+    //    system font if it is a genuine (non-synthesized) Bold or Italic face.
+    let ass_family = ass_font_family_name(font_name);
+    let mut pattern = escape_fc_pattern(&ass_family);
     if bold {
         pattern.push_str(":bold");
     }
@@ -405,36 +584,36 @@ fn resolve_font_file<R: tauri::Runtime>(font_name: &str, bold: bool, italic: boo
         pattern.push_str(":italic");
     }
     let mut fc_match_cmd = std::process::Command::new("fc-match");
-    fc_match_cmd.args(["-f", "%{file}\t%{family}\t%{weight}\t%{slant}", &pattern]);
+    fc_match_cmd.args([
+        "-f",
+        "%{file}\t%{family}\t%{weight}\t%{slant}\t%{embolden}\t%{matrix}",
+        &pattern,
+    ]);
     #[cfg(target_os = "linux")]
     crate::sanitize_host_command(&mut fc_match_cmd);
     if let Ok(out) = fc_match_cmd.output() {
         if out.status.success() {
             let stdout = String::from_utf8_lossy(&out.stdout);
-            let mut parts = stdout.trim().split('\t');
-            if let Some(file) = parts.next() {
-                let family = parts.next().unwrap_or("");
-                let weight: u32 = parts.next().and_then(|s| s.trim().parse().ok()).unwrap_or(80);
-                let slant: u32 = parts.next().and_then(|s| s.trim().parse().ok()).unwrap_or(0);
-                let path = std::path::Path::new(file);
-                let family_matches = family
-                    .split(',')
-                    .any(|f| f.trim().eq_ignore_ascii_case(font_name));
-                if path.exists() && family_matches {
-                    if bundled_regular.is_some() {
-                        let style_matches = (!bold || weight >= 180) && (!italic || slant >= 100);
-                        if style_matches {
-                            return Some(path.to_path_buf());
-                        }
-                    } else {
-                        return Some(path.to_path_buf());
-                    }
+            if let Some(path) = parse_fc_match_output(
+                &stdout,
+                &ass_family,
+                bold,
+                italic,
+                bundled_regular.is_some(),
+            ) {
+                if path.exists() {
+                    return Some(path);
                 }
             }
         }
     }
 
-    bundled_regular
+    if bundled_regular.is_some() {
+        return bundled_regular;
+    }
+
+    // 3. Fallback for platforms without fontconfig (Windows / macOS): scan standard OS font folders.
+    find_font_in_dirs(font_name, bold, italic, &default_os_font_dirs())
 }
 
 #[derive(serde::Serialize)]
@@ -2156,6 +2335,121 @@ mod tests {
         // Extreme narrow width caps margin at 16% so text never collapses
         let extreme_narrow = compute_orientation_safe_margin_lr(100, 0.4, true, 30, 10);
         assert_eq!(extreme_narrow, 16);
+    }
+
+    #[test]
+    fn test_ass_font_family_name_and_fc_pattern_escaping() {
+        assert_eq!(ass_font_family_name("Inter"), "Inter 24pt");
+        assert_eq!(ass_font_family_name("inter"), "Inter 24pt");
+        assert_eq!(ass_font_family_name("Vazirmatn"), "Vazirmatn");
+        assert_eq!(escape_fc_pattern("Noto Sans:Mono-12,Extra"), r"Noto Sans\:Mono\-12\,Extra");
+    }
+
+    #[test]
+    fn test_parse_fc_match_output_filters_synthetic_oblique_and_mismatched_families() {
+        // Genuine system Vazirmatn-Bold is preferred over bundled regular when bold is requested
+        assert_eq!(
+            parse_fc_match_output(
+                "/usr/share/fonts/Vazirmatn-Bold.ttf\tVazirmatn\t200\t0\t\t\n",
+                "Vazirmatn",
+                true,
+                false,
+                true,
+            ),
+            Some(std::path::PathBuf::from("/usr/share/fonts/Vazirmatn-Bold.ttf"))
+        );
+
+        // Fontconfig synthetic oblique (non-empty matrix on Regular) must NOT override bundled regular
+        assert_eq!(
+            parse_fc_match_output(
+                "/usr/share/fonts/Vazirmatn-Regular.ttf\tVazirmatn\t80\t110\t\t1 0.2 0 1\n",
+                "Vazirmatn",
+                false,
+                true,
+                true,
+            ),
+            None
+        );
+
+        // Genuine system Bold with synthetic oblique IS still preferred when bold+italic is requested (matches libass)
+        assert_eq!(
+            parse_fc_match_output(
+                "/usr/share/fonts/Vazirmatn-Bold.ttf\tVazirmatn\t200\t110\t\t1 0.2 0 1\n",
+                "Vazirmatn",
+                true,
+                true,
+                true,
+            ),
+            Some(std::path::PathBuf::from("/usr/share/fonts/Vazirmatn-Bold.ttf"))
+        );
+
+        // Genuine system Italic (empty matrix) is preferred over bundled regular
+        assert_eq!(
+            parse_fc_match_output(
+                "/usr/share/fonts/Roboto-Italic.ttf\tRoboto\t80\t100\t\t\n",
+                "Roboto",
+                false,
+                true,
+                true,
+            ),
+            Some(std::path::PathBuf::from("/usr/share/fonts/Roboto-Italic.ttf"))
+        );
+
+        // Synthetic embolden must NOT override bundled regular
+        assert_eq!(
+            parse_fc_match_output(
+                "/usr/share/fonts/Outfit-Regular.ttf\tOutfit\t200\t0\tTrue\t\n",
+                "Outfit",
+                true,
+                false,
+                true,
+            ),
+            None
+        );
+
+        // System "Inter" must not match ASS family "Inter 24pt"
+        assert_eq!(
+            parse_fc_match_output(
+                "/usr/share/fonts/Inter-Bold.ttf\tInter\t200\t0\t\t\n",
+                "Inter 24pt",
+                true,
+                false,
+                true,
+            ),
+            None
+        );
+
+        // Non-bundled system font still resolves even without a genuine bold/italic face
+        assert_eq!(
+            parse_fc_match_output(
+                "/usr/share/fonts/IRANSans.ttf\tIRANSans\t80\t0\t\t\n",
+                "IRANSans",
+                true,
+                false,
+                false,
+            ),
+            Some(std::path::PathBuf::from("/usr/share/fonts/IRANSans.ttf"))
+        );
+    }
+
+    #[test]
+    fn test_find_font_in_dirs_resolves_styled_and_regular_system_fonts() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let temp_dir = std::env::temp_dir().join(format!("whisper_font_dir_test_{}", nonce));
+        std::fs::create_dir_all(&temp_dir).unwrap();
+        let reg = temp_dir.join("MySystemFont.ttf");
+        let bold = temp_dir.join("MySystemFont-Bold.ttf");
+        std::fs::write(&reg, b"reg").unwrap();
+        std::fs::write(&bold, b"bold").unwrap();
+
+        assert_eq!(find_font_in_dirs("MySystemFont", true, false, &[temp_dir.clone()]), Some(bold));
+        assert_eq!(find_font_in_dirs("MySystemFont", false, false, &[temp_dir.clone()]), Some(reg.clone()));
+        assert_eq!(find_font_in_dirs("MySystemFont", false, true, &[temp_dir.clone()]), Some(reg));
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
     }
 }
 

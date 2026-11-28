@@ -4,7 +4,6 @@ import {
   ASS_RES_MULTIPLIER,
   LOGICAL_PLAY_RES_Y,
   spanOrigins,
-  assRunOrder,
   orderVisualLineSpans,
   protectRtlPunctuation,
   classifyVideoOrientation,
@@ -77,43 +76,6 @@ describe('spanOrigins', () => {
   it('returns nothing for a line with no runs', () => {
     expect(spanOrigins([], 100, 'ltr')).toEqual([]);
     expect(spanOrigins([], 100, 'rtl')).toEqual([]);
-  });
-});
-
-describe('assRunOrder', () => {
-  const run = (style: string) => ({ style });
-  const key = (r: { style: string }) => r.style;
-  const plain = run('plain');
-  const italic = run('italic');
-
-  it('keeps a uniformly styled rtl line in logical order, because libass reorders it as one run', () => {
-    const runs = [plain, plain, plain];
-    expect(assRunOrder(runs, 'rtl', key)).toEqual([plain, plain, plain]);
-  });
-
-  it('writes a mixed-style rtl line in visual order, because libass lays its runs out as written', () => {
-    const runs = [plain, italic, plain];
-    expect(assRunOrder(runs, 'rtl', key)).toEqual([plain, italic, plain].reverse());
-  });
-
-  it('treats a single run as uniform, so a one-word cue is untouched', () => {
-    expect(assRunOrder([italic], 'rtl', key)).toEqual([italic]);
-    expect(assRunOrder([plain], 'rtl', key)).toEqual([plain]);
-  });
-
-  it('never reorders a left-to-right line, whatever its styles', () => {
-    const runs = [plain, italic, plain];
-    expect(assRunOrder(runs, 'ltr', key)).toEqual(runs);
-  });
-
-  it('does not mutate the line it is given', () => {
-    const runs = [plain, italic];
-    assRunOrder(runs, 'rtl', key);
-    expect(runs).toEqual([plain, italic]);
-  });
-
-  it('handles a line with no runs', () => {
-    expect(assRunOrder([], 'rtl', key)).toEqual([]);
   });
 });
 
@@ -206,6 +168,100 @@ describe('orderVisualLineSpans', () => {
     const single = [{ text: 'نرم‌افزار Whisper Desktop عالی است.', bold: true }];
     expect(orderVisualLineSpans(single, 'rtl', strongDir)).toEqual([
       { span: single[0], direction: 'rtl' },
+    ]);
+  });
+
+  it('splits mixed RTL+LTR spans in multi-span RTL lines so Persian words and punctuation stay in reading order', () => {
+    // <b>سلام</b> Whisper دنیا
+    const mixed1 = [
+      { text: 'سلام', bold: true },
+      { text: ' Whisper دنیا', bold: false },
+    ];
+    expect(orderVisualLineSpans(mixed1, 'rtl', strongDir).map((r) => [r.span.text, r.direction])).toEqual([
+      [' دنیا', 'rtl'],
+      ['Whisper', 'ltr'],
+      [' ', 'rtl'],
+      ['سلام', 'rtl'],
+    ]);
+
+    // <b>توجه:</b> API فارسی است.
+    const mixed2 = [
+      { text: 'توجه:', bold: true },
+      { text: ' API فارسی است.', bold: false },
+    ];
+    expect(orderVisualLineSpans(mixed2, 'rtl', strongDir).map((r) => [r.span.text, r.direction])).toEqual([
+      [' فارسی است.', 'rtl'],
+      ['API', 'ltr'],
+      [' ', 'rtl'],
+      ['توجه:', 'rtl'],
+    ]);
+
+    // Multi-word LTR inside mixed span keeps ZWNJ words intact and coalesces same-direction runs
+    const mixed3 = [
+      { text: 'سلام', bold: true },
+      { text: ' Whisper Desktop نرم‌افزار عالی', bold: false },
+    ];
+    expect(orderVisualLineSpans(mixed3, 'rtl', strongDir).map((r) => [r.span.text, r.direction])).toEqual([
+      [' نرم‌افزار عالی', 'rtl'],
+      ['Whisper Desktop', 'ltr'],
+      [' ', 'rtl'],
+      ['سلام', 'rtl'],
+    ]);
+  });
+
+  it('applies UAX #9 W7 so European digits following an LTR run stay LTR in RTL lines while standalone digits stay RTL', () => {
+    // نسخه <b>Beta</b> <i>2.0</i> منتشر شد -> Beta 2.0 stays LTR
+    const afterLtr = [
+      { text: 'نسخه ', bold: false },
+      { text: 'Beta', bold: true },
+      { text: ' ', bold: false },
+      { text: '2.0', italic: true },
+      { text: ' منتشر شد', bold: false },
+    ];
+    expect(orderVisualLineSpans(afterLtr, 'rtl', strongDir).map((r) => [r.span.text, r.direction])).toEqual([
+      [' منتشر شد', 'rtl'],
+      ['Beta', 'ltr'],
+      [' ', 'ltr'],
+      ['2.0', 'ltr'],
+      ['نسخه ', 'rtl'],
+    ]);
+
+    // Unstyled digits right after styled LTR span: نسخه <b>Beta</b> 2.0 منتشر شد
+    const unstyledAfterLtr = [
+      { text: 'نسخه ', bold: false },
+      { text: 'Beta', bold: true },
+      { text: ' 2.0 منتشر شد', bold: false },
+    ];
+    expect(orderVisualLineSpans(unstyledAfterLtr, 'rtl', strongDir).map((r) => [r.span.text, r.direction])).toEqual([
+      [' منتشر شد', 'rtl'],
+      ['Beta', 'ltr'],
+      [' 2.0', 'ltr'],
+      ['نسخه ', 'rtl'],
+    ]);
+
+    // Standalone digits after RTL stay inside RTL order: نسخه <b>2.0</b> منتشر شد
+    const afterRtl = [
+      { text: 'نسخه ', bold: false },
+      { text: '2.0', bold: true },
+      { text: ' منتشر شد', bold: false },
+    ];
+    expect(orderVisualLineSpans(afterRtl, 'rtl', strongDir).map((r) => [r.span.text, r.direction])).toEqual([
+      [' منتشر شد', 'rtl'],
+      ['2.0', 'rtl'],
+      ['نسخه ', 'rtl'],
+    ]);
+  });
+
+  it('preserves embedded RTL phrases inside mixed spans on an LTR base line', () => {
+    const spans = [
+      { text: 'Hello', bold: true },
+      { text: ' سلام دنیا world', bold: false },
+    ];
+    expect(orderVisualLineSpans(spans, 'ltr', strongDir).map((r) => [r.span.text, r.direction])).toEqual([
+      ['Hello', 'ltr'],
+      [' ', 'ltr'],
+      ['سلام دنیا', 'rtl'],
+      [' world', 'ltr'],
     ]);
   });
 });
@@ -594,9 +650,16 @@ describe('wrapSpansBalanced', () => {
       { text: ' من', bold: true, italic: false },
     ]);
 
-    // assRunOrder reverses only the 3 distinct style runs, never the words inside each run
-    const ordered = assRunOrder(mixedLines[0], 'rtl', (s) => `${s.bold}|${s.italic}`);
-    expect(ordered.map((s) => s.text)).toEqual([' من', 'دوست عزیز', 'سلام خوب هستی ']);
+    // orderVisualLineSpans reverses only the 3 distinct style runs, never the words inside each run
+    const strongDir = (text: string): 'rtl' | 'ltr' | null => {
+      for (const ch of text) {
+        if (!/\p{L}/u.test(ch)) continue;
+        return /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(ch) ? 'rtl' : 'ltr';
+      }
+      return null;
+    };
+    const ordered = orderVisualLineSpans(mixedLines[0], 'rtl', strongDir);
+    expect(ordered.map((r) => r.span.text)).toEqual([' من', 'دوست عزیز', 'سلام خوب هستی ']);
   });
 
   it('coalesceSameStyleSpans drops empty spans and merges adjacent identical styles immutably', () => {

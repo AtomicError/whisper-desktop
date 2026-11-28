@@ -339,6 +339,37 @@ function formatSecondsToDisplay(seconds: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+function stripAssVectorDrawingsAndTags(raw: string): string {
+  let drawingMode = false;
+  let result = '';
+  let lastIndex = 0;
+  const tagRegex = /\{[^}]*\}/g;
+  let match: RegExpExecArray | null;
+
+  while ((match = tagRegex.exec(raw)) !== null) {
+    if (!drawingMode && match.index > lastIndex) {
+      result += raw.substring(lastIndex, match.index);
+    }
+    const commands = match[0].substring(1, match[0].length - 1).split('\\');
+    for (const rawCmd of commands) {
+      const pMatch = /^p(\d+)$/i.exec(rawCmd.trim());
+      if (pMatch) {
+        drawingMode = parseInt(pMatch[1], 10) > 0;
+      }
+    }
+    lastIndex = match.index + match[0].length;
+  }
+
+  if (!drawingMode && lastIndex < raw.length) {
+    result += raw.substring(lastIndex);
+  }
+
+  return result
+    .replace(/\\N|\\n/g, '\n')
+    .replace(/\\h/g, ' ')
+    .trim();
+}
+
 export function parseSubtitleContent(content: string, ext: string): SubtitleCue[] {
   const cues: SubtitleCue[] = [];
   const normalized = content.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
@@ -354,18 +385,13 @@ export function parseSubtitleContent(content: string, ext: string): SubtitleCue[
         inEvents = trimmedLine.toLowerCase() === '[events]';
         continue;
       }
-      if (inEvents && trimmedLine.startsWith('Dialogue:')) {
+      if (inEvents && trimmedLine.toLowerCase().startsWith('dialogue:')) {
         const parts = trimmedLine.substring(9).split(',');
         if (parts.length >= 10) {
           const startStr = parts[1].trim();
           const endStr = parts[2].trim();
-          const text = parts
-            .slice(9)
-            .join(',')
-            .replace(/\\N|\\n/g, '\n')
-            .replace(/\\h/g, ' ')
-            .replace(/\{[^}]*\}/g, '')
-            .trim();
+          const text = stripAssVectorDrawingsAndTags(parts.slice(9).join(','));
+          if (!text) continue;
           const startMs = parseTimeToMs(startStr);
           const endMs = parseTimeToMs(endStr);
           cues.push({
@@ -649,15 +675,15 @@ function parseLineToSpansWithState(
       const lower = tag.toLowerCase();
       if (lower.startsWith('<i>') || lower.startsWith('<i ')) {
         state.italic = true;
-      } else if (lower === '</i>') {
+      } else if (/^<\/i\s*>$/.test(lower)) {
         state.italic = state.defaultItalic;
       } else if (lower.startsWith('<b>') || lower.startsWith('<b ')) {
         state.bold = true;
-      } else if (lower === '</b>') {
+      } else if (/^<\/b\s*>$/.test(lower)) {
         state.bold = state.defaultBold;
       } else if (lower.startsWith('<u>') || lower.startsWith('<u ')) {
         state.underline = true;
-      } else if (lower === '</u>') {
+      } else if (/^<\/u\s*>$/.test(lower)) {
         state.underline = false;
       } else if (lower.startsWith('<font')) {
         const colorMatch = /color\s*=\s*(?:["']#?([0-9a-fA-F]{6}|[0-9a-fA-F]{3}|[a-zA-Z]+)["']|#?([0-9a-fA-F]{6}|[0-9a-fA-F]{3}|[a-zA-Z]+))/i.exec(tag);
@@ -669,7 +695,7 @@ function parseLineToSpansWithState(
           // Keep stack balanced for non-color <font size=...> tags so closing </font> won't pop outer colors
           state.colorStack.push(state.colorStack[state.colorStack.length - 1]);
         }
-      } else if (lower === '</font>') {
+      } else if (/^<\/font\s*>$/.test(lower)) {
         if (state.colorStack.length > 1) {
           state.colorStack.pop();
         }
@@ -679,15 +705,30 @@ function parseLineToSpansWithState(
       for (const rawCmd of commands) {
         const cmd = rawCmd.trim();
         const lowerCmd = cmd.toLowerCase();
-        if (lowerCmd.startsWith('an')) {
-          const val = lowerCmd.substring(2).trim();
-          alignmentOverride = parseInt(val, 10) || null;
+        const anMatch = /^an([1-9])$/.exec(lowerCmd);
+        const boldMatch = /^b(\d*)$/.exec(lowerCmd);
+        if (anMatch) {
+          alignmentOverride = parseInt(anMatch[1], 10);
+        } else if (lowerCmd === 'r' || /^r[A-Z0-9_\s-]/.test(cmd)) {
+          state.bold = state.defaultBold;
+          state.italic = state.defaultItalic;
+          state.underline = false;
+          state.colorStack = [state.defaultColor];
         } else if (/^i[01]?$/.test(lowerCmd)) {
           const val = lowerCmd.substring(1).trim();
           state.italic = val === '' ? state.defaultItalic : val === '1';
-        } else if (/^b[01]?$/.test(lowerCmd)) {
-          const val = lowerCmd.substring(1).trim();
-          state.bold = val === '' ? state.defaultBold : val === '1';
+        } else if (boldMatch) {
+          const val = boldMatch[1];
+          if (val === '') {
+            state.bold = state.defaultBold;
+          } else if (val === '0') {
+            state.bold = false;
+          } else if (val === '1') {
+            state.bold = true;
+          } else {
+            const weight = parseInt(val, 10);
+            state.bold = weight >= 500;
+          }
         } else if (/^u[01]?$/.test(lowerCmd)) {
           const val = lowerCmd.substring(1).trim();
           state.underline = val === '1';
@@ -704,12 +745,12 @@ function parseLineToSpansWithState(
             const b = cleanHex.substring(0, 2);
             const g = cleanHex.substring(2, 4);
             const r = cleanHex.substring(4, 6);
-            state.colorStack.push(`#${r}${g}${b}`);
+            // ASS color overrides replace the active color directly rather than stacking
+            state.colorStack[state.colorStack.length - 1] = `#${r}${g}${b}`;
           }
         } else if (lowerCmd === 'c' || lowerCmd === '1c') {
-          if (state.colorStack.length > 1) {
-            state.colorStack.pop();
-          }
+          // ASS {\c} / {\1c} resets primary color back to the base style default
+          state.colorStack[state.colorStack.length - 1] = state.defaultColor;
         }
       }
     }
@@ -812,6 +853,7 @@ export class HardsubController {
   private videoPathInput: HTMLInputElement | null = null;
   private subtitlePathInput: HTMLInputElement | null = null;
   private fontSelect: HTMLSelectElement | null = null;
+  private fontFallbackHint: HTMLElement | null = null;
   private fontSizeSlider: HTMLInputElement | null = null;
   private fontSizeVal: HTMLElement | null = null;
   private positionYSlider: HTMLInputElement | null = null;
@@ -1418,6 +1460,7 @@ export class HardsubController {
     this.videoPathInput = document.getElementById('hardsub-video-path') as HTMLInputElement;
     this.subtitlePathInput = document.getElementById('hardsub-sub-path') as HTMLInputElement;
     this.fontSelect = document.getElementById('hardsub-font') as HTMLSelectElement;
+    this.fontFallbackHint = document.getElementById('hardsub-font-fallback-hint');
     this.fontSizeSlider = document.getElementById('hardsub-fontsize') as HTMLInputElement;
     this.fontSizeVal = document.getElementById('hardsub-fontsize-val');
     this.positionYSlider = document.getElementById('hardsub-posy') as HTMLInputElement;
@@ -1944,6 +1987,7 @@ export class HardsubController {
           applyTextDirection(textarea);
           this.isSubtitlesModified = true;
           if (nextEffectiveFont !== prevEffectiveFont) {
+            this.updateFontFallbackHint();
             if (this.activeCueId === cue.id) {
               this.currentSubtitleText = cue.text;
               this.updateLivePreview();
@@ -1955,7 +1999,11 @@ export class HardsubController {
             });
           } else if (this.activeCueId === cue.id) {
             this.currentSubtitleText = cue.text;
-            this.renderSubtitleOnCanvas(true);
+            if (/<(?:b|i)\b|\{\\[bi]/i.test(cue.text)) {
+              this.updateLivePreview();
+            } else {
+              this.renderSubtitleOnCanvas(true);
+            }
           }
         }
       }
@@ -2925,6 +2973,7 @@ export class HardsubController {
     this.updateAudioUI();
     this.updateSpeedPresetUI();
     this.updateAlignmentUI();
+    this.updateFontFallbackHint();
     this.updateVideoDropzoneUI(this.state.videoPath);
     this.updateSubDropzoneUI(this.state.subtitlePath, this.subtitleCues.length);
     this.renderSubtitleCards();
@@ -5457,6 +5506,7 @@ export class HardsubController {
     this.currentSubtitleText = '';
     this._lastRenderKey = '';
     this.updateSubDropzoneUI('', 0);
+    this.updateFontFallbackHint();
     this.renderSubtitleCards();
     if (this.subtitleCanvas) {
       this.canvasCtx?.clearRect(0, 0, this.subtitleCanvas.width, this.subtitleCanvas.height);
@@ -5502,12 +5552,24 @@ export class HardsubController {
     if (this.hexBgLabel) this.hexBgLabel.textContent = this.state.bgBoxColor;
   }
 
+  private updateFontFallbackHint(): void {
+    if (!this.fontFallbackHint) return;
+    const showFallback =
+      this.hasArabicInCues(this.currentSubtitleText) &&
+      isBundledLatinOnlyFont(this.state.fontName);
+    this.fontFallbackHint.hidden = !showFallback;
+    this.fontFallbackHint.textContent = showFallback
+      ? t('hardsub.latinFontFallbackNotice', { font: this.state.fontName })
+      : '';
+  }
+
   private syncStyleControls(force: boolean = false) {
-    const uiStateKey = `${this.state.fontSize}|${this.state.outlineSize}|${this.state.positionY}|${this.state.bgBox}|${this.state.primaryColor}|${this.state.outlineColor}|${this.state.bgBoxColor}|${this.state.bold}|${this.state.italic}`;
+    const uiStateKey = `${this.state.fontSize}|${this.state.outlineSize}|${this.state.positionY}|${this.state.bgBox}|${this.state.primaryColor}|${this.state.outlineColor}|${this.state.bgBoxColor}|${this.state.bold}|${this.state.italic}|${this.state.fontName}`;
     if (force || this._lastUIStateKey !== uiStateKey) {
       this._lastUIStateKey = uiStateKey;
       this.updateUIControlsState();
       this.updateColorSwatches();
+      this.updateFontFallbackHint();
     }
   }
 
@@ -6063,7 +6125,11 @@ export class HardsubController {
     // libass sizes glyphs by the font's GDI cell height (usWinAscent+usWinDescent)
     // instead of the em box, so divide the font size to make the hardsub match
     // the canvas preview (which uses CSS em semantics).
-    const assFontSize = Math.round(((this.state.fontSize * scaleFactor) / this.fontMetrics.scale) * 100) / 100;
+    const safeFontScale =
+      this.fontMetrics.scale > 0 && Number.isFinite(this.fontMetrics.scale)
+        ? this.fontMetrics.scale
+        : 1;
+    const assFontSize = Math.round(((this.state.fontSize * scaleFactor) / safeFontScale) * 100) / 100;
 
     const textStyle = `Style: TextStyle,${safeFontName},${assFontSize},${assPrimary},&H000000FF,${assOutline},&HFFFFFFFF,${this.state.bold ? -1 : 0},${this.state.italic ? -1 : 0},0,0,100,100,0,0,1,${assOutlineSize},0,${assAlignment},${marginLR},${marginLR},${assMarginV},1`;
     const boxStyle = `Style: BoxStyle,${safeFontName},${assFontSize},${assBg},&H000000FF,${assBg},${assBg},0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1`;
@@ -6389,7 +6455,12 @@ ${events}`;
 
       startedBackendTask = true;
       const result = await invoke<{ outputPath: string; durationMs: number; outputSizeMb: number }>('start_hardsub_task', {
-        settings: { ...this.state, videoPath: originalVideoPath, subtitlePath: exportSubtitlePath },
+        settings: {
+          ...this.state,
+          fontName: this.resolveCurrentEffectiveFont(),
+          videoPath: originalVideoPath,
+          subtitlePath: exportSubtitlePath,
+        },
       });
       if (!isCurrentEncode()) return;
       completedSuccessfully = true;

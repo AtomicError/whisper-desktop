@@ -3914,15 +3914,105 @@ describe('hardsub output directory management', () => {
       expect(cmdPreview.textContent).toContain('scale=-2:1280:flags=bicubic');
 
       // 4. Selecting a bundled Latin-only font while Persian cues are loaded notifies the user
+      //    and displays the persistent inline fallback hint
       const notifySpy = vi.fn();
       (globalThis.window as any).showNotification = notifySpy;
       const fontSelect = new Control();
       fontSelect.value = 'Inter';
+      const fallbackHint = Object.assign(new Control(), { hidden: true });
       (internal as any).fontSelect = fontSelect;
+      (internal as any).fontFallbackHint = fallbackHint;
       (internal as any).setupEventListeners();
       fontSelect.dispatchEvent(new Event('change'));
       await flush();
       expect(notifySpy).toHaveBeenCalledWith(expect.stringContaining('Inter'), 'info', 4500);
+      expect(fallbackHint.hidden).toBe(false);
+      expect(fallbackHint.textContent).toContain('Inter');
+
+      // Clearing subtitles hides the fallback hint again
+      (internal as any).clearSubtitleState();
+      expect(fallbackHint.hidden).toBe(true);
+      expect(fallbackHint.textContent).toBe('');
+    });
+
+    it('strips ASS vector drawings and empty cues, resets {\\c}/{\\r} and supports numeric {\\b700}, handles mixed RTL+LTR spans and W7 digits in ASS, and passes effective font on fallback export', async () => {
+      const { internal } = fixture();
+
+      // 1. ASS parser skips {\p1}...{\p0} vector drawing lines and tag-only empty dialogues, and accepts lowercase dialogue:
+      const assParsed = parseSubtitleContentFn(
+        [
+          '[Events]',
+          'Dialogue: 0,0:00:00.00,0:00:02.00,BoxStyle,,0,0,0,,{\\an7}{\\pos(10,20)}{\\p1}m 0 0 l 100 0 l 100 50 l 0 50{\\p0}',
+          'Dialogue: 0,0:00:00.00,0:00:02.00,Default,,0,0,0,,{\\pos(10,20)}',
+          'dialogue: 1,0:00:01.00,0:00:03.00,Default,,0,0,0,,Hello {\\p1}m 0 0 l 10 10{\\p0}World',
+        ].join('\n'),
+        'ass',
+      );
+      expect(assParsed).toHaveLength(1);
+      expect(assParsed[0].text).toBe('Hello World');
+
+      // 2. {\c} resets to base default color after multiple ASS color overrides, {\r} resets all styles,
+      //    {\b700}/{\b400} set bold weight, invalid {\an10} is ignored, and mixed RTL+LTR spans stay in reading order
+      (internal as any).sourceInfo = { width: 1920, height: 1080, displayWidth: 1920, displayHeight: 1080, durationSec: 10, videoStreamIndex: 0, audioStreamIndex: 1, startTimeSec: 0 };
+      (internal as any).fontMetrics = { scale: 0, ascentRatio: 0.629, descentRatio: 0.371 }; // Guard invalid 0 scale
+      (internal.state as any).fontName = 'Vazirmatn';
+      (internal.state as any).primaryColor = '#FFFFFF';
+      (internal.state as any).bold = false;
+      (internal.state as any).italic = false;
+      (internal.state as any).alignment = 2;
+      (internal as any).subtitleCues = [
+        { id: 1, startMs: 0, endMs: 2000, startTimeStr: '00:00:00,000', endTimeStr: '00:00:02,000', text: '{\\c&H0000FF&}Red {\\c&H00FF00&}Green {\\c}Default' },
+        { id: 2, startMs: 2000, endMs: 4000, startTimeStr: '00:00:02,000', endTimeStr: '00:00:04,000', text: '{\\b700\\i1\\u1\\c&H0000FF&}Styled{\\r}Normal{\\b400}Light' },
+        { id: 3, startMs: 4000, endMs: 6000, startTimeStr: '00:00:04,000', endTimeStr: '00:00:06,000', text: '{\\an10}<b>توجه:</b> API فارسی است.' },
+        { id: 4, startMs: 6000, endMs: 8000, startTimeStr: '00:00:06,000', endTimeStr: '00:00:08,000', text: 'نسخه <b>Beta</b> <i>2.0</i> منتشر شد' },
+      ];
+      const ass = (internal as any).generateAssContent();
+      expect(ass).not.toContain('Infinity');
+      expect(ass).not.toContain('NaN');
+      const dialogues = ass.split('\n').filter((line: string) => line.startsWith('Dialogue: 1,'));
+      expect(dialogues).toHaveLength(4);
+      // Cue 1: Default resets to FFFFFF (not red 0000FF)
+      expect(dialogues[0]).toContain('\\c&H0000FF&}Red ');
+      expect(dialogues[0]).toContain('\\c&H00FF00&}Green ');
+      expect(dialogues[0]).toContain('\\c&HFFFFFF&}Default');
+      // Cue 2: {\b700} sets \b1, {\r} resets to \b0\i0\u0\c&HFFFFFF&
+      expect(dialogues[1]).toContain('{\\b1\\i1\\u1\\c&H0000FF&}Styled');
+      expect(dialogues[1]).toContain('{\\b0\\i0\\u0\\c&HFFFFFF&}NormalLight');
+      // Cue 3: invalid {\an10} ignored (alignment stays bottom-center -> dialogue \an8),
+      //        and visual L-to-R order is " فارسی است." -> "API" -> " " -> "توجه:"
+      expect(dialogues[2]).toContain('{\\an8}');
+      expect(dialogues[2].indexOf('فارسی است.')).toBeGreaterThan(-1);
+      expect(dialogues[2].indexOf('فارسی است.')).toBeLessThan(dialogues[2].indexOf('API'));
+      expect(dialogues[2].indexOf('API')).toBeLessThan(dialogues[2].indexOf('توجه:'));
+      // Cue 4: Beta appears before 2.0 in visual L-to-R order (W7)
+      expect(dialogues[3].indexOf('منتشر شد')).toBeLessThan(dialogues[3].indexOf('Beta'));
+      expect(dialogues[3].indexOf('Beta')).toBeLessThan(dialogues[3].indexOf('2.0'));
+      expect(dialogues[3].indexOf('2.0')).toBeLessThan(dialogues[3].indexOf('نسخه'));
+
+      // 3. startHardsub sends effective font (Vazirmatn) even if temp ASS write fails and Rust falls back to force_style
+      let submittedFontName = '';
+      (internal.state as any).videoPath = '/clip.mp4';
+      (internal.state as any).subtitlePath = '/fa.srt';
+      (internal.state as any).fontName = 'Inter';
+      (internal as any).hasCustomFontSelection = true;
+      const subPathInput = new Control();
+      subPathInput.value = '/fa.srt';
+      (internal as any).subtitlePathInput = subPathInput;
+      invoke.mockImplementation((command: string, args?: any) => {
+        if (command === 'get_font_render_scale') {
+          return Promise.resolve({ scale: 0.5851, ascentRatio: 0.629, descentRatio: 0.371 });
+        }
+        if (command === 'write_text_file_content') {
+          return Promise.reject(new Error('disk readonly'));
+        }
+        if (command === 'start_hardsub_task') {
+          submittedFontName = args?.settings?.fontName ?? '';
+          return Promise.resolve({ outputPath: '/clip_hardsub.mp4', durationMs: 100, outputSizeMb: 1.0 });
+        }
+        return Promise.resolve(undefined);
+      });
+      await (internal as any).startHardsub();
+      expect(submittedFontName).toBe('Vazirmatn');
     });
   });
 });

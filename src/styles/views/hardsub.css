@@ -1812,3 +1812,19 @@ body.hardsub-fullscreen-active #hardsub-video-controls:has(:focus-visible) {
   border-radius: 4px;
 }
 
+.hardsub-font-fallback-hint {
+  margin: 0;
+  padding: 7px 10px;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--color-sky, #38bdf8);
+  background: rgba(var(--color-royal-blue-rgb), 0.08);
+  border: 1px solid rgba(var(--color-royal-blue-rgb), 0.22);
+  border-inline-start: 3px solid var(--color-royal-blue);
+  border-radius: 6px;
+}
+
+.hardsub-font-fallback-hint[hidden] {
+  display: none;
+}
+
