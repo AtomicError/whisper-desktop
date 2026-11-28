@@ -10,6 +10,8 @@ import {
   calculateSubtitleLineLayout,
   calculateSubtitleBoxGeometry,
   wrapSpansBalanced,
+  escapeAssDialogueText,
+  isBundledLatinOnlyFont,
   hasArabicScript,
   isArabicScriptFont,
   resolveEffectiveFont,
@@ -22,6 +24,7 @@ import {
 } from './hardsubLayout';
 import { formatTimecodeHTML, formatSpeedLabel } from './modules/companionPlayer';
 import { openFileInEditor } from './modules/nativeWindow';
+import { matchesNormalizedSearch } from './modules/searchHelpers';
 
 const invoke = async <T>(cmd: string, args: Record<string, any> = {}): Promise<T> => {
   const tauri = (window as any).__TAURI__;
@@ -109,7 +112,6 @@ export interface HardsubSettings {
   bgBoxOpacity: number;
   bgBoxRadius: number;
   positionY: number;
-  widthMargin: number;
   bold: boolean;
   italic: boolean;
   alignment: number;
@@ -590,9 +592,9 @@ function normalizeColorToAssBgr(color: string): string {
   } else if (/^[0-9a-fA-F]{3}$/.test(raw)) {
     hex = `${raw[0]}${raw[0]}${raw[1]}${raw[1]}${raw[2]}${raw[2]}`;
   }
-  const r = hex.substring(0, 2);
-  const g = hex.substring(2, 4);
-  const b = hex.substring(4, 6);
+  const r = hex.substring(0, 2).toUpperCase();
+  const g = hex.substring(2, 4).toUpperCase();
+  const b = hex.substring(4, 6).toUpperCase();
   return `${b}${g}${r}`;
 }
 
@@ -650,9 +652,9 @@ function parseLineToSpansWithState(
       } else if (lower === '</u>') {
         state.underline = false;
       } else if (lower.startsWith('<font') && lower.includes('color=')) {
-        const colorMatch = /color=["']#?([0-9a-fA-F]{3,6}|[a-zA-Z]+)["']/i.exec(tag);
-        if (colorMatch) {
-          const val = colorMatch[1];
+        const colorMatch = /color=(?:["']#?([0-9a-fA-F]{3,6}|[a-zA-Z]+)["']|#?([0-9a-fA-F]{3,6}|[a-zA-Z]+))/i.exec(tag);
+        const val = colorMatch ? (colorMatch[1] || colorMatch[2]) : '';
+        if (val) {
           const colorHex = /^[0-9a-fA-F]{3,6}$/.test(val) ? `#${val}` : val;
           state.colorStack.push(colorHex);
         } else {
@@ -671,10 +673,10 @@ function parseLineToSpansWithState(
           alignmentOverride = parseInt(val, 10) || null;
         } else if (/^i[01]?$/.test(cmd)) {
           const val = cmd.substring(1).trim();
-          state.italic = val === '1';
+          state.italic = val === '' ? state.defaultItalic : val === '1';
         } else if (/^b[01]?$/.test(cmd)) {
           const val = cmd.substring(1).trim();
-          state.bold = val === '1';
+          state.bold = val === '' ? state.defaultBold : val === '1';
         } else if (/^u[01]?$/.test(cmd)) {
           const val = cmd.substring(1).trim();
           state.underline = val === '1';
@@ -792,25 +794,6 @@ function drawUnderline(
   ctx.lineTo(x + width, underlineY);
   ctx.stroke();
   ctx.restore();
-}
-
-function convertHtmlToAssTags(text: string): string {
-  let result = text;
-  result = result.replace(/<i>/gi, '{\\i1}').replace(/<\/i>/gi, '{\\i0}');
-  result = result.replace(/<b>/gi, '{\\b1}').replace(/<\/b>/gi, '{\\b0}');
-  result = result.replace(/<u>/gi, '{\\u1}').replace(/<\/u>/gi, '{\\u0}');
-  result = result.replace(/<font\s+color=["']#?([0-9a-fA-F]{6})["']>/gi, (match, hex) => {
-    const r = hex.substring(0, 2);
-    const g = hex.substring(2, 4);
-    const b = hex.substring(4, 6);
-    return `{\\c&H${b}${g}${r}&}`;
-  });
-  result = result.replace(/<\/font>/gi, '{\\c}');
-  return result;
-}
-
-function stripTags(text: string): string {
-  return text.replace(/<[^>]+>/g, '').replace(/\{[^}]+\}/g, '');
 }
 
 export class HardsubController {
@@ -1024,7 +1007,6 @@ export class HardsubController {
     bgBoxOpacity: 50,
     bgBoxRadius: 0,
     positionY: 30,
-    widthMargin: 90,
     bold: true,
     italic: false,
     alignment: 2, // Bottom center
@@ -1740,31 +1722,31 @@ export class HardsubController {
     // Map of supported codecs per hardware accelerator
     const codecDefinitions: Record<string, Array<{ value: string; label: string }>> = {
       cpu: [
-        { value: 'h264', label: 'H.264 / AVC (libx264)' },
-        { value: 'h265', label: 'H.265 / HEVC (libx265)' },
-        { value: 'av1', label: 'AV1 (libsvtav1 / Next Gen)' },
-        { value: 'vp9', label: 'VP9 (Web Optimized)' },
-        { value: 'prores', label: 'ProRes (Lossless / HQ)' },
+        { value: 'h264', label: t('hardsub.codecCpuH264') },
+        { value: 'h265', label: t('hardsub.codecCpuH265') },
+        { value: 'av1', label: t('hardsub.codecCpuAv1') },
+        { value: 'vp9', label: t('hardsub.codecCpuVp9') },
+        { value: 'prores', label: t('hardsub.codecCpuProRes') },
       ],
       videotoolbox: [
-        { value: 'h264', label: 'H.264 (VideoToolbox Hardware)' },
-        { value: 'h265', label: 'H.265 / HEVC (VideoToolbox Hardware)' },
-        { value: 'prores', label: 'ProRes (VideoToolbox Hardware)' },
+        { value: 'h264', label: t('hardsub.codecVtH264') },
+        { value: 'h265', label: t('hardsub.codecVtH265') },
+        { value: 'prores', label: t('hardsub.codecVtProRes') },
       ],
       nvenc: [
-        { value: 'h264', label: 'H.264 (NVIDIA NVENC)' },
-        { value: 'h265', label: 'H.265 / HEVC (NVIDIA NVENC)' },
-        { value: 'av1', label: 'AV1 (NVIDIA NVENC)' },
+        { value: 'h264', label: t('hardsub.codecNvencH264') },
+        { value: 'h265', label: t('hardsub.codecNvencH265') },
+        { value: 'av1', label: t('hardsub.codecNvencAv1') },
       ],
       qsv: [
-        { value: 'h264', label: 'H.264 (Intel QuickSync)' },
-        { value: 'h265', label: 'H.265 / HEVC (Intel QuickSync)' },
-        { value: 'av1', label: 'AV1 (Intel QuickSync)' },
+        { value: 'h264', label: t('hardsub.codecQsvH264') },
+        { value: 'h265', label: t('hardsub.codecQsvH265') },
+        { value: 'av1', label: t('hardsub.codecQsvAv1') },
       ],
       vaapi: [
-        { value: 'h264', label: 'H.264 (Linux VA-API)' },
-        { value: 'h265', label: 'H.265 / HEVC (Linux VA-API)' },
-        { value: 'av1', label: 'AV1 (Linux VA-API)' },
+        { value: 'h264', label: t('hardsub.codecVaapiH264') },
+        { value: 'h265', label: t('hardsub.codecVaapiH265') },
+        { value: 'av1', label: t('hardsub.codecVaapiAv1') },
       ],
     };
 
@@ -1803,11 +1785,55 @@ export class HardsubController {
     }
   }
 
+  private hasArabicInCues(fallbackText = ''): boolean {
+    if (this.subtitleCues && this.subtitleCues.length > 0) {
+      return this.subtitleCues.some((c) => hasArabicScript(c.text));
+    }
+    return fallbackText ? hasArabicScript(fallbackText) : false;
+  }
+
+  private resolveCurrentEffectiveFont(sampleText?: string): string {
+    const hasArabic = sampleText !== undefined
+      ? hasArabicScript(sampleText)
+      : this.hasArabicInCues(this.currentSubtitleText);
+    return resolveEffectiveFont(
+      this.state.fontName,
+      hasArabic ? '\u0627' : '',
+      this.hasCustomFontSelection,
+    );
+  }
+
+  private shouldAutoSwitchToArabicFont(text: string): boolean {
+    if (!hasArabicScript(text)) return false;
+    if (isBundledLatinOnlyFont(this.state.fontName)) return true;
+    return !this.hasCustomFontSelection && !isArabicScriptFont(this.state.fontName);
+  }
+
+  private async ensureSubtitleFontsLoaded(effectiveFont: string): Promise<void> {
+    if (typeof document === 'undefined' || !document.fonts?.load) return;
+    const baseStyle = this.state.italic ? 'italic' : 'normal';
+    const baseWeight = this.state.bold ? 'bold' : 'normal';
+    const specs = new Set<string>([`${baseStyle} ${baseWeight} 16px '${effectiveFont}'`]);
+
+    const hasInlineStyleTags = this.subtitleCues.some((c) => /<(?:b|i)\b|\{\\[bi]/i.test(c.text));
+    if (hasInlineStyleTags) {
+      specs.add(`normal normal 16px '${effectiveFont}'`);
+      specs.add(`normal bold 16px '${effectiveFont}'`);
+      specs.add(`italic normal 16px '${effectiveFont}'`);
+      specs.add(`italic bold 16px '${effectiveFont}'`);
+    }
+
+    try {
+      await Promise.allSettled(Array.from(specs, (spec) => document.fonts.load(spec)));
+    } catch {
+      // Fallback safely if font loading is unavailable in the runtime environment
+    }
+  }
+
   private async refreshFontRenderScale(fontOverride?: string): Promise<boolean> {
     const serial = ++this.fontScaleSerial;
     try {
-      const allCuesText = this.subtitleCues ? this.subtitleCues.map((c) => c.text).join(' ') : '';
-      const targetFont = fontOverride ?? resolveEffectiveFont(this.state.fontName, allCuesText);
+      const targetFont = fontOverride ?? this.resolveCurrentEffectiveFont();
       const metrics = await invoke<{ scale: number; ascentRatio: number; descentRatio: number }>('get_font_render_scale', {
         fontName: targetFont,
         bold: this.state.bold,
@@ -1886,11 +1912,11 @@ export class HardsubController {
         const cueId = parseInt(textarea.dataset.cueId || '0', 10);
         const cue = this.subtitleCues.find((c) => c.id === cueId);
         if (cue) {
-          const prevAllText = this.subtitleCues.map((c) => c.text).join(' ');
-          const prevEffectiveFont = resolveEffectiveFont(this.state.fontName, prevAllText);
+          const prevCueHadArabic = hasArabicScript(cue.text);
+          const nextCueHasArabic = hasArabicScript(textarea.value);
+          const prevEffectiveFont = prevCueHadArabic !== nextCueHasArabic ? this.resolveCurrentEffectiveFont() : '';
           cue.text = textarea.value;
-          const nextAllText = this.subtitleCues.map((c) => c.text).join(' ');
-          const nextEffectiveFont = resolveEffectiveFont(this.state.fontName, nextAllText);
+          const nextEffectiveFont = prevCueHadArabic !== nextCueHasArabic ? this.resolveCurrentEffectiveFont() : '';
           // Keep the field's direction in step with its content, so clearing a cue
           // mid-edit puts the caret back on the interface's side.
           applyTextDirection(textarea);
@@ -2920,15 +2946,33 @@ export class HardsubController {
     // Video Filter
     const vfParts: string[] = [`subtitles=${subName}`];
     if (this.state.resolutionScale && this.state.resolutionScale !== 'original') {
-      const scaleMap: Record<string, string> = {
-        '4k': 'scale=3840:-2:flags=bicubic',
-        '2k': 'scale=2560:-2:flags=bicubic',
-        '1080p': 'scale=1920:-2:flags=bicubic',
-        '720p': 'scale=1280:-2:flags=bicubic',
-        '480p': 'scale=854:-2:flags=bicubic',
+      const targetDimsMap: Record<string, [number, number]> = {
+        '4k': [3840, 2160],
+        '2k': [2560, 1440],
+        '1080p': [1920, 1080],
+        '720p': [1280, 720],
+        '480p': [854, 480],
       };
-      if (scaleMap[this.state.resolutionScale]) {
-        vfParts.push(scaleMap[this.state.resolutionScale]);
+      const targetDims = targetDimsMap[this.state.resolutionScale];
+      if (targetDims) {
+        const [targetW, targetH] = targetDims;
+        const sourceW = this.sourceInfo?.displayWidth ?? this.directSourceGeometry?.width ?? 0;
+        const sourceH = this.sourceInfo?.displayHeight ?? this.directSourceGeometry?.height ?? 0;
+        if (sourceW > 0 && sourceH > 0) {
+          const isPortrait = sourceH > sourceW;
+          const maxW = isPortrait ? targetH : targetW;
+          const maxH = isPortrait ? targetW : targetH;
+          // Mirror Rust backend: skip downscale if source is already <= target bounds
+          if (sourceW > maxW || sourceH > maxH) {
+            vfParts.push(
+              isPortrait
+                ? `scale=-2:${maxH}:flags=bicubic`
+                : `scale=${maxW}:-2:flags=bicubic`,
+            );
+          }
+        } else {
+          vfParts.push(`scale=${targetW}:-2:flags=bicubic`);
+        }
       }
     }
     if (this.state.hwAccel === 'vaapi') {
@@ -3132,9 +3176,6 @@ export class HardsubController {
       const positionY = clampNum(parsed.positionY, 0, 250);
       if (positionY !== null) this.state.positionY = positionY;
 
-      const widthMargin = clampNum(parsed.widthMargin, 50, 100);
-      if (widthMargin !== null) this.state.widthMargin = widthMargin;
-
       if (typeof parsed.bold === 'boolean') this.state.bold = parsed.bold;
       if (typeof parsed.italic === 'boolean') this.state.italic = parsed.italic;
 
@@ -3162,7 +3203,6 @@ export class HardsubController {
           bgBoxOpacity: this.state.bgBoxOpacity,
           bgBoxRadius: this.state.bgBoxRadius,
           positionY: this.state.positionY,
-          widthMargin: this.state.widthMargin,
           bold: this.state.bold,
           italic: this.state.italic,
           alignment: this.state.alignment,
@@ -3240,9 +3280,8 @@ export class HardsubController {
     }
 
     this.hasCustomFontSelection = false;
-    const allText = this.subtitleCues.map((c) => c.text).join(' ');
     const smartDefault = this.getSmartDefaultFont();
-    this.state.fontName = hasArabicScript(allText) && !isArabicScriptFont(smartDefault)
+    this.state.fontName = this.hasArabicInCues() && !isArabicScriptFont(smartDefault)
       ? 'Vazirmatn'
       : smartDefault;
     this.state.fontSize = 14;
@@ -3254,7 +3293,6 @@ export class HardsubController {
     this.state.bgBoxOpacity = 50;
     this.state.bgBoxRadius = 0;
     this.state.positionY = 30;
-    this.state.widthMargin = 90;
     this.state.bold = true;
     this.state.italic = false;
     this.state.alignment = 2;
@@ -3500,6 +3538,7 @@ export class HardsubController {
     onMedia('loadedmetadata', () => {
       if (this.previewCandidateStage === 'direct' && video.videoWidth > 0 && video.videoHeight > 0) {
         this.directSourceGeometry = { width: video.videoWidth, height: video.videoHeight };
+        this.updateFfmpegCommandPreview();
       }
       if (this.phase === 'loading') {
         this.updateVideoPreviewOverlayBounds();
@@ -4688,6 +4727,7 @@ export class HardsubController {
         if (!current()) return;
         this.sourceInfo = source;
         this.updateVideoPreviewOverlayBounds();
+        this.updateFfmpegCommandPreview();
       }).catch(() => {});
     } catch (error) {
       if (current()) this.failPreview(error);
@@ -4796,8 +4836,10 @@ export class HardsubController {
       const ext = lastDot > 0 ? subPath.substring(lastDot + 1).toLowerCase() : 'srt';
       const parsedCues = parseSubtitleContent(content, ext);
       const allText = parsedCues.map((c) => c.text).join(' ');
-      const switchedFont = hasArabicScript(allText) && !isArabicScriptFont(this.state.fontName);
-      const targetFont = switchedFont ? 'Vazirmatn' : resolveEffectiveFont(this.state.fontName, allText);
+      const switchedFont = this.shouldAutoSwitchToArabicFont(allText);
+      const targetFont = switchedFont
+        ? 'Vazirmatn'
+        : resolveEffectiveFont(this.state.fontName, allText, this.hasCustomFontSelection);
       await this.refreshFontRenderScale(targetFont);
       if (this.disposed || (!allowDuringEncode && this.isEncoding) || serial !== this.subtitleSerial || this.state.subtitlePath !== subPath) {
         return;
@@ -4865,7 +4907,7 @@ export class HardsubController {
 
     const filtered = this.subtitleCues.filter((cue) => {
       if (!this.searchFilterQuery) return true;
-      return cue.text.toLowerCase().includes(this.searchFilterQuery);
+      return matchesNormalizedSearch(cue.text, this.searchFilterQuery);
     });
 
     if (this.subtitleCountBadge) {
@@ -5283,16 +5325,12 @@ export class HardsubController {
           const ext = lastDot > 0 ? candidatePath.substring(lastDot + 1).toLowerCase() : 'srt';
           const parsedCues = parseSubtitleContent(content, ext);
           const allText = parsedCues.map((c) => c.text).join(' ');
-          const previousFontName = this.state.fontName;
-          const switchedFont = hasArabicScript(allText) && !isArabicScriptFont(this.state.fontName);
-          if (switchedFont) {
-            this.state.fontName = 'Vazirmatn';
-          }
-          await this.refreshFontRenderScale();
+          const switchedFont = this.shouldAutoSwitchToArabicFont(allText);
+          const targetFont = switchedFont
+            ? 'Vazirmatn'
+            : resolveEffectiveFont(this.state.fontName, allText, this.hasCustomFontSelection);
+          await this.refreshFontRenderScale(targetFont);
           if (this.disposed || this.isEncoding || serial !== this.subtitleSerial || this.state.videoPath !== videoPath) {
-            if (switchedFont && serial === this.subtitleSerial) {
-              this.state.fontName = previousFontName;
-            }
             return false;
           }
           if (this.subtitlePathInput) this.subtitlePathInput.value = candidatePath;
@@ -5300,6 +5338,7 @@ export class HardsubController {
           this.isCompanionSubtitle = true;
           this.subtitleCues = parsedCues;
           if (switchedFont) {
+            this.state.fontName = 'Vazirmatn';
             this.syncFontSelectUI();
           }
           this.maxCueDuration = this.subtitleCues.reduce((max, c) => Math.max(max, c.endMs - c.startMs), 0);
@@ -5434,10 +5473,7 @@ export class HardsubController {
     this.updateVideoPreviewOverlayBounds();
     this.syncStyleControls(true);
 
-    const allCuesText = this.subtitleCues.length > 0
-      ? this.subtitleCues.map((c) => c.text).join(' ')
-      : this.currentSubtitleText;
-    const effectiveFont = resolveEffectiveFont(this.state.fontName, allCuesText);
+    const effectiveFont = this.resolveCurrentEffectiveFont();
 
     // Ensure font is loaded before rendering on canvas
     const fontStyle = this.state.italic ? 'italic' : 'normal';
@@ -5606,7 +5642,7 @@ export class HardsubController {
       canvasW, canvasH,
       scriptRes.width, scriptRes.height,
       this._lastUIStateKey,
-      this.state.fontName, this.state.widthMargin, this.state.alignment,
+      this.state.fontName, this.hasCustomFontSelection, this.state.alignment,
       this.state.bold, this.state.italic, this.state.bgBoxOpacity, this.state.bgBoxRadius,
       this.fontMetrics.scale, this.fontMetrics.ascentRatio, this.fontMetrics.descentRatio,
     ].join('|');
@@ -5624,11 +5660,9 @@ export class HardsubController {
       const text = this.currentSubtitleText;
       if (!text) return;
 
-      const allCuesText = this.subtitleCues.length > 0
-        ? this.subtitleCues.map((c) => c.text).join(' ')
-        : text;
-      const effectiveFont = resolveEffectiveFont(this.state.fontName, allCuesText);
-      const isArabic = hasArabicScript(allCuesText) || isArabicScriptFont(effectiveFont);
+      const hasArabicCues = this.hasArabicInCues(text);
+      const effectiveFont = this.resolveCurrentEffectiveFont();
+      const isArabic = hasArabicCues || isArabicScriptFont(effectiveFont);
 
       // Compute layout in the exact same script coordinate space used by ASS export
       const layout = this.computeCueLayoutForScript(text, scriptRes, effectiveFont, isArabic, ctx);
@@ -5681,34 +5715,44 @@ export class HardsubController {
 
         ctx.textAlign = 'left';
 
-        for (let sIdx = 0; sIdx < lineSpans.length; sIdx++) {
-          const span = lineSpans[sIdx];
-          setSpanFont(ctx, effectiveFont, layout.scriptFontSize, span.bold, span.italic);
-
+        const drawItems = lineSpans.map((span, sIdx) => {
           const spanDirection = firstStrongDirection(span.text) ?? lineDirection;
-          ctx.direction = spanDirection;
           const formattedSpan = protectRtlPunctuation(span.text, spanDirection);
           const spanText = spanDirection === 'rtl' ? `\u202B${formattedSpan}\u202C` : span.text;
-          const x = spanX[sIdx];
+          return {
+            span,
+            x: spanX[sIdx],
+            width: lineWidths[sIdx],
+            spanDirection,
+            spanText,
+          };
+        });
 
-          // --- Outline (matching ASS Outline with contour expansion) ---
-          if (layout.scriptOutlineSize > 0) {
-            ctx.save();
-            ctx.strokeStyle = this.state.outlineColor;
-            ctx.lineWidth = layout.scriptOutlineSize * 2; // ASS Outline expands outward; strokeText is centered
-            ctx.lineJoin = 'round';
-            ctx.miterLimit = 2;
-            ctx.strokeText(spanText, x, y);
-            ctx.restore();
+        // Pass 1: Draw outlines for all spans on the line first so adjacent style runs
+        // never paint stroke contours on top of neighboring glyph fills.
+        if (layout.scriptOutlineSize > 0) {
+          ctx.save();
+          ctx.strokeStyle = this.state.outlineColor;
+          ctx.lineWidth = layout.scriptOutlineSize * 2; // ASS Outline expands outward; strokeText is centered
+          ctx.lineJoin = 'round';
+          ctx.miterLimit = 2;
+          for (const item of drawItems) {
+            setSpanFont(ctx, effectiveFont, layout.scriptFontSize, item.span.bold, item.span.italic);
+            ctx.direction = item.spanDirection;
+            ctx.strokeText(item.spanText, item.x, y);
           }
+          ctx.restore();
+        }
 
-          // --- Fill text (primary color) ---
-          ctx.fillStyle = span.color;
-          ctx.fillText(spanText, x, y);
+        // Pass 2: Draw primary glyph fills and underlines cleanly over the outlines.
+        for (const item of drawItems) {
+          setSpanFont(ctx, effectiveFont, layout.scriptFontSize, item.span.bold, item.span.italic);
+          ctx.direction = item.spanDirection;
+          ctx.fillStyle = item.span.color;
+          ctx.fillText(item.spanText, item.x, y);
 
-          // --- Draw underline if requested ---
-          if (span.underline) {
-            drawUnderline(ctx, lineWidths[sIdx], layout.scriptFontSize, x, y, span.color);
+          if (item.span.underline) {
+            drawUnderline(ctx, item.width, layout.scriptFontSize, item.x, y, item.span.color);
           }
         }
       }
@@ -5939,9 +5983,9 @@ export class HardsubController {
     const PLAY_RES_Y = scriptRes.height;
     const scaleFactor = scriptRes.scaleFactor;
 
-    const allCuesText = this.subtitleCues.map((c) => c.text).join(' ');
-    const effectiveFont = resolveEffectiveFont(this.state.fontName, allCuesText);
-    const isArabic = hasArabicScript(allCuesText) || isArabicScriptFont(effectiveFont);
+    const hasArabicCues = this.hasArabicInCues();
+    const effectiveFont = this.resolveCurrentEffectiveFont();
+    const isArabic = hasArabicCues || isArabicScriptFont(effectiveFont);
     const safeFontName = toAssFontName(effectiveFont);
     const assPrimary = hexToAssColorAndAlpha(this.state.primaryColor, 100);
     const assOutline = hexToAssColorAndAlpha(this.state.outlineColor, 100);
@@ -6029,9 +6073,7 @@ export class HardsubController {
             const cTag = `\\c&H${assColor}&`;
 
             const spanDirection = firstStrongDirection(span.text) ?? lineDirection;
-            const formattedText = protectRtlPunctuation(span.text, spanDirection)
-              .replace(/\{/g, '\\{')
-              .replace(/\}/g, '\\}');
+            const formattedText = escapeAssDialogueText(protectRtlPunctuation(span.text, spanDirection));
             assLineText += `{${bTag}${iTag}${uTag}${cTag}}${formattedText}`;
           }
 
@@ -6261,6 +6303,11 @@ ${events}`;
 
       if (this.subtitleCues.length > 0) {
         try {
+          await this.ensureSubtitleFontsLoaded(this.resolveCurrentEffectiveFont());
+          if (aborted()) {
+            if (this.isCancelling) handlePreEncodeCancel();
+            return;
+          }
           const assContent = this.generateAssContent(resolvedGeometry);
           const lastSlash = Math.max(originalVideoPath.lastIndexOf('/'), originalVideoPath.lastIndexOf('\\'));
           const lastDot = originalVideoPath.lastIndexOf('.');

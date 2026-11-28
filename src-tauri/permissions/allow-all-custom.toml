@@ -25,6 +25,7 @@ allow = [
   "check_hardware_encoders",
   "get_font_render_scale",
   "start_hardsub_task",
+  "cleanup_hardsub_temp_ass",
   "read_text_file_content",
   "find_existing_video_file",
   "start_download_model_task",

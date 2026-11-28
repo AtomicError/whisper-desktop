@@ -14,7 +14,10 @@ import {
   computeSubtitleFrameConstraints,
   calculateSubtitleLineLayout,
   calculateSubtitleBoxGeometry,
+  coalesceSameStyleSpans,
   wrapSpansBalanced,
+  escapeAssDialogueText,
+  isBundledLatinOnlyFont,
   hasArabicScript,
   isArabicScriptFont,
   resolveEffectiveFont,
@@ -469,6 +472,60 @@ describe('wrapSpansBalanced', () => {
   it('returns empty array for whitespace-only input', () => {
     expect(wrapSpansBalanced([{ text: '   ' }], 200, charMeasure)).toEqual([]);
   });
+
+  it('coalesces consecutive same-style spans so plain lines stay one span and mixed-style RTL runs keep internal word order', () => {
+    type StyledSpan = { text: string; bold: boolean; italic: boolean };
+    // Plain Persian line with multi-word English phrase stays a single span (no word-by-word fragmentation)
+    const plainInput: StyledSpan[] = [
+      { text: 'نرم‌افزار Whisper Desktop عالی است', bold: true, italic: false },
+    ];
+    const plainLines = wrapSpansBalanced<StyledSpan>(plainInput, 800, charMeasure);
+    expect(plainLines).toHaveLength(1);
+    expect(plainLines[0]).toEqual([
+      { text: 'نرم‌افزار Whisper Desktop عالی است', bold: true, italic: false },
+    ]);
+
+    // Mixed-style Persian line merges adjacent same-style words into minimal style runs
+    const mixedInput: StyledSpan[] = [
+      { text: 'سلام خوب هستی ', bold: true, italic: false },
+      { text: 'دوست عزیز', bold: true, italic: true },
+      { text: ' من', bold: true, italic: false },
+    ];
+    const mixedLines = wrapSpansBalanced<StyledSpan>(mixedInput, 800, charMeasure);
+    expect(mixedLines).toHaveLength(1);
+    expect(mixedLines[0]).toEqual([
+      { text: 'سلام خوب هستی ', bold: true, italic: false },
+      { text: 'دوست عزیز', bold: true, italic: true },
+      { text: ' من', bold: true, italic: false },
+    ]);
+
+    // assRunOrder reverses only the 3 distinct style runs, never the words inside each run
+    const ordered = assRunOrder(mixedLines[0], 'rtl', (s) => `${s.bold}|${s.italic}`);
+    expect(ordered.map((s) => s.text)).toEqual([' من', 'دوست عزیز', 'سلام خوب هستی ']);
+  });
+
+  it('coalesceSameStyleSpans drops empty spans and merges adjacent identical styles immutably', () => {
+    const input = [
+      { text: 'Hello', bold: false },
+      { text: '', bold: false },
+      { text: ' ', bold: false },
+      { text: 'world', bold: false },
+      { text: '!', bold: true },
+    ];
+    expect(coalesceSameStyleSpans(input)).toEqual([
+      { text: 'Hello world', bold: false },
+      { text: '!', bold: true },
+    ]);
+  });
+});
+
+describe('escapeAssDialogueText', () => {
+  it('escapes override braces and neutralizes \\N, \\n, and \\h sequences without altering ordinary backslashes', () => {
+    expect(escapeAssDialogueText('{music} C:\\NewFolder\\notes\\home')).toBe(
+      '\\{music\\} C:\\\u2060NewFolder\\\u2060notes\\\u2060home',
+    );
+    expect(escapeAssDialogueText('C:\\Users\\Alice')).toBe('C:\\Users\\Alice');
+  });
 });
 
 describe('hasArabicScript', () => {
@@ -487,10 +544,16 @@ describe('isArabicScriptFont', () => {
     expect(isArabicScriptFont('Shabnam')).toBe(true);
     expect(isArabicScriptFont('Samim')).toBe(true);
     expect(isArabicScriptFont('Sahel')).toBe(true);
+    expect(isArabicScriptFont('IRANSans')).toBe(true);
+    expect(isArabicScriptFont('Noto Sans Arabic')).toBe(true);
+    expect(isArabicScriptFont('B Nazanin')).toBe(true);
     expect(isArabicScriptFont('Inter')).toBe(false);
     expect(isArabicScriptFont('Outfit')).toBe(false);
     expect(isArabicScriptFont('Roboto')).toBe(false);
     expect(isArabicScriptFont('JetBrains Mono')).toBe(false);
+    expect(isBundledLatinOnlyFont('Inter')).toBe(true);
+    expect(isBundledLatinOnlyFont('Montserrat')).toBe(true);
+    expect(isBundledLatinOnlyFont('IRANSans')).toBe(false);
   });
 });
 
@@ -499,13 +562,17 @@ describe('resolveEffectiveFont', () => {
     expect(resolveEffectiveFont('Outfit', 'مواد شیمیایی آزاد می‌کند')).toBe('Vazirmatn');
     expect(resolveEffectiveFont('Inter', 'سلام')).toBe('Vazirmatn');
     expect(resolveEffectiveFont('JetBrains Mono', 'تست')).toBe('Vazirmatn');
+    // Even with allowCustomSystemFont=true, bundled Latin-only fonts must fall back
+    expect(resolveEffectiveFont('Inter', 'سلام', true)).toBe('Vazirmatn');
   });
 
-  it('keeps original font if text is English or font already supports Arabic', () => {
+  it('keeps original font if text is English, font supports Arabic, or user explicitly chose a system font', () => {
     expect(resolveEffectiveFont('Outfit', 'Despite what you may think')).toBe('Outfit');
     expect(resolveEffectiveFont('JetBrains Mono', 'console.log("hello")')).toBe('JetBrains Mono');
     expect(resolveEffectiveFont('Shabnam', 'سلام دنیا')).toBe('Shabnam');
     expect(resolveEffectiveFont('Vazirmatn', 'سلام دنیا')).toBe('Vazirmatn');
+    expect(resolveEffectiveFont('IRANSans', 'سلام دنیا')).toBe('IRANSans');
+    expect(resolveEffectiveFont('MyCustomSystemFont', 'سلام دنیا', true)).toBe('MyCustomSystemFont');
   });
 });
 

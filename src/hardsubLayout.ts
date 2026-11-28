@@ -608,6 +608,25 @@ function sameStyleTemplate<T extends WrappableSpan>(a: T, b: T): boolean {
   return true;
 }
 
+/**
+ * Merges consecutive spans that share identical style metadata into a single span.
+ * Preserves native BiDi/shaping for plain runs on Canvas and ensures `assRunOrder`
+ * reverses only distinct style runs instead of scrambling words inside an RTL run.
+ */
+export function coalesceSameStyleSpans<T extends WrappableSpan>(spans: T[]): T[] {
+  const merged: T[] = [];
+  for (const span of spans) {
+    if (!span.text) continue;
+    const prev = merged[merged.length - 1];
+    if (prev && sameStyleTemplate(prev, span)) {
+      merged[merged.length - 1] = { ...prev, text: prev.text + span.text };
+    } else {
+      merged.push({ ...span });
+    }
+  }
+  return merged;
+}
+
 function buildAtomicUnits<T extends WrappableSpan>(
   spans: T[],
   maxTextWidth: number,
@@ -670,7 +689,7 @@ export function wrapSpansBalanced<T extends WrappableSpan>(
 
   const totalWidth = units.reduce((sum, u) => sum + u.width, 0);
   if (maxTextWidth <= 0 || totalWidth <= maxTextWidth) {
-    return [units.flatMap((u) => u.spans)];
+    return [coalesceSameStyleSpans(units.flatMap((u) => u.spans))];
   }
 
   // Extract word units and the optional separator preceding each word (index > 0)
@@ -723,7 +742,7 @@ export function wrapSpansBalanced<T extends WrappableSpan>(
         }
         lineSpans.push(...words[idx].spans);
       }
-      return lineSpans;
+      return coalesceSameStyleSpans(lineSpans);
     });
 
   // Only run balanced DP for typical subtitle cues (<= 80 words and >= 2 lines)
@@ -785,6 +804,36 @@ export function wrapSpansBalanced<T extends WrappableSpan>(
 }
 
 /**
+ * Escapes literal ASS override braces and neutralizes backslash escape sequences
+ * (`\N`, `\n`, `\h`) with a zero-width word joiner so literal backslashes in cues
+ * (e.g. `C:\NewFolder`) never trigger unintended line breaks in libass.
+ */
+export function escapeAssDialogueText(text: string): string {
+  return text
+    .replace(/\{/g, '\\{')
+    .replace(/\}/g, '\\}')
+    .replace(/\\([Nnh])/g, '\\\u2060$1');
+}
+
+const BUNDLED_LATIN_ONLY_FONTS = new Set([
+  'inter',
+  'inter 24pt',
+  'roboto',
+  'outfit',
+  'jetbrains mono',
+  'jetbrainsmono',
+  'lora',
+  'montserrat',
+]);
+
+/**
+ * Returns true if the font is one of the bundled Latin-only fonts that lack Arabic/Persian glyphs.
+ */
+export function isBundledLatinOnlyFont(fontName: string): boolean {
+  return BUNDLED_LATIN_ONLY_FONTS.has(fontName.trim().toLowerCase());
+}
+
+/**
  * Detects if a text contains Arabic/Persian Unicode characters.
  */
 export function hasArabicScript(text: string): boolean {
@@ -795,22 +844,73 @@ export function hasArabicScript(text: string): boolean {
  * Checks if a font name is a font designed for Arabic/Persian script.
  */
 export function isArabicScriptFont(fontName: string): boolean {
-  const arabicFonts = ['vazirmatn', 'vazir', 'shabnam', 'samim', 'sahel'];
+  const arabicFonts = [
+    'vazirmatn',
+    'vazir',
+    'shabnam',
+    'samim',
+    'sahel',
+    'iransans',
+    'iran sans',
+    'iranyekan',
+    'yekan',
+    'estedad',
+    'mikhak',
+    'dana',
+    'peyda',
+    'lalezar',
+    'parastoo',
+    'tanha',
+    'gandom',
+    'nahid',
+    'nazanin',
+    'mitra',
+    'roya',
+    'titr',
+    'zar',
+    'nastaliq',
+    'naskh',
+    'arabic',
+    'farsi',
+    'persian',
+    'cairo',
+    'amiri',
+    'tajawal',
+    'almarai',
+    'scheherazade',
+    'lateef',
+    'harmattan',
+    'markazi',
+    'geeza',
+    'dubai',
+    'tahoma',
+  ];
   const clean = fontName.trim().toLowerCase();
   return arabicFonts.some((f) => clean.includes(f));
 }
 
 /**
  * Resolves the effective font for rendering and metrics calculation.
- * If text contains Arabic/Persian script and the chosen font does not support it,
- * automatically falls back to 'Vazirmatn' to prevent desynced background boxes
- * caused by uncontrollable renderer fallback.
+ * - Bundled Latin-only fonts always fall back to 'Vazirmatn' when Arabic/Persian script
+ *   is present so missing glyphs never cause mismatched fallback metrics.
+ * - Explicitly chosen system fonts (`allowCustomSystemFont = true`) are preserved so
+ *   users can render Persian/Arabic subtitles with any installed Arabic-capable system font.
  */
-export function resolveEffectiveFont(selectedFont: string, text: string): string {
-  if (hasArabicScript(text) && !isArabicScriptFont(selectedFont)) {
+export function resolveEffectiveFont(
+  selectedFont: string,
+  text: string,
+  allowCustomSystemFont = false,
+): string {
+  if (!hasArabicScript(text)) {
+    return selectedFont;
+  }
+  if (isBundledLatinOnlyFont(selectedFont)) {
     return 'Vazirmatn';
   }
-  return selectedFont;
+  if (isArabicScriptFont(selectedFont) || allowCustomSystemFont) {
+    return selectedFont;
+  }
+  return 'Vazirmatn';
 }
 
 /**

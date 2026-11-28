@@ -3571,6 +3571,176 @@ describe('hardsub output directory management', () => {
         renderCardsSpy.mockRestore();
       }
     });
+
+    it('preserves RTL mixed-style run order, escapes \\N/\\n/\\h, renders Canvas in two passes, awaits fonts in startHardsub, and preserves custom system fonts', async () => {
+      const { internal } = fixture();
+      (internal as any).directSourceGeometry = { width: 1920, height: 1080 };
+      (internal as any).fontMetrics = { scale: 0.5851, ascentRatio: 0.629, descentRatio: 0.371 };
+      (internal.state as any).fontName = 'Vazirmatn';
+      (internal.state as any).bold = true;
+      (internal.state as any).italic = false;
+      (internal.state as any).outlineSize = 2;
+
+      // 1. Mixed-style Persian line must keep word order inside each run (not reverse words inside runs)
+      internal.subtitleCues = [{
+        text: 'سلام خوب هستی <i>دوست عزیز</i> من',
+        startMs: 0,
+        endMs: 2500,
+      }];
+      const mixedAss = (internal as any).generateAssContent();
+      const mixedDialogue = mixedAss.split('\n').find((l: string) => l.startsWith('Dialogue: 1,'))!;
+      expect(mixedDialogue).toContain('{\\b1\\i0\\u0\\c&HFFFFFF&} من{\\b1\\i1\\u0\\c&HFFFFFF&}دوست عزیز{\\b1\\i0\\u0\\c&HFFFFFF&}سلام خوب هستی ');
+
+      // 2. Neutralizes \N, \n, \h sequences and parses unquoted <font color=#ff0000> and {\b} reset tag
+      internal.subtitleCues = [{
+        text: 'Path C:\\NewFolder\\notes <font color=#ff0000>{\\b0}plain{\\b}bold</font>',
+        startMs: 0,
+        endMs: 2500,
+      }];
+      const escapedAss = (internal as any).generateAssContent();
+      expect(escapedAss).toContain('C:\\\u2060NewFolder\\\u2060notes');
+      expect(escapedAss).toContain('\\c&H0000FF&');
+      expect(escapedAss).toContain('{\\b0\\i0\\u0\\c&H0000FF&}plain{\\b1\\i0\\u0\\c&H0000FF&}bold');
+
+      // 3. Canvas preview draws plain Persian+English line in a single fillText call and executes all strokes before fills on mixed lines
+      const drawOrder: string[] = [];
+      const mockCtx: any = {
+        measureText: (text: string) => ({ width: text.length * 10 }),
+        save: vi.fn(),
+        restore: vi.fn(),
+        setTransform: vi.fn(),
+        clearRect: vi.fn(),
+        beginPath: vi.fn(),
+        roundRect: vi.fn(),
+        fill: vi.fn(),
+        strokeText: vi.fn((t: string) => drawOrder.push(`stroke:${t}`)),
+        fillText: vi.fn((t: string) => drawOrder.push(`fill:${t}`)),
+        textBaseline: 'alphabetic',
+        textAlign: 'left',
+        direction: 'ltr',
+        font: '',
+      };
+      (internal as any).phase = 'ready';
+      (internal as any).subtitleCanvas = { width: 1280, height: 720 };
+      (internal as any).canvasCtx = mockCtx;
+
+      (internal as any).currentSubtitleText = 'نرم‌افزار Whisper Desktop عالی است';
+      (internal as any).renderSubtitleOnCanvas(true);
+      expect(mockCtx.fillText).toHaveBeenCalledTimes(1);
+      expect(mockCtx.fillText.mock.calls[0][0]).toContain('Whisper Desktop');
+
+      drawOrder.length = 0;
+      (internal as any).currentSubtitleText = 'Hello <i>world</i>!';
+      (internal as any).renderSubtitleOnCanvas(true);
+      const firstFillIdx = drawOrder.findIndex((e) => e.startsWith('fill:'));
+      const lastStrokeIdx = drawOrder.map((e, idx) => (e.startsWith('stroke:') ? idx : -1)).reduce((a, b) => Math.max(a, b), -1);
+      expect(lastStrokeIdx).toBeGreaterThanOrEqual(0);
+      expect(firstFillIdx).toBeGreaterThan(lastStrokeIdx);
+
+      // 4. Custom system Persian font selection is preserved instead of silently overridden to Vazirmatn
+      (internal as any).hasCustomFontSelection = true;
+      (internal.state as any).fontName = 'IRANSans';
+      internal.subtitleCues = [{ text: 'سلام دنیای فارسی', startMs: 0, endMs: 1500 }];
+      const customFontAss = (internal as any).generateAssContent();
+      expect(customFontAss).toContain('Style: TextStyle,IRANSans,');
+
+      // 5. startHardsub awaits document.fonts.load before generateAssContent
+      const loadedSpecs: string[] = [];
+      let releaseFontLoad!: () => void;
+      const fontGate = new Promise<void>((resolve) => { releaseFontLoad = resolve; });
+      (doc as any).fonts = {
+        load: vi.fn((spec: string) => {
+          loadedSpecs.push(spec);
+          return fontGate;
+        }),
+      };
+      const subInput = new Control();
+      subInput.value = '/clip.srt';
+      (internal as any).subtitlePathInput = subInput;
+      internal.state.videoPath = '/clip.mp4';
+      internal.state.subtitlePath = '/clip.srt';
+      (internal as any).sourceInfo = { width: 1920, height: 1080, displayWidth: 1920, displayHeight: 1080, durationSec: 5, videoStreamIndex: 0, audioStreamIndex: 1, startTimeSec: 0 };
+      const writes: string[] = [];
+      invoke.mockImplementation(async (command: string, args: any) => {
+        if (command === 'get_font_render_scale') return { scale: 0.6, ascentRatio: 0.65, descentRatio: 0.35 };
+        if (command === 'write_text_file_content') {
+          writes.push(args.filePath);
+          return undefined;
+        }
+        if (command === 'start_hardsub_task') return { outputPath: '/clip_hardsub.mp4', durationMs: 50, outputSizeMb: 1 };
+        return undefined;
+      });
+      const exportRun = (internal as any).startHardsub();
+      await flush();
+      expect(loadedSpecs.length).toBeGreaterThan(0);
+      expect(writes).toHaveLength(0); // Must wait for fonts.load before writing .temp.ass
+      releaseFontLoad();
+      await exportRun;
+      expect(writes).toContain('/clip.temp.ass');
+    });
+
+    it('defers companion font mutation until after await, normalizes Persian cue search, and aligns portrait FFmpeg scale preview', async () => {
+      const { internal } = fixture();
+
+      // 1. detectAndLoadCompanionSubtitle passes targetFont and does not mutate state.fontName before await
+      let resolveCompanionScale!: (val: unknown) => void;
+      const scaleCalls: Array<{ fontName: string }> = [];
+      invoke.mockImplementation(async (command: string, args: any) => {
+        if (command === 'read_text_file_content') {
+          if (args?.filePath === '/ep1.srt') return '1\n00:00:00,000 --> 00:00:01,000\nسلام همراه\n';
+          if (args?.filePath === '/manual-en.srt') return '1\n00:00:00,000 --> 00:00:01,000\nEnglish line\n';
+          throw new Error('Not found');
+        }
+        if (command === 'get_font_render_scale') {
+          scaleCalls.push({ fontName: args.fontName });
+          if (args.fontName === 'Vazirmatn') {
+            return new Promise((resolve) => { resolveCompanionScale = resolve; });
+          }
+          return { scale: 0.7, ascentRatio: 0.77, descentRatio: 0.23 };
+        }
+        return undefined;
+      });
+
+      (internal.state as any).fontName = 'Inter';
+      internal.state.videoPath = '/ep1.mp4';
+      const companionRun = (internal as any).detectAndLoadCompanionSubtitle('/ep1', '/ep1.mp4');
+      await flush();
+      // Font must NOT have been mutated to Vazirmatn before await settled
+      expect((internal.state as any).fontName).toBe('Inter');
+      expect(scaleCalls[0]?.fontName).toBe('Vazirmatn');
+
+      // User manually picks an English subtitle before companion scale resolves
+      internal.state.subtitlePath = '/manual-en.srt';
+      await internal.loadSubtitleFile('/manual-en.srt');
+      resolveCompanionScale({ scale: 0.585, ascentRatio: 0.629, descentRatio: 0.371 });
+      const companionLoaded = await companionRun;
+      expect(companionLoaded).toBe(false);
+      expect((internal.state as any).fontName).toBe('Inter');
+
+      // 2. Normalized Persian/Arabic search matches ي/ی, ك/ک, and ZWNJ variants
+      const list = new Control();
+      (internal as any).subtitleListContainer = list;
+      internal.subtitleCues = [
+        { id: 1, startMs: 0, endMs: 1000, startTimeStr: '00:00:00,000', endTimeStr: '00:00:01,000', text: 'می‌شود کتاب فارسی خواند' } as any,
+        { id: 2, startMs: 1000, endMs: 2000, startTimeStr: '00:00:01,000', endTimeStr: '00:00:02,000', text: 'Another line' } as any,
+      ];
+      (internal as any).searchFilterQuery = 'ميشود كتاب';
+      (internal as any).renderSubtitleCards();
+      expect(list.children).toHaveLength(1);
+      expect(list.children[0].dataset.cueId).toBe('1');
+
+      // 3. FFmpeg preview mirrors portrait downscale and skips upscaling when source <= target
+      const cmdPreview = new Control();
+      (internal as any).ffmpegCmdPreview = cmdPreview;
+      (internal.state as any).resolutionScale = '720p';
+      (internal as any).sourceInfo = { width: 1080, height: 1920, displayWidth: 1080, displayHeight: 1920, durationSec: 10, videoStreamIndex: 0, audioStreamIndex: 1, startTimeSec: 0 };
+      (internal as any).updateFfmpegCommandPreview();
+      expect(cmdPreview.textContent).toContain('scale=-2:1280:flags=bicubic');
+
+      (internal.state as any).resolutionScale = '4k';
+      (internal as any).updateFfmpegCommandPreview();
+      expect(cmdPreview.textContent).not.toContain('scale=');
+    });
   });
 });
 

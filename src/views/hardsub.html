@@ -270,11 +270,11 @@
                       <div style="min-width: 0;">
                         <label for="hardsub-codec" style="font-size: 0.8rem; color: var(--color-text-muted); display: block; margin-bottom: 4px;" data-i18n="hardsub.videoCodec">Video Codec</label>
                         <select class="select-control" id="hardsub-codec" style="width:100%;">
-                          <option value="h264">H.264 / AVC (Universal)</option>
-                          <option value="h265">H.265 / HEVC (High Efficiency)</option>
-                          <option value="av1">AV1 (Next Gen)</option>
-                          <option value="vp9">VP9 (Web Optimized)</option>
-                          <option value="prores">ProRes (Lossless)</option>
+                          <option value="h264" data-i18n="hardsub.codecCpuH264">H.264 / AVC (libx264)</option>
+                          <option value="h265" data-i18n="hardsub.codecCpuH265">H.265 / HEVC (libx265)</option>
+                          <option value="av1" data-i18n="hardsub.codecCpuAv1">AV1 (libsvtav1 / Next Gen)</option>
+                          <option value="vp9" data-i18n="hardsub.codecCpuVp9">VP9 (Web Optimized)</option>
+                          <option value="prores" data-i18n="hardsub.codecCpuProRes">ProRes (Lossless / HQ)</option>
                         </select>
                       </div>
 
@@ -291,7 +291,7 @@
                       <div style="min-width: 0;">
                         <label for="hardsub-resolution" style="font-size: 0.8rem; color: var(--color-text-muted); display: block; margin-bottom: 4px;" data-i18n="hardsub.resolution">Resolution / Scale</label>
                         <select class="select-control" id="hardsub-resolution" style="width:100%;">
-                          <option value="original">Original (Source Resolution)</option>
+                          <option value="original" data-i18n="hardsub.resolutionOriginal">Original (Source Resolution)</option>
                           <option value="4k">4K UHD (3840×2160)</option>
                           <option value="2k">2K QHD (2560×1440)</option>
                           <option value="1080p">1080p FHD (1920×1080)</option>
@@ -364,22 +364,22 @@
                       <div style="min-width: 0;">
                         <label for="hardsub-audio-codec" style="font-size: 0.8rem; color: var(--color-text-muted); display: block; margin-bottom: 4px;" data-i18n="hardsub.audioCodec">Audio Codec</label>
                         <select class="select-control" id="hardsub-audio-codec" style="width:100%;">
-                          <option value="copy">Pass-through (Copy Original)</option>
-                          <option value="aac">AAC (Universal Compatibility)</option>
-                          <option value="opus">Opus (High Efficiency)</option>
-                          <option value="mp3">MP3 (Legacy Audio)</option>
-                          <option value="mute">Mute / Remove Audio Track</option>
+                          <option value="copy" data-i18n="hardsub.audioCodecCopy">Pass-through (Copy Original)</option>
+                          <option value="aac" data-i18n="hardsub.audioCodecAac">AAC (Universal Compatibility)</option>
+                          <option value="opus" data-i18n="hardsub.audioCodecOpus">Opus (High Efficiency)</option>
+                          <option value="mp3" data-i18n="hardsub.audioCodecMp3">MP3 (Legacy Audio)</option>
+                          <option value="mute" data-i18n="hardsub.audioCodecMute">Mute / Remove Audio Track</option>
                         </select>
                       </div>
 
                       <div id="hardsub-audio-bitrate-container" style="min-width: 0;">
                         <label for="hardsub-audio-bitrate" style="font-size: 0.8rem; color: var(--color-text-muted); display: block; margin-bottom: 4px;" data-i18n="hardsub.audioBitrate">Audio Bitrate</label>
                         <select class="select-control" id="hardsub-audio-bitrate" style="width:100%;">
-                          <option value="96k">96 kbps (Voice / Low)</option>
-                          <option value="128k">128 kbps (Standard)</option>
-                          <option value="192k" selected>192 kbps (Recommended)</option>
-                          <option value="256k">256 kbps (High Quality)</option>
-                          <option value="320k">320 kbps (Studio Master)</option>
+                          <option value="96k" data-i18n="hardsub.audioBitrate96">96 kbps (Voice / Low)</option>
+                          <option value="128k" data-i18n="hardsub.audioBitrate128">128 kbps (Standard)</option>
+                          <option value="192k" data-i18n="hardsub.audioBitrate192" selected>192 kbps (Recommended)</option>
+                          <option value="256k" data-i18n="hardsub.audioBitrate256">256 kbps (High Quality)</option>
+                          <option value="320k" data-i18n="hardsub.audioBitrate320">320 kbps (Studio Master)</option>
                         </select>
                       </div>
                     </div>
