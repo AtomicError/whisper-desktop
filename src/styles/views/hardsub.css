@@ -534,21 +534,89 @@ body.rtl .transcribe-linear-fill,
   pointer-events: none;
 }
 
-/* Hardsub Studio Cue Search (Uses shared .app-search-box logical layout) */
+/* Hardsub Studio Cue Editor & Search (Uses shared .app-search-box logical layout) */
+.hardsub-editor-panel {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.hardsub-editor-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
 .hardsub-search-wrapper {
   flex: 1;
   min-width: 0;
 }
 
+.hardsub-subtitle-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm, 6px);
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-sky);
+  background: rgba(var(--color-royal-blue-rgb), 0.1);
+  border: 1px solid rgba(var(--color-royal-blue-rgb), 0.22);
+  white-space: nowrap;
+  flex-shrink: 0;
+  user-select: none;
+  cursor: default;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.hardsub-subtitle-count-badge[data-filtered="true"] {
+  color: var(--color-cyan);
+  background: rgba(var(--color-cyan-rgb), 0.12);
+  border-color: rgba(var(--color-cyan-rgb), 0.3);
+}
+
+.hardsub-empty-state,
 .hardsub-empty-search-notice {
-  text-align: center;
-  padding: 36px 16px;
-  color: var(--color-text-muted);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  font-size: 0.88rem;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 180px;
+  text-align: center;
+  padding: 32px 20px;
+  gap: 10px;
+  color: var(--color-text-dim);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.hardsub-empty-icon {
+  width: 34px;
+  height: 34px;
+  opacity: 0.42;
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+}
+
+.hardsub-empty-text {
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  max-width: 340px;
+  text-wrap: balance;
 }
 
 /* Dynamic LTR/RTL for search inputs handled natively by .app-search-box in layout.css */
@@ -792,85 +860,195 @@ body.rtl .transcribe-linear-fill,
   /* Position and size controlled by JS to match exact video display area */
 }
 
-/* Studio Hardsub 2.0 Subtitle Block Cards & Scrollbar */
+/* Studio Hardsub Subtitle Block Cards & Viewport */
 .subtitle-cue-card {
-  background: var(--bg-input);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 8px;
-  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border-glass);
+  border-radius: 10px;
+  padding: 9px 12px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  gap: 6px;
+  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .subtitle-cue-card:hover {
-  background: var(--bg-card-hover);
-  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.045);
+  border-color: rgba(var(--color-royal-blue-rgb), 0.35);
+}
+
+.subtitle-cue-card:focus-within {
+  background: rgba(var(--color-royal-blue-rgb), 0.04);
+  border-color: rgba(var(--color-royal-blue-rgb), 0.65);
+  box-shadow: 0 0 0 1px rgba(var(--color-royal-blue-rgb), 0.3);
 }
 
 .subtitle-cue-card.active {
-  background: rgba(var(--color-royal-blue-rgb), 0.25);
-  border-color: var(--color-royal-blue);
-  box-shadow: 0 0 12px rgba(var(--color-royal-blue-rgb), 0.3);
+  background: rgba(var(--color-royal-blue-rgb), 0.09);
+  border-color: rgba(var(--color-royal-blue-rgb), 0.78);
+  box-shadow: 0 0 14px rgba(var(--color-royal-blue-rgb), 0.16);
 }
 
 .subtitle-cue-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  column-gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
   font-size: 0.76rem;
+  user-select: none;
+}
+
+.subtitle-cue-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.subtitle-cue-num {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.7rem;
+  color: var(--color-cyan);
+  background: rgba(var(--color-cyan-rgb, 45, 212, 191), 0.1);
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(var(--color-cyan-rgb, 45, 212, 191), 0.2);
+  line-height: 1.25;
+}
+
+.subtitle-cue-dur {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--color-text-dim);
+  background: rgba(255, 255, 255, 0.04);
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  line-height: 1.25;
+}
+
+.subtitle-cue-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+  flex-shrink: 0;
 }
 
 .subtitle-cue-time {
-  color: var(--color-royal-blue);
-  background: rgba(var(--color-royal-blue-rgb), 0.12);
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-text-muted);
+  font-size: 0.73rem;
   font-family: var(--font-mono);
+  letter-spacing: -0.1px;
+  direction: ltr !important;
+  unicode-bidi: isolate;
+}
+
+.subtitle-cue-time-icon {
+  opacity: 0.6;
+  flex-shrink: 0;
 }
 
 .subtitle-cue-active-badge {
   display: none;
-  font-size: 0.7rem;
-  background: var(--color-royal-blue);
-  color: #fff;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--color-sky);
+  background: rgba(var(--color-royal-blue-rgb), 0.16);
+  border: 1px solid rgba(var(--color-royal-blue-rgb), 0.35);
   padding: 1px 6px;
-  border-radius: 10px;
-  font-weight: bold;
-  letter-spacing: 0.5px;
+  border-radius: 999px;
+  line-height: 1.25;
+}
+
+.subtitle-cue-active-badge::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-cyan);
+  box-shadow: 0 0 6px var(--color-cyan);
+  flex-shrink: 0;
 }
 
 .subtitle-cue-card.active .subtitle-cue-active-badge {
-  display: inline-block;
+  display: inline-flex;
+}
+
+.btn-cue-play.jump-cue-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  color: var(--color-text-dim);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-cue-play.jump-cue-btn:hover:not(:disabled) {
+  color: var(--color-royal-blue);
+  background: rgba(var(--color-royal-blue-rgb), 0.14);
+  border-color: rgba(var(--color-royal-blue-rgb), 0.4);
+}
+
+.btn-cue-play.jump-cue-btn:focus-visible {
+  outline: 2px solid var(--accent-primary, #3b82f6);
+  outline-offset: 1px;
+}
+
+.btn-cue-play.jump-cue-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
 .subtitle-cue-textarea {
   width: 100%;
-  background: rgba(0, 0, 0, 0.25);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 6px;
-  color: #fff;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: var(--color-text);
   font-family: inherit;
-  font-size: 0.88rem;
-  line-height: 1.45;
-  padding: 8px 10px;
+  font-size: 0.87rem;
+  line-height: 1.55;
+  padding: 2px 0;
+  margin: 0;
   resize: none;
-  min-height: 48px;
+  min-height: 24px;
   field-sizing: content;
   overflow-y: hidden;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
   box-sizing: border-box;
   outline: none;
-  transition: border-color 0.2s ease, background 0.2s ease;
   unicode-bidi: plaintext;
   text-align: start;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
-.subtitle-cue-textarea:focus {
-  border-color: var(--color-royal-blue);
-  background: rgba(0, 0, 0, 0.4);
+.subtitle-cue-textarea:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 /* `unicode-bidi: plaintext` above keeps each line at its own direction, but a line
@@ -887,9 +1065,24 @@ body.rtl .transcribe-linear-fill,
   unicode-bidi: normal;
 }
 
+.hardsub-editor-panel.is-encoding .subtitle-cue-card,
+.hardsub-subtitle-viewport.is-encoding .subtitle-cue-card {
+  cursor: default;
+}
+
+.hardsub-subtitle-viewport,
 #hardsub-subtitle-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   scrollbar-gutter: stable;
-  padding: 4px 10px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--border-glass);
   box-sizing: border-box;
 }
 

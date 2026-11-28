@@ -446,7 +446,9 @@ html[dir="rtl"] .translate-cue-time {
    same reason: `00:00:01,000 → 00:00:03,000` is digits and a neutral arrow, and in a
    right-to-left line the arrow takes the paragraph's direction and the two times come
    back in the other order. */
-html[dir="rtl"] .subtitle-cue-time {
+html[dir="rtl"] .subtitle-cue-time,
+html[dir="rtl"] .subtitle-cue-num,
+html[dir="rtl"] #hardsub-subtitle-count[data-filtered="true"] {
   direction: ltr;
   unicode-bidi: isolate;
 }
@@ -608,11 +610,7 @@ html[dir="rtl"] .td-reasoning .custom-select-trigger .custom-select-value {
   direction: ltr !important;
 }
 
-/* 13. Hardsub Subtitle List Scrollbar & Cards Gutter in RTL */
-html[dir="rtl"] #hardsub-subtitle-list {
-  scrollbar-gutter: stable;
-  padding: 4px 10px 10px 10px;
-}
+/* 13. Hardsub Subtitle List Scrollbar Gutter in RTL (shared via .hardsub-subtitle-viewport in hardsub.css) */
 
 /* 14. Transcribe Setup Quick Deck Extensions in RTL */
 html[dir="rtl"] .transcribe-time-input,

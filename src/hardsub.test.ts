@@ -1207,12 +1207,18 @@ describe('hardsub output directory management', () => {
       (internal as any).autoResizeCueTextarea(mockTextarea);
       expect(mockTextarea.style.height).toBe('352px');
 
-      // Enforces ergonomic 48px floor for short single-line content
+      // Fits compact single-line content without inflated 48px floor, enforcing 24px minimum
       Object.defineProperty(mockTextarea, 'scrollHeight', { value: 36, configurable: true });
       Object.defineProperty(mockTextarea, 'offsetHeight', { value: 38, configurable: true });
       Object.defineProperty(mockTextarea, 'clientHeight', { value: 36, configurable: true });
       (internal as any).autoResizeCueTextarea(mockTextarea);
-      expect(mockTextarea.style.height).toBe('48px');
+      expect(mockTextarea.style.height).toBe('38px');
+
+      Object.defineProperty(mockTextarea, 'scrollHeight', { value: 16, configurable: true });
+      Object.defineProperty(mockTextarea, 'offsetHeight', { value: 16, configurable: true });
+      Object.defineProperty(mockTextarea, 'clientHeight', { value: 16, configurable: true });
+      (internal as any).autoResizeCueTextarea(mockTextarea);
+      expect(mockTextarea.style.height).toBe('24px');
     });
   });
 
@@ -2473,7 +2479,9 @@ describe('hardsub output directory management', () => {
 
       expect(list.children).toHaveLength(1);
       expect(list.children[0].className).toBe('hardsub-empty-search-notice');
-      expect(list.children[0].textContent.length).toBeGreaterThan(0);
+      expect(list.children[0].getAttribute('role')).toBe('status');
+      const noticeText = list.children[0].textContent || list.children[0].children[0]?.textContent || '';
+      expect(noticeText.length).toBeGreaterThan(0);
 
       const editorTabBtn = new Control();
       const styleTabBtn = new Control();
@@ -4053,6 +4061,329 @@ describe('hardsub output directory management', () => {
       expect(attemptedWrites).toContain('/clip.temp.ass');
       expect(submittedFontName).toBe('Vazirmatn');
       expect(submittedSubtitlePath).toBe('/fa.srt');
+    });
+
+    it('renders cue metadata (#id, duration, SVG play button), guards empty timestamps, filters #id/time/text accurately, localizes Persian digits, preserves count on translateDOM, prevents focusin/wasPlayingBeforeSeek race, and locks editor during encode', async () => {
+      const i18n = await import('./i18n/index');
+      const { internal, load, video } = fixture();
+      const editorView = new Control();
+      const list = new Control();
+      const countBadge = new Control();
+      countBadge.setAttribute('data-i18n', 'hardsub.cuesCountZero');
+
+      // Provide a real recursive querySelectorAll on `list` so syncCueEditorControlsState
+      // and resizeAllCueTextareas operate directly on the actual rendered card DOM tree.
+      const findMatchingDescendants = (root: Control, sel: string): Control[] => {
+        const matchesSelector = (node: Control): boolean => {
+          if (sel.includes('jump-cue-btn')) {
+            return node.className.split(/\s+/).includes('jump-cue-btn');
+          }
+          if (sel.includes('subtitle-cue-textarea')) {
+            return node.className.split(/\s+/).includes('subtitle-cue-textarea');
+          }
+          return false;
+        };
+        const out: Control[] = [];
+        const walk = (node: Control) => {
+          for (const child of node.children) {
+            if (matchesSelector(child)) out.push(child);
+            walk(child);
+          }
+        };
+        walk(root);
+        return out;
+      };
+      list.querySelectorAll = ((sel: string) => findMatchingDescendants(list, sel)) as any;
+
+      (internal as any).tabViewEditor = editorView;
+      (internal as any).subtitleListContainer = list;
+      (internal as any).subtitleCountBadge = countBadge;
+      (internal as any).videoElement = video;
+      (internal as any).pageActive = true;
+      (internal as any).setupEventListeners();
+
+      internal.subtitleCues = [
+        { id: 1, startMs: 0, endMs: 2100, startTimeStr: '00:00:00,000', endTimeStr: '00:00:02,100', text: 'First cue' } as any,
+        { id: 2, startMs: 3000, endMs: 7000, startTimeStr: '00:00:03,000', endTimeStr: '00:00:07,000', text: 'Second cue' } as any,
+        { id: 12, startMs: 8000, endMs: 8200, startTimeStr: '', endTimeStr: '', text: 'Untimed cue' } as any,
+      ];
+
+      // 1. Renders #id + duration + SVG play button (disabled while idle), and omits timeSpan when startTimeStr is empty
+      (internal as any).phase = 'idle';
+      (internal as any).renderSubtitleCards();
+      expect(list.children).toHaveLength(3);
+      expect(countBadge.textContent).toBe('3 Cues');
+      expect(countBadge.getAttribute('data-i18n')).toBeNull();
+      expect(countBadge.getAttribute('data-filtered')).toBeNull();
+
+      // translateDOM() must NOT overwrite an active non-empty count badge back to "0 Cues"
+      (doc as any).querySelector = () => null;
+      (doc as any).querySelectorAll = (sel: string) => (sel === '[data-i18n]' && countBadge.getAttribute('data-i18n') ? [countBadge] : []);
+      i18n.translateDOM();
+      expect(countBadge.textContent).toBe('3 Cues');
+
+      const firstCard = list.children[0];
+      const header = firstCard.children[0];
+      const metaGroup = header.children[0];
+      const actionsGroup = header.children[1];
+      expect(metaGroup.children[0].className).toBe('subtitle-cue-num');
+      expect(metaGroup.children[0].textContent).toBe('#1');
+      expect(metaGroup.children[1].className).toBe('subtitle-cue-dur');
+      expect(metaGroup.children[1].textContent).toBe('2 sec');
+      expect(actionsGroup.children[0].className).toBe('subtitle-cue-time');
+      const jumpBtn1 = actionsGroup.children[1];
+      expect(jumpBtn1.className).toBe('btn-cue-play jump-cue-btn');
+      expect(jumpBtn1.disabled).toBe(true);
+      expect(jumpBtn1.innerHTML).toContain('<svg');
+
+      // Cue #12 has empty startTimeStr and 200ms duration -> omits .subtitle-cue-time and .subtitle-cue-dur
+      const untimedCardActions = list.children[2].children[0].children[1];
+      expect(untimedCardActions.children).toHaveLength(1);
+      expect(untimedCardActions.children[0].className).toBe('btn-cue-play jump-cue-btn');
+
+      // 2. Search semantics: plain "2" or lone "#" does NOT match #2/#12; "#2" matches #2; "00:03" matches cue #2 by time
+      (internal as any).searchFilterQuery = '2';
+      (internal as any).renderSubtitleCards();
+      expect(list.children).toHaveLength(1);
+      expect(list.children[0].className).toBe('hardsub-empty-search-notice');
+
+      (internal as any).searchFilterQuery = '#';
+      (internal as any).renderSubtitleCards();
+      expect(list.children).toHaveLength(1);
+      expect(list.children[0].className).toBe('hardsub-empty-search-notice');
+
+      (internal as any).searchFilterQuery = '#2';
+      (internal as any).renderSubtitleCards();
+      expect(list.children).toHaveLength(1);
+      expect(list.children[0].dataset.cueId).toBe('2');
+      expect(countBadge.textContent).toBe('1 / 3');
+      expect(countBadge.getAttribute('data-filtered')).toBe('true');
+
+      (internal as any).searchFilterQuery = '00:03';
+      (internal as any).renderSubtitleCards();
+      expect(list.children).toHaveLength(1);
+      expect(list.children[0].dataset.cueId).toBe('2');
+
+      (internal as any).searchFilterQuery = '';
+      (internal as any).renderSubtitleCards();
+      expect(countBadge.textContent).toBe('3 Cues');
+      expect(countBadge.getAttribute('data-filtered')).toBeNull();
+
+      // 3. Persian (fa) localization: localized digits for empty ("۰ خط"), normal ("۳ خط"), filtered ("۱ / ۳"), and duration ("۲ ثانیه")
+      try {
+        i18n.setLanguage('fa', false);
+        (internal as any).renderSubtitleCards();
+        expect(countBadge.textContent).toBe('۳ خط');
+        expect(list.children[0].children[0].children[0].children[1].textContent).toBe('۲ ثانیه');
+
+        (internal as any).searchFilterQuery = '#2';
+        (internal as any).renderSubtitleCards();
+        expect(countBadge.textContent).toBe('۱ / ۳');
+        expect(countBadge.getAttribute('data-filtered')).toBe('true');
+
+        (internal as any).searchFilterQuery = '';
+        const savedCues = internal.subtitleCues;
+        internal.subtitleCues = [];
+        (internal as any).renderSubtitleCards();
+        expect(countBadge.textContent).toBe('۰ خط');
+        expect(countBadge.getAttribute('data-i18n')).toBe('hardsub.cuesCountZero');
+        internal.subtitleCues = savedCues;
+      } finally {
+        i18n.setLanguage('en', false);
+      }
+      (internal as any).renderSubtitleCards();
+
+      // 4. Focusing a textarea while video is ready & paused seeks preview without scrollIntoView,
+      //    and clears any pending wasPlayingBeforeSeek from an interrupted .jump-cue-btn click
+      const savedCuesBeforeLoad = internal.subtitleCues;
+      await load();
+      internal.subtitleCues = savedCuesBeforeLoad;
+      (internal as any).renderSubtitleCards();
+      expect(list.children[0].children[0].children[1].children[1].disabled).toBe(false);
+
+      const cue1Card = list.children[0];
+      const cue1Jump = cue1Card.children[0].children[1].children[1];
+      cue1Jump.closest = (sel: string) =>
+        sel.includes('jump-cue-btn') ? cue1Jump : sel.includes('subtitle-cue-card') ? cue1Card : null;
+      const jumpClickEv = new Event('click', { bubbles: true });
+      Object.defineProperty(jumpClickEv, 'target', { value: cue1Jump });
+      list.dispatchEvent(jumpClickEv);
+      expect((internal as any).wasPlayingBeforeSeek).toBe(true);
+
+      const cue2El = new Control();
+      (cue2El as any).scrollIntoView = vi.fn();
+      doc.elements.set('subtitle-cue-2', cue2El);
+      video.play.mockClear();
+
+      const ta2 = list.children[1].children[1];
+      ta2.closest = (sel: string) => (sel.includes('subtitle-cue-textarea') ? ta2 : null);
+      const focusEv = new Event('focusin', { bubbles: true });
+      Object.defineProperty(focusEv, 'target', { value: ta2 });
+      list.dispatchEvent(focusEv);
+
+      expect((internal as any).activeCueId).toBe(2);
+      expect((internal as any).currentSubtitleText).toBe('Second cue');
+      expect((internal as any).wasPlayingBeforeSeek).toBe(false);
+      expect((internal as any).pendingSeek?.time).toBeCloseTo(3.05, 2);
+      expect((cue2El as any).scrollIntoView).not.toHaveBeenCalled();
+
+      // First settle dispatches queued 3.05s seek; second settle finishes it without auto-playing
+      video.settle();
+      expect(video.seeks.at(-1)?.time).toBeCloseTo(3.05, 2);
+      video.settle();
+      expect(video.play).not.toHaveBeenCalled();
+
+      // Focusing textarea while user is actively scrubbing (isUserSeeking) or playing does not seek
+      (internal as any).isUserSeeking = true;
+      const seeksDuringScrub = video.seeks.length;
+      const ta1 = list.children[0].children[1];
+      ta1.closest = (sel: string) => (sel.includes('subtitle-cue-textarea') ? ta1 : null);
+      const focusWhileScrubbing = new Event('focusin', { bubbles: true });
+      Object.defineProperty(focusWhileScrubbing, 'target', { value: ta1 });
+      list.dispatchEvent(focusWhileScrubbing);
+      expect(video.seeks.length).toBe(seeksDuringScrub);
+      (internal as any).isUserSeeking = false;
+
+      video.paused = false;
+      const seeksWhilePlaying = video.seeks.length;
+      const focusWhilePlaying = new Event('focusin', { bubbles: true });
+      Object.defineProperty(focusWhilePlaying, 'target', { value: ta1 });
+      list.dispatchEvent(focusWhilePlaying);
+      expect(video.seeks.length).toBe(seeksWhilePlaying);
+      video.paused = true;
+
+      // 5. Encoding lock disables real rendered cue textareas & jump buttons, updates titles, toggles is-encoding, and blocks card/jump clicks
+      (internal as any).updateEncodingUIState(true);
+      expect(editorView.classList.contains('is-encoding')).toBe(true);
+      expect(list.classList.contains('is-encoding')).toBe(true);
+      const renderedJumpBtns = list.querySelectorAll('.jump-cue-btn') as unknown as Control[];
+      const renderedTextareas = list.querySelectorAll('textarea.subtitle-cue-textarea') as unknown as Control[];
+      expect(renderedJumpBtns).toHaveLength(3);
+      expect(renderedTextareas).toHaveLength(3);
+      expect(renderedJumpBtns.every((b) => b.disabled === true && b.title === i18n.t('hardsub.exportingVideo'))).toBe(true);
+      expect(renderedTextareas.every((ta) => ta.disabled === true)).toBe(true);
+
+      // Clicking card body or jump button while encoding must not seek
+      const seeksBeforeLockedCardClick = video.seeks.length;
+      const card1 = list.children[0];
+      card1.closest = (sel: string) => (sel.includes('subtitle-cue-card') ? card1 : null);
+      const lockedCardClick = new Event('click', { bubbles: true });
+      Object.defineProperty(lockedCardClick, 'target', { value: card1 });
+      list.dispatchEvent(lockedCardClick);
+      expect(video.seeks.length).toBe(seeksBeforeLockedCardClick);
+
+      const lockedJumpBtn1 = card1.children[0].children[1].children[1];
+      lockedJumpBtn1.closest = (sel: string) => (sel.includes('jump-cue-btn') ? lockedJumpBtn1 : null);
+      const lockedJumpClick = new Event('click', { bubbles: true });
+      Object.defineProperty(lockedJumpClick, 'target', { value: lockedJumpBtn1 });
+      list.dispatchEvent(lockedJumpClick);
+      expect(video.seeks.length).toBe(seeksBeforeLockedCardClick);
+
+      (internal as any).updateEncodingUIState(false);
+      expect(editorView.classList.contains('is-encoding')).toBe(false);
+      expect(list.classList.contains('is-encoding')).toBe(false);
+      expect(renderedJumpBtns.every((b) => b.disabled === false && b.title === i18n.t('hardsub.cuePlayTooltip'))).toBe(true);
+      expect(renderedTextareas.every((ta) => ta.disabled === false)).toBe(true);
+
+      // 6. Focusing the SAME cue while paused clears pending wasPlayingBeforeSeek; playIntent & isScrollingSeek guard focusin
+      (internal as any).activeCueId = 1;
+      (internal as any).wasPlayingBeforeSeek = true;
+      const focusSameCue = new Event('focusin', { bubbles: true });
+      Object.defineProperty(focusSameCue, 'target', { value: ta1 });
+      list.dispatchEvent(focusSameCue);
+      expect((internal as any).wasPlayingBeforeSeek).toBe(false);
+      video.play.mockClear();
+      video.settle();
+      expect(video.play).not.toHaveBeenCalled();
+
+      (internal as any).playIntent = true;
+      const seeksDuringPlayIntent = video.seeks.length;
+      const focusDuringPlayIntent = new Event('focusin', { bubbles: true });
+      Object.defineProperty(focusDuringPlayIntent, 'target', { value: ta2 });
+      list.dispatchEvent(focusDuringPlayIntent);
+      expect(video.seeks.length).toBe(seeksDuringPlayIntent);
+      (internal as any).playIntent = false;
+
+      (internal as any).isScrollingSeek = true;
+      const seeksDuringScroll = video.seeks.length;
+      const focusDuringScroll = new Event('focusin', { bubbles: true });
+      Object.defineProperty(focusDuringScroll, 'target', { value: ta2 });
+      list.dispatchEvent(focusDuringScroll);
+      expect(video.seeks.length).toBe(seeksDuringScroll);
+      (internal as any).isScrollingSeek = false;
+
+      // Clicking a card body while paused clears any leftover wasPlayingBeforeSeek
+      (internal as any).wasPlayingBeforeSeek = true;
+      const cardClick = new Event('click', { bubbles: true });
+      Object.defineProperty(cardClick, 'target', { value: card1 });
+      list.dispatchEvent(cardClick);
+      expect((internal as any).wasPlayingBeforeSeek).toBe(false);
+
+      // 7. Persian digit search (#۲, ۰۰:۰۳) and cueNormCache invalidation after editing a cue
+      (internal as any).searchFilterQuery = '#۲';
+      (internal as any).renderSubtitleCards();
+      expect(list.children).toHaveLength(1);
+      expect(list.children[0].dataset.cueId).toBe('2');
+
+      (internal as any).searchFilterQuery = '۰۰:۰۳';
+      (internal as any).renderSubtitleCards();
+      expect(list.children).toHaveLength(1);
+      expect(list.children[0].dataset.cueId).toBe('2');
+
+      (internal as any).searchFilterQuery = '';
+      (internal as any).renderSubtitleCards();
+      const editTa = list.children[0].children[1];
+      editTa.value = 'Updated alpha cue';
+      editTa.closest = (sel: string) => (sel.includes('subtitle-cue-textarea') ? editTa : null);
+      const editEv = new Event('input', { bubbles: true });
+      Object.defineProperty(editEv, 'target', { value: editTa });
+      list.dispatchEvent(editEv);
+
+      (internal as any).searchFilterQuery = 'First';
+      (internal as any).renderSubtitleCards();
+      expect(list.children[0].className).toBe('hardsub-empty-search-notice');
+
+      (internal as any).searchFilterQuery = 'Updated alpha';
+      (internal as any).renderSubtitleCards();
+      expect(list.children).toHaveLength(1);
+      expect(list.children[0].dataset.cueId).toBe('1');
+      (internal as any).searchFilterQuery = '';
+      (internal as any).renderSubtitleCards();
+
+      // 8. Two-pass resizeAllCueTextareas sizes real textareas and preserves container scrollTop
+      (list as any).scrollTop = 140;
+      const liveFields = list.querySelectorAll('textarea.subtitle-cue-textarea') as unknown as Control[];
+      liveFields.forEach((cf, idx) => {
+        Object.defineProperty(cf, 'scrollHeight', { value: idx === 0 ? 18 : 64, configurable: true });
+        Object.defineProperty(cf, 'offsetHeight', { value: idx === 0 ? 18 : 66, configurable: true });
+        Object.defineProperty(cf, 'clientHeight', { value: idx === 0 ? 18 : 64, configurable: true });
+      });
+      (internal as any).resizeAllCueTextareas();
+      expect(liveFields[0].style.height).toBe('24px');
+      expect(liveFields[1].style.height).toBe('66px');
+      expect((list as any).scrollTop).toBe(140);
+
+      // 9. getJumpButtonState reflects loading/error/cancelled phases when videoPath is set
+      (internal as any).state.videoPath = '/video.mp4';
+      (internal as any).phase = 'loading';
+      expect((internal as any).getJumpButtonState()).toEqual({ canJump: false, jumpTitle: i18n.t('hardsub.previewLoading') });
+      (internal as any).phase = 'cancelled';
+      expect((internal as any).getJumpButtonState()).toEqual({ canJump: false, jumpTitle: i18n.t('hardsub.previewCancelled') });
+      (internal as any).phase = 'error';
+      expect((internal as any).getJumpButtonState()).toEqual({ canJump: false, jumpTitle: i18n.t('hardsub.previewUnavailable') });
+
+      // 10. populateLocalizedLinesNotice builds TextNode + <br> nodes safely when document.createTextNode is present
+      (doc as any).createTextNode = (txt: string) => {
+        const node = new Control();
+        node.textContent = txt;
+        return node;
+      };
+      const noticeContainer = new Control();
+      (internal as any).populateLocalizedLinesNotice(noticeContainer, 'Line one<br>Line two');
+      expect(noticeContainer.children).toHaveLength(3);
+      expect(noticeContainer.children[0].textContent).toBe('Line one');
+      expect(noticeContainer.children[1].tagName).toBe('BR');
+      expect(noticeContainer.children[2].textContent).toBe('Line two');
     });
   });
 });

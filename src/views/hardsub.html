@@ -22,10 +22,10 @@
                 </div>
 
                 <!-- Tab 1: Block-Based Subtitle Editor View -->
-                <div id="hardsub-tab-view-editor" role="tabpanel" aria-labelledby="hardsub-tab-btn-editor" class="glass-card hardsub-tab-view" style="padding: 18px; display: flex; flex-direction: column; gap: 14px; flex: 1; min-height: 0; overflow: hidden;">
+                <div id="hardsub-tab-view-editor" role="tabpanel" aria-labelledby="hardsub-tab-btn-editor" class="glass-card hardsub-tab-view hardsub-editor-panel">
                   
                   <!-- Editor Top Bar: Search & Subtitle Counter -->
-                  <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-shrink: 0;">
+                  <div class="hardsub-editor-toolbar">
                     <div class="hardsub-search-wrapper app-search-box">
                       <svg class="app-search-icon hardsub-search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
                       <input type="text" id="hardsub-search-input" class="text-input app-search-input hardsub-search-input" placeholder="Search subtitle text..." data-i18n-placeholder="hardsub.searchSubText" data-i18n-aria="hardsub.searchSubText" aria-label="Search subtitle text..." autocomplete="off" spellcheck="false" />
@@ -33,14 +33,14 @@
                         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                       </button>
                     </div>
-                    <span id="hardsub-subtitle-count" data-i18n="hardsub.cuesCountZero" style="font-size: 0.95rem; font-weight: 600; background: rgba(var(--color-royal-blue-rgb), 0.05); padding: 8px 14px; border-radius: 8px; color: var(--color-royal-blue); white-space: nowrap; border: 1px solid rgba(var(--color-royal-blue-rgb), 0.2);">0 Cues</span>
+                    <span id="hardsub-subtitle-count" class="hardsub-subtitle-count-badge" data-i18n="hardsub.cuesCountZero">0 Cues</span>
                   </div>
 
                   <!-- Subtitle Cue Blocks Scrollable List -->
-                  <div id="hardsub-subtitle-list" style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;">
-                    <div id="hardsub-empty-cue-notice" style="text-align: center; padding: 40px 20px; color: var(--color-text-muted); display: flex; flex-direction: column; align-items: center; gap: 10px;">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="width: 40px; height: 40px; opacity: 0.5;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                      <span style="font-size: 0.88rem;" data-i18n-html="hardsub.noSubLoadedNotice">No subtitle loaded.<br>Select a subtitle file above to edit block cues.</span>
+                  <div id="hardsub-subtitle-list" class="hardsub-subtitle-viewport">
+                    <div id="hardsub-empty-cue-notice" class="hardsub-empty-state">
+                      <svg class="hardsub-empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="13" x2="13" y2="13"/></svg>
+                      <span class="hardsub-empty-text" data-i18n-html="hardsub.noSubLoadedNotice">No subtitle loaded.<br>Select a subtitle file above to edit block cues.</span>
                     </div>
                   </div>
                 </div>

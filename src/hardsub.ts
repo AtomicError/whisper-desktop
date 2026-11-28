@@ -1,4 +1,4 @@
-import { t, getLanguage, isRtlLanguage, firstStrongDirection, applyTextDirection, applyContentDirection, clearContentDirection, isolateDirection, isolateLtr } from './i18n/index';
+import { t, getLanguage, isRtlLanguage, firstStrongDirection, applyTextDirection, applyContentDirection, clearContentDirection, isolateDirection, isolateLtr, formatLocalizedNumber } from './i18n/index';
 import {
   ASS_PLAY_RES_Y,
   spanOrigins,
@@ -25,7 +25,7 @@ import {
 } from './hardsubLayout';
 import { formatTimecodeHTML, formatSpeedLabel } from './modules/companionPlayer';
 import { openFileInEditor } from './modules/nativeWindow';
-import { matchesNormalizedSearch } from './modules/searchHelpers';
+import { normalizeSearchText } from './modules/searchHelpers';
 
 const invoke = async <T>(cmd: string, args: Record<string, any> = {}): Promise<T> => {
   const tauri = (window as any).__TAURI__;
@@ -1078,6 +1078,10 @@ export class HardsubController {
   private cachedHwStatus: HardwareStatus | null = null;
   private updateAlignmentUI: () => void = () => {};
   private subtitleCues: SubtitleCue[] = [];
+  private cueNormCache = new WeakMap<
+    SubtitleCue,
+    { text: string; textNoSpace: string; cueNum: string; timeText: string; timeTextNoSpace: string }
+  >();
   private maxCueDuration: number = 0;
   private activeCueId: number | null = null;
   private searchFilterQuery: string = '';
@@ -1920,58 +1924,80 @@ export class HardsubController {
     return (cue.startMs + offsetMs) / 1000;
   }
 
+  private jumpPreviewToCue(cue: SubtitleCue, autoPlay: boolean, scrollCard: boolean): void {
+    if (!this.canSeek() || !this.videoElement) return;
+    this.targetClickedCueId = cue.id;
+    this.activeCueId = cue.id;
+    this.highlightActiveCard(cue.id, scrollCard);
+    this.currentSubtitleText = cue.text;
+    this.renderSubtitleOnCanvas();
+    if (this.clickLockTimer) clearTimeout(this.clickLockTimer);
+    this.clickLockTimer = setTimeout(() => {
+      this.targetClickedCueId = null;
+    }, 800);
+
+    if (autoPlay) {
+      this.wasPlayingBeforeSeek = true;
+      this.videoElement.pause();
+    } else if (this.videoElement.paused) {
+      this.wasPlayingBeforeSeek = false;
+    }
+    this.performSafeSeek(this.getCueSeekTimeSec(cue));
+  }
+
   private setupEventListeners() {
-    // Delegated click and input events on subtitleListContainer for high-performance cue interaction
+    // Delegated click, focusin, and input events on subtitleListContainer for high-performance cue interaction
     this.on(this.subtitleListContainer, 'click', (e) => {
-      const target = e.target as HTMLElement;
-      if (!target) return;
-    
-      const jumpBtn = target.closest('.jump-cue-btn') as HTMLElement;
+      const target = e.target as HTMLElement | null;
+      if (!target || typeof target.closest !== 'function') return;
+
+      const jumpBtn = target.closest('.jump-cue-btn') as HTMLElement | null;
       if (jumpBtn) {
         e.stopPropagation();
-        const card = jumpBtn.closest('.subtitle-cue-card') as HTMLElement;
+        if (this.isEncoding) return;
+        const card = jumpBtn.closest('.subtitle-cue-card') as HTMLElement | null;
         const cueId = card ? parseInt(card.dataset.cueId || '0', 10) : 0;
         const cue = this.subtitleCues.find((c) => c.id === cueId);
-        if (cue && this.canSeek() && this.videoElement) {
-          this.targetClickedCueId = cue.id;
-          this.activeCueId = cue.id;
-          this.highlightActiveCard(cue.id);
-          this.currentSubtitleText = cue.text;
-          this.renderSubtitleOnCanvas();
-          if (this.clickLockTimer) clearTimeout(this.clickLockTimer);
-          this.clickLockTimer = setTimeout(() => {
-            this.targetClickedCueId = null;
-          }, 800);
-    
-          this.wasPlayingBeforeSeek = true;
-          this.videoElement.pause();
-          this.performSafeSeek(this.getCueSeekTimeSec(cue));
+        if (cue) {
+          this.jumpPreviewToCue(cue, true, true);
         }
         return;
       }
-    
-      const card = target.closest('.subtitle-cue-card') as HTMLElement;
+
+      const card = target.closest('.subtitle-cue-card') as HTMLElement | null;
       if (card && !target.closest('textarea')) {
+        if (this.isEncoding) return;
         const cueId = parseInt(card.dataset.cueId || '0', 10);
         const cue = this.subtitleCues.find((c) => c.id === cueId);
-        if (cue && this.canSeek() && this.videoElement) {
-          this.targetClickedCueId = cue.id;
-          this.activeCueId = cue.id;
-          this.highlightActiveCard(cue.id);
-          this.currentSubtitleText = cue.text;
-          this.renderSubtitleOnCanvas();
-          if (this.clickLockTimer) clearTimeout(this.clickLockTimer);
-          this.clickLockTimer = setTimeout(() => {
-            this.targetClickedCueId = null;
-          }, 800);
-    
-          this.performSafeSeek(this.getCueSeekTimeSec(cue));
+        if (cue) {
+          this.jumpPreviewToCue(cue, false, true);
+        }
+      }
+    });
+
+    this.on(this.subtitleListContainer, 'focusin', (e) => {
+      const target = e.target as HTMLElement | null;
+      if (!target || typeof target.closest !== 'function') return;
+      const textarea = target.closest('textarea.subtitle-cue-textarea') as HTMLTextAreaElement | null;
+      if (!textarea || this.isEncoding || this.isUserSeeking || this.isScrollingSeek) return;
+      if (!this.canSeek() || !this.videoElement) return;
+      // Only sync the preview frame on textarea focus while paused so active playback is never interrupted
+      if (!this.videoElement.paused || this.playIntent) return;
+      const cueId = parseInt(textarea.dataset.cueId || '0', 10);
+      const cue = this.subtitleCues.find((c) => c.id === cueId);
+      if (cue) {
+        // Clear any pending auto-play seek (including on the currently active cue) while editing
+        this.wasPlayingBeforeSeek = false;
+        if (this.activeCueId !== cue.id) {
+          this.jumpPreviewToCue(cue, false, false);
         }
       }
     });
 
     this.on(this.subtitleListContainer, 'input', (e) => {
-      const textarea = (e.target as HTMLElement).closest('textarea.subtitle-cue-textarea') as HTMLTextAreaElement;
+      const target = e.target as HTMLElement | null;
+      if (!target || typeof target.closest !== 'function') return;
+      const textarea = target.closest('textarea.subtitle-cue-textarea') as HTMLTextAreaElement | null;
       if (textarea) {
         this.autoResizeCueTextarea(textarea);
         const cueId = parseInt(textarea.dataset.cueId || '0', 10);
@@ -1981,6 +2007,7 @@ export class HardsubController {
           const nextCueHasArabic = hasArabicScript(textarea.value);
           const prevEffectiveFont = prevCueHadArabic !== nextCueHasArabic ? this.resolveCurrentEffectiveFont() : '';
           cue.text = textarea.value;
+          this.cueNormCache.delete(cue);
           const nextEffectiveFont = prevCueHadArabic !== nextCueHasArabic ? this.resolveCurrentEffectiveFont() : '';
           // Keep the field's direction in step with its content, so clearing a cue
           // mid-edit puts the caret back on the interface's side.
@@ -2340,7 +2367,7 @@ export class HardsubController {
       }
       // Debounced: a full cue-list rebuild per keystroke is far too heavy for
       // feature-length subtitle files (1-2k cues). Clear immediately when empty.
-      this.searchFilterQuery = rawVal.trim().toLowerCase();
+      this.searchFilterQuery = rawVal.trim();
       if (this.searchDebounceTimer) {
         clearTimeout(this.searchDebounceTimer);
         this.searchDebounceTimer = null;
@@ -2976,7 +3003,11 @@ export class HardsubController {
     this.updateFontFallbackHint();
     this.updateVideoDropzoneUI(this.state.videoPath);
     this.updateSubDropzoneUI(this.state.subtitlePath, this.subtitleCues.length);
+    const prevScrollTop = this.subtitleListContainer?.scrollTop ?? 0;
     this.renderSubtitleCards();
+    if (this.subtitleListContainer && prevScrollTop > 0) {
+      this.subtitleListContainer.scrollTop = prevScrollTop;
+    }
     this.syncPlayPauseUI();
     if (this.videoFullscreenBtn) {
       const isFs = this.isFullscreen();
@@ -3489,6 +3520,7 @@ export class HardsubController {
     ]) {
       if (control) control.disabled = !ready;
     }
+    this.syncCueEditorControlsState();
     const playing = ready && !!this.videoElement && (this.playIntent || !this.videoElement.paused) && !this.videoElement.ended;
     const message = this.phase === 'idle' ? t('hardsub.noVideoLoaded')
       : this.phase === 'loading' ? t('hardsub.previewLoading')
@@ -4568,7 +4600,7 @@ export class HardsubController {
         // same two the cue list under the card uses, so a subtitle file that parsed to no
         // cues reads "0 Cues" in Persian rather than an English "Sub Loaded".
         const subCount = this.subtitleCues.length > 0
-          ? ` • ${t('hardsub.cuesCount', { count: this.subtitleCues.length })}`
+          ? ` • ${t('hardsub.cuesCount', { count: formatLocalizedNumber(this.subtitleCues.length, getLanguage(), 0) })}`
           : (hasSub ? ` • ${t('hardsub.cuesCountZero')}` : '');
         this.mediaSummaryBadge.innerHTML = '';
         const checkSpan = document.createElement('span');
@@ -4658,7 +4690,7 @@ export class HardsubController {
     // The count is a token of its own and the name is another, so each is isolated in
     // the direction it reads in and the parentheses between them stay the interface's.
     const countStr = typeof cueCount === 'number'
-      ? ` (${isolateDirection(t('hardsub.cuesCount', { count: cueCount }))})`
+      ? ` (${isolateDirection(t('hardsub.cuesCount', { count: formatLocalizedNumber(cueCount, getLanguage(), 0) }))})`
       : '';
 
     if (this.lblSubName) {
@@ -4969,6 +5001,87 @@ export class HardsubController {
     }
   }
 
+  private formatCueDurationBadge(cue: SubtitleCue): string {
+    if (!cue || !Number.isFinite(cue.startMs) || !Number.isFinite(cue.endMs) || cue.endMs <= cue.startMs) return '';
+    const durSec = Math.round((cue.endMs - cue.startMs) / 1000);
+    if (durSec <= 0) return '';
+    const localizedSec = formatLocalizedNumber(durSec, getLanguage(), 0);
+    const label = t('transcribe.durationSeconds', { seconds: localizedSec });
+    return !label || label === 'transcribe.durationSeconds' ? `${localizedSec}s` : label;
+  }
+
+  private getJumpButtonState(): { canJump: boolean; jumpTitle: string } {
+    const canJump = this.canSeek() && !this.isEncoding;
+    let jumpTitle: string;
+    if (canJump) {
+      jumpTitle = t('hardsub.cuePlayTooltip');
+    } else if (this.isEncoding) {
+      jumpTitle = t('hardsub.exportingVideo');
+    } else if (!this.state.videoPath || this.phase === 'idle') {
+      jumpTitle = t('hardsub.selectVideoFirst');
+    } else if (this.phase === 'loading' || this.phase === 'preparing') {
+      jumpTitle = t('hardsub.previewLoading');
+    } else if (this.phase === 'cancelled') {
+      jumpTitle = t('hardsub.previewCancelled');
+    } else {
+      jumpTitle = t('hardsub.previewUnavailable');
+    }
+    return { canJump, jumpTitle };
+  }
+
+  private getNormalizedCueEntry(cue: SubtitleCue) {
+    let cached = this.cueNormCache.get(cue);
+    if (!cached) {
+      const text = normalizeSearchText(cue.text);
+      const cueNum = normalizeSearchText(`#${cue.id}`);
+      const rawTime = cue.startTimeStr
+        ? (cue.endTimeStr ? `${cue.startTimeStr} → ${cue.endTimeStr}` : cue.startTimeStr)
+        : '';
+      const timeText = normalizeSearchText(rawTime);
+      cached = {
+        text,
+        textNoSpace: text.replace(/\s+/g, ''),
+        cueNum,
+        timeText,
+        timeTextNoSpace: timeText.replace(/\s+/g, ''),
+      };
+      this.cueNormCache.set(cue, cached);
+    }
+    return cached;
+  }
+
+  private populateLocalizedLinesNotice(container: HTMLElement, text: string): void {
+    if (typeof document.createTextNode !== 'function') {
+      container.textContent = text.replace(/<br\s*\/?>/gi, ' ');
+      return;
+    }
+    container.textContent = '';
+    const parts = text.split(/<br\s*\/?>/i);
+    parts.forEach((part, idx) => {
+      if (idx > 0) {
+        container.appendChild(document.createElement('br'));
+      }
+      container.appendChild(document.createTextNode(part));
+    });
+  }
+
+  private syncCueEditorControlsState(): void {
+    const { canJump, jumpTitle } = this.getJumpButtonState();
+
+    this.tabViewEditor?.classList?.toggle?.('is-encoding', this.isEncoding);
+    const container = this.subtitleListContainer;
+    container?.classList?.toggle?.('is-encoding', this.isEncoding);
+    if (!container || typeof container.querySelectorAll !== 'function') return;
+
+    container.querySelectorAll<HTMLButtonElement>('.jump-cue-btn').forEach((btn) => {
+      btn.disabled = !canJump;
+      btn.title = jumpTitle;
+    });
+    container.querySelectorAll<HTMLTextAreaElement>('textarea.subtitle-cue-textarea').forEach((ta) => {
+      ta.disabled = this.isEncoding;
+    });
+  }
+
   private renderSubtitleCards() {
     if (!this.subtitleListContainer) return;
 
@@ -4977,18 +5090,28 @@ export class HardsubController {
       if (!this.emptyCueNotice) {
         this.emptyCueNotice = document.createElement('div');
         this.emptyCueNotice.id = 'hardsub-empty-cue-notice';
-        this.emptyCueNotice.style.cssText = 'text-align: center; padding: 40px 20px; color: var(--color-text-muted); display: flex; flex-direction: column; align-items: center; gap: 10px;';
-        this.emptyCueNotice.innerHTML = `
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="width: 40px; height: 40px; opacity: 0.5;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-          <span style="font-size: 0.88rem;">${t('hardsub.noSubLoadedNotice')}</span>
-        `;
+        this.emptyCueNotice.className = 'hardsub-empty-state';
+        this.emptyCueNotice.innerHTML =
+          '<svg class="hardsub-empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="13" x2="13" y2="13"/></svg>';
+        const noticeSpan = document.createElement('span');
+        noticeSpan.className = 'hardsub-empty-text';
+        noticeSpan.setAttribute('data-i18n-html', 'hardsub.noSubLoadedNotice');
+        this.populateLocalizedLinesNotice(noticeSpan, t('hardsub.noSubLoadedNotice'));
+        this.emptyCueNotice.appendChild(noticeSpan);
       } else {
+        this.emptyCueNotice.className = 'hardsub-empty-state';
         const textSpan = this.emptyCueNotice.querySelector('span');
-        if (textSpan) textSpan.innerHTML = t('hardsub.noSubLoadedNotice');
+        if (textSpan) {
+          this.populateLocalizedLinesNotice(textSpan as HTMLElement, t('hardsub.noSubLoadedNotice'));
+        }
       }
       this.emptyCueNotice.style.display = 'flex';
       this.subtitleListContainer.appendChild(this.emptyCueNotice);
-      if (this.subtitleCountBadge) this.subtitleCountBadge.textContent = t('hardsub.cuesCountZero');
+      if (this.subtitleCountBadge) {
+        this.subtitleCountBadge.setAttribute?.('data-i18n', 'hardsub.cuesCountZero');
+        this.subtitleCountBadge.textContent = t('hardsub.cuesCountZero');
+        this.subtitleCountBadge.removeAttribute?.('data-filtered');
+      }
       return;
     }
 
@@ -4996,13 +5119,34 @@ export class HardsubController {
       this.emptyCueNotice.remove();
     }
 
+    const normQuery = normalizeSearchText(this.searchFilterQuery);
+    const queryNoSpace = normQuery.replace(/\s+/g, '');
+    const isCueIdQuery = normQuery.startsWith('#') && normQuery.length >= 2;
+    const isTimeQuery = normQuery.includes(':') && normQuery.length >= 2;
     const filtered = this.subtitleCues.filter((cue) => {
-      if (!this.searchFilterQuery) return true;
-      return matchesNormalizedSearch(cue.text, this.searchFilterQuery);
+      if (!normQuery) return true;
+      const entry = this.getNormalizedCueEntry(cue);
+      if (entry.text.includes(normQuery)) return true;
+      if (queryNoSpace.length >= 2 && entry.textNoSpace.includes(queryNoSpace)) return true;
+      if (isCueIdQuery && entry.cueNum.includes(normQuery)) return true;
+      if (isTimeQuery) {
+        if (entry.timeText.includes(normQuery)) return true;
+        if (queryNoSpace.length >= 2 && entry.timeTextNoSpace.includes(queryNoSpace)) return true;
+      }
+      return false;
     });
 
     if (this.subtitleCountBadge) {
-      this.subtitleCountBadge.textContent = t('hardsub.cuesCount', { count: filtered.length });
+      const lang = getLanguage();
+      this.subtitleCountBadge.removeAttribute?.('data-i18n');
+      if (normQuery) {
+        this.subtitleCountBadge.textContent = `${formatLocalizedNumber(filtered.length, lang, 0)} / ${formatLocalizedNumber(this.subtitleCues.length, lang, 0)}`;
+        this.subtitleCountBadge.setAttribute?.('data-filtered', 'true');
+      } else {
+        const countStr = formatLocalizedNumber(filtered.length, lang, 0);
+        this.subtitleCountBadge.textContent = t('hardsub.cuesCount', { count: countStr });
+        this.subtitleCountBadge.removeAttribute?.('data-filtered');
+      }
     }
 
     this.subtitleListContainer.innerHTML = '';
@@ -5010,16 +5154,25 @@ export class HardsubController {
     if (filtered.length === 0) {
       const noMatchNotice = document.createElement('div');
       noMatchNotice.className = 'hardsub-empty-search-notice';
-      noMatchNotice.textContent = t('hardsub.noMatchingCues');
+      noMatchNotice.setAttribute('role', 'status');
+      noMatchNotice.setAttribute('aria-live', 'polite');
+      noMatchNotice.innerHTML =
+        '<svg class="hardsub-empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>';
+      const noticeText = document.createElement('span');
+      noticeText.className = 'hardsub-empty-text';
+      noticeText.textContent = t('hardsub.noMatchingCues');
+      noMatchNotice.appendChild(noticeText);
       this.subtitleListContainer.appendChild(noMatchNotice);
       return;
     }
+
+    const { canJump, jumpTitle } = this.getJumpButtonState();
 
     const frag = document.createDocumentFragment();
 
     filtered.forEach((cue) => {
       const card = document.createElement('div');
-      card.className = `subtitle-cue-card ${this.activeCueId === cue.id ? 'active' : ''}`;
+      card.className = this.activeCueId === cue.id ? 'subtitle-cue-card active' : 'subtitle-cue-card';
       card.id = `subtitle-cue-${cue.id}`;
       card.dataset.cueId = String(cue.id);
 
@@ -5027,32 +5180,59 @@ export class HardsubController {
       header.className = 'subtitle-cue-header';
 
       const metaGroup = document.createElement('div');
-      metaGroup.style.cssText = 'display:flex; align-items:center; gap:6px;';
+      metaGroup.className = 'subtitle-cue-meta';
 
-      const timeSpan = document.createElement('span');
-      timeSpan.className = 'subtitle-cue-time';
-      timeSpan.textContent = `${cue.startTimeStr} → ${cue.endTimeStr}`;
+      const numSpan = document.createElement('span');
+      numSpan.className = 'subtitle-cue-num';
+      numSpan.textContent = `#${cue.id}`;
+      metaGroup.appendChild(numSpan);
+
+      const durLabel = this.formatCueDurationBadge(cue);
+      if (durLabel) {
+        const durSpan = document.createElement('span');
+        durSpan.className = 'subtitle-cue-dur';
+        durSpan.textContent = durLabel;
+        metaGroup.appendChild(durSpan);
+      }
 
       const activeBadge = document.createElement('span');
       activeBadge.className = 'subtitle-cue-active-badge';
       activeBadge.textContent = t('hardsub.cueActive');
-
-      metaGroup.appendChild(timeSpan);
       metaGroup.appendChild(activeBadge);
+
+      const actionsGroup = document.createElement('div');
+      actionsGroup.className = 'subtitle-cue-actions';
+
+      if (cue.startTimeStr) {
+        const timeSpan = document.createElement('span');
+        timeSpan.className = 'subtitle-cue-time';
+        timeSpan.setAttribute('dir', 'ltr');
+        timeSpan.innerHTML =
+          '<svg class="subtitle-cue-time-icon" viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>';
+        const timeTextEl = document.createElement('span');
+        timeTextEl.textContent = cue.endTimeStr ? `${cue.startTimeStr} → ${cue.endTimeStr}` : cue.startTimeStr;
+        timeSpan.appendChild(timeTextEl);
+        actionsGroup.appendChild(timeSpan);
+      }
 
       const jumpBtn = document.createElement('button');
       jumpBtn.type = 'button';
-      jumpBtn.className = 'pill-btn jump-cue-btn';
-      jumpBtn.style.cssText = 'padding: 2px 8px; font-size: 0.72rem; height: 22px;';
-      jumpBtn.title = t('hardsub.cuePlayTooltip');
+      jumpBtn.className = 'btn-cue-play jump-cue-btn';
+      jumpBtn.disabled = !canJump;
+      jumpBtn.title = jumpTitle;
       jumpBtn.setAttribute('aria-label', `${t('hardsub.cuePlay')} #${cue.id}`);
-      jumpBtn.textContent = `▶ ${t('hardsub.cuePlay')}`;
+      jumpBtn.innerHTML =
+        '<svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg>';
+
+      actionsGroup.appendChild(jumpBtn);
 
       header.appendChild(metaGroup);
-      header.appendChild(jumpBtn);
+      header.appendChild(actionsGroup);
 
       const cueField = document.createElement('textarea');
       cueField.className = 'subtitle-cue-textarea';
+      cueField.rows = 1;
+      cueField.disabled = this.isEncoding;
       cueField.dataset.cueId = String(cue.id);
       cueField.setAttribute('aria-label', t('hardsub.cueAriaLabel', { id: cue.id }));
       cueField.value = cue.text;
@@ -5075,8 +5255,31 @@ export class HardsubController {
 
   public resizeAllCueTextareas(): void {
     if (!this.subtitleListContainer) return;
-    const cueFields = this.subtitleListContainer.querySelectorAll<HTMLTextAreaElement>('textarea.subtitle-cue-textarea');
-    cueFields.forEach((cf) => this.autoResizeCueTextarea(cf));
+    const cueFields = Array.from(
+      this.subtitleListContainer.querySelectorAll<HTMLTextAreaElement>('textarea.subtitle-cue-textarea')
+    );
+    if (cueFields.length === 0) return;
+
+    const prevScrollTop = this.subtitleListContainer.scrollTop ?? 0;
+
+    // Batch resets -> measurements -> writes to prevent per-cue forced synchronous layout thrashing
+    for (const cf of cueFields) {
+      cf.style.height = 'auto';
+    }
+    const targetHeights = cueFields.map((cf) => {
+      const border = (cf.offsetHeight || 0) - (cf.clientHeight || 0);
+      const scrollHeight = cf.scrollHeight;
+      return scrollHeight > 0 ? Math.max(24, scrollHeight + Math.max(0, border)) : 0;
+    });
+    cueFields.forEach((cf, idx) => {
+      if (targetHeights[idx] > 0) {
+        cf.style.height = `${targetHeights[idx]}px`;
+      }
+    });
+
+    if (prevScrollTop > 0 && this.subtitleListContainer.scrollTop !== prevScrollTop) {
+      this.subtitleListContainer.scrollTop = prevScrollTop;
+    }
   }
 
   private autoResizeCueTextarea(textarea: HTMLTextAreaElement): void {
@@ -5084,7 +5287,7 @@ export class HardsubController {
     const border = (textarea.offsetHeight || 0) - (textarea.clientHeight || 0);
     const scrollHeight = textarea.scrollHeight;
     if (scrollHeight > 0) {
-      const targetHeight = Math.max(48, scrollHeight + Math.max(0, border));
+      const targetHeight = Math.max(24, scrollHeight + Math.max(0, border));
       textarea.style.height = `${targetHeight}px`;
     }
   }
@@ -5136,7 +5339,7 @@ export class HardsubController {
     slider.style.background = `linear-gradient(to right, var(--color-royal-blue) 0%, var(--color-royal-blue) ${pct}%, rgba(255, 255, 255, 0.1) ${pct}%, rgba(255, 255, 255, 0.1) 100%)`;
   }
 
-  private highlightActiveCard(cueId: number | null) {
+  private highlightActiveCard(cueId: number | null, shouldScroll = true) {
     document.querySelectorAll('.subtitle-cue-card').forEach((el) => {
       el.classList.remove('active');
     });
@@ -5145,7 +5348,7 @@ export class HardsubController {
       const activeEl = document.getElementById(`subtitle-cue-${cueId}`);
       if (activeEl) {
         activeEl.classList.add('active');
-        if (!this.isUserSeeking) {
+        if (shouldScroll && !this.isUserSeeking) {
           activeEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
       }
@@ -5966,6 +6169,7 @@ export class HardsubController {
     if (this.btnResetAll) {
       this.btnResetAll.disabled = active;
     }
+    this.syncCueEditorControlsState();
     if (active && this.btnOpenFolder) {
       this.btnOpenFolder.style.display = 'none';
     }
