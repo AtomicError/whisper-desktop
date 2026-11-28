@@ -470,7 +470,11 @@ export const fa: Translations = {
     checkpointClearedToast: 'نقطه ذخیرهٔ ترجمه پاک شد. اجرای بعدی از ابتدا آغاز می‌شود.',
     searchPlaceholder: 'جستجو در زیرنویس اصلی یا ترجمه‌شده...',
     searchNoMatches: 'هیچ خط زیرنویسی با این عبارت پیدا نشد',
-    searchMatchCount: '{matched} از {total}'
+    searchMatchCount: '{matched} از {total}',
+    searchPrevMatch: 'نتیجهٔ قبلی (Shift+Enter)',
+    searchNextMatch: 'نتیجهٔ بعدی (Enter)',
+    searchMatchCountAria: '{matched} خط منطبق از {total} خط',
+    searchActiveMatchAria: 'نتیجهٔ {current} از {matched} (کل: {total})'
   },
   hardsub: {
     title: 'استودیو هاردساب',
@@ -1299,7 +1303,8 @@ export const fa: Translations = {
     shortcutsTranslateCopy: 'کپی زیرنویس ترجمه‌شده',
     shortcutsTranslateViewMode: 'تغییر نما (دوطرفه / اصلی / ترجمه)',
     shortcutsTranslateCueNav: 'جابه‌جایی بین سطرها',
-    shortcutsTranslateCueSide: 'جابه‌جایی بین ستون اصلی و ترجمه'
+    shortcutsTranslateCueSide: 'جابه‌جایی بین ستون اصلی و ترجمه',
+    shortcutsTranslateSearchNav: 'نتیجهٔ بعدی / قبلی در جستجو'
   },
   toasts: {
     testCancelled: 'تست ارتباط لغو شد.',

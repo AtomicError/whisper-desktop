@@ -470,7 +470,11 @@ export const zh: Translations = {
     checkpointClearedToast: '已清除翻译断点，下次运行将从头开始。',
     searchPlaceholder: '搜索原文或译文字幕...',
     searchNoMatches: '未找到匹配的字幕行',
-    searchMatchCount: '{matched} / {total}'
+    searchMatchCount: '{matched} / {total}',
+    searchPrevMatch: '上一个匹配项 (Shift+Enter)',
+    searchNextMatch: '下一个匹配项 (Enter)',
+    searchMatchCountAria: '共 {total} 行，匹配 {matched} 行',
+    searchActiveMatchAria: '第 {current} / {matched} 个匹配项（共 {total} 行）'
   },
   hardsub: {
     title: '视频压制工作室',
@@ -1292,7 +1296,8 @@ export const zh: Translations = {
     shortcutsTranslateCopy: '复制已翻译字幕',
     shortcutsTranslateViewMode: '切换视图（分屏 / 原文 / 译文）',
     shortcutsTranslateCueNav: '在字幕条目间导航',
-    shortcutsTranslateCueSide: '在原文和译文列之间切换'
+    shortcutsTranslateCueSide: '在原文和译文列之间切换',
+    shortcutsTranslateSearchNav: '下一个 / 上一个搜索匹配项'
   },
   toasts: {
     testCancelled: '已取消连接测试。',

@@ -7,11 +7,11 @@
 export function normalizeSearchText(str: string): string {
   return (str || '')
     .toLowerCase()
-    .replace(/ي/g, 'ی')
+    .replace(/[يى]/g, 'ی')
     .replace(/ك/g, 'ک')
-    .replace(/[آأإ]/g, 'ا')
-    .replace(/ة/g, 'ه')
-    .replace(/[\u200C\u200B]/g, '')
+    .replace(/[آأإٱ]/g, 'ا')
+    .replace(/[ةۀ]/g, 'ه')
+    .replace(/[\u200C\u200B\u064B-\u065F\u0670\u0640]/g, '')
     .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
     .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
     .replace(/\s+/g, ' ')
@@ -33,16 +33,26 @@ interface CharProjection {
   end: number;
 }
 
+const ARABIC_COMBINING_MARK_RE = /^[\u064B-\u065F\u0670]$/;
+
 function normalizeCharToken(rawChar: string): string {
   const lower = rawChar.toLowerCase();
   let out = '';
   for (let i = 0; i < lower.length; i++) {
     const c = lower[i];
-    if (c === '\u200C' || c === '\u200B') continue;
-    if (c === 'ي') out += 'ی';
+    if (
+      c === '\u200C' ||
+      c === '\u200B' ||
+      c === '\u0640' ||
+      (c >= '\u064B' && c <= '\u065F') ||
+      c === '\u0670'
+    ) {
+      continue;
+    }
+    if (c === 'ي' || c === 'ى') out += 'ی';
     else if (c === 'ك') out += 'ک';
-    else if (c === 'آ' || c === 'أ' || c === 'إ') out += 'ا';
-    else if (c === 'ة') out += 'ه';
+    else if (c === 'آ' || c === 'أ' || c === 'إ' || c === 'ٱ') out += 'ا';
+    else if (c === 'ة' || c === 'ۀ') out += 'ه';
     else if (c >= '۰' && c <= '۹') out += String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c));
     else if (c >= '٠' && c <= '٩') out += String('٠١٢٣٤٥٦٧٨٩'.indexOf(c));
     else out += c;
@@ -53,6 +63,7 @@ function normalizeCharToken(rawChar: string): string {
 function projectNormalizedChars(text: string): CharProjection[] {
   const projected: CharProjection[] = [];
   let inSpace = true; // Trim leading whitespace to match normalizeSearchText
+  let lastMarkSpanEnd = -1;
 
   for (let i = 0; i < text.length; ) {
     const cp = text.codePointAt(i)!;
@@ -60,6 +71,7 @@ function projectNormalizedChars(text: string): CharProjection[] {
     const rawChar = text.slice(i, i + charLen);
 
     if (/\s/.test(rawChar)) {
+      lastMarkSpanEnd = -1;
       if (!inSpace) {
         projected.push({ ch: ' ', start: i, end: i + charLen });
         inSpace = true;
@@ -74,6 +86,20 @@ function projectNormalizedChars(text: string): CharProjection[] {
       for (let j = 0; j < norm.length; j++) {
         projected.push({ ch: norm[j], start: i, end: i + charLen });
       }
+      lastMarkSpanEnd = i + charLen;
+    } else if (!inSpace && rawChar === '\u0640' && lastMarkSpanEnd === i) {
+      // Allow combining marks following a tatweel to attach to the preceding base letter.
+      lastMarkSpanEnd = i + charLen;
+    } else if (!inSpace && projected.length > 0 && ARABIC_COMBINING_MARK_RE.test(rawChar) && lastMarkSpanEnd === i) {
+      // Keep trailing Arabic/Persian combining marks attached to their base letter
+      // so <mark> wrapping never splits a diacritic from its letter.
+      const tailStart = projected[projected.length - 1].start;
+      for (let k = projected.length - 1; k >= 0 && projected[k].start === tailStart; k--) {
+        projected[k].end = i + charLen;
+      }
+      lastMarkSpanEnd = i + charLen;
+    } else {
+      lastMarkSpanEnd = -1;
     }
     i += charLen;
   }

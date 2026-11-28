@@ -470,7 +470,11 @@ export const tr: Translations = {
     checkpointClearedToast: 'Çeviri kontrol noktası temizlendi. Sonraki çalıştırma baştan başlayacak.',
     searchPlaceholder: 'Orijinal veya çevrilmiş altyazılarda ara...',
     searchNoMatches: 'Eşleşen altyazı satırı bulunamadı',
-    searchMatchCount: '{matched} / {total}'
+    searchMatchCount: '{matched} / {total}',
+    searchPrevMatch: 'Önceki eşleşme (Shift+Enter)',
+    searchNextMatch: 'Sonraki eşleşme (Enter)',
+    searchMatchCountAria: '{total} satırdan {matched} eşleşme',
+    searchActiveMatchAria: '{matched} eşleşmeden {current}. sonuç (toplam {total})'
   },
   hardsub: {
     title: 'Hardsub Stüdyosu',
@@ -1299,7 +1303,8 @@ export const tr: Translations = {
     shortcutsTranslateCopy: 'Çevrilmiş altyazıları kopyala',
     shortcutsTranslateViewMode: 'Görünümü değiştir (Bölünmüş / Orijinal / Çeviri)',
     shortcutsTranslateCueNav: 'Altyazı satırları arasında gezin',
-    shortcutsTranslateCueSide: 'Orijinal ve çeviri satırı arasında geç'
+    shortcutsTranslateCueSide: 'Orijinal ve çeviri satırı arasında geç',
+    shortcutsTranslateSearchNav: 'Sonraki / önceki arama sonucu'
   },
   toasts: {
     testCancelled: 'Bağlantı testi iptal edildi.',

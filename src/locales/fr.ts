@@ -470,7 +470,11 @@ export const fr: Translations = {
     checkpointClearedToast: 'Point de reprise effacé. La prochaine exécution repartira du début.',
     searchPlaceholder: 'Rechercher dans les sous-titres originaux ou traduits...',
     searchNoMatches: 'Aucune ligne de sous-titre correspondante',
-    searchMatchCount: '{matched} / {total}'
+    searchMatchCount: '{matched} / {total}',
+    searchPrevMatch: 'Résultat précédent (Shift+Enter)',
+    searchNextMatch: 'Résultat suivant (Enter)',
+    searchMatchCountAria: '{matched} répliques correspondantes sur {total}',
+    searchActiveMatchAria: 'Résultat {current} sur {matched} ({total} au total)'
   },
   hardsub: {
     title: 'Studio de Hardsub',
@@ -1292,7 +1296,8 @@ export const fr: Translations = {
     shortcutsTranslateCopy: 'Copier les sous-titres traduits',
     shortcutsTranslateViewMode: 'Changer de vue (Partagée / Original / Traduit)',
     shortcutsTranslateCueNav: 'Naviguer entre les répliques',
-    shortcutsTranslateCueSide: 'Basculer entre la réplique originale et traduite'
+    shortcutsTranslateCueSide: 'Basculer entre la réplique originale et traduite',
+    shortcutsTranslateSearchNav: 'Résultat de recherche suivant / précédent'
   },
   toasts: {
     testCancelled: 'Test de connexion annulé.',

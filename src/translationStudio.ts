@@ -386,9 +386,14 @@ export class TranslationStudioController {
   private searchBar: HTMLElement | null = null;
   private searchInput: HTMLInputElement | null = null;
   private searchCountBadge: HTMLElement | null = null;
+  private searchLiveRegion: HTMLElement | null = null;
+  private btnSearchPrev: HTMLButtonElement | null = null;
+  private btnSearchNext: HTMLButtonElement | null = null;
   private btnClearSearch: HTMLButtonElement | null = null;
   private searchQuery = '';
   private searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private matchedCueIds: string[] = [];
+  private activeSearchMatchIdx = -1;
   private cueNormCache = new WeakMap<SubtitleCue, { text: string; textNoSpace: string; meta: string; metaNoSpace: string }>();
 
   private activeScrollDriver: HTMLElement | null = null;
@@ -565,6 +570,9 @@ export class TranslationStudioController {
     this.searchBar = document.getElementById('translate-search-bar');
     this.searchInput = document.getElementById('translate-search-input') as HTMLInputElement | null;
     this.searchCountBadge = document.getElementById('translate-search-count');
+    this.searchLiveRegion = document.getElementById('translate-search-live');
+    this.btnSearchPrev = document.getElementById('btn-translate-search-prev') as HTMLButtonElement | null;
+    this.btnSearchNext = document.getElementById('btn-translate-search-next') as HTMLButtonElement | null;
     this.btnClearSearch = document.getElementById('btn-clear-translate-search') as HTMLButtonElement | null;
   }
 
@@ -938,8 +946,23 @@ export class TranslationStudioController {
         } else {
           this.searchInput?.blur?.();
         }
+        return;
+      }
+      if (kb.key === 'Enter' && !kb.ctrlKey && !kb.metaKey && !kb.altKey) {
+        kb.preventDefault();
+        this.flushPendingSearch();
+        this.stepSearchMatch(kb.shiftKey ? -1 : 1);
+        return;
+      }
+      if (kb.key === 'ArrowDown' && !kb.ctrlKey && !kb.metaKey && !kb.altKey && !kb.shiftKey) {
+        this.flushPendingSearch();
+        if (this.focusFirstVisibleCueFromSearch()) {
+          kb.preventDefault();
+        }
       }
     });
+    this.bindListener(this.btnSearchPrev, 'click', () => this.stepSearchMatch(-1));
+    this.bindListener(this.btnSearchNext, 'click', () => this.stepSearchMatch(1));
     this.bindListener(this.btnClearSearch, 'click', () => {
       this.setSearchQuery('');
       this.searchInput?.focus?.();
@@ -1003,6 +1026,56 @@ export class TranslationStudioController {
     return keyLower === letter || (e.code === code && !/^[a-z]$/i.test(e.key || ''));
   }
 
+  private getVisibleCueItems(list: HTMLElement | null): HTMLElement[] {
+    if (!list || typeof list.querySelectorAll !== 'function') return [];
+    return Array.from(list.querySelectorAll('.translate-cue-item')).filter(
+      (el) => (el as HTMLElement).style?.display !== 'none'
+    ) as HTMLElement[];
+  }
+
+  private getPreferredVisibleCueItems(): HTMLElement[] {
+    const preferred = this.getVisibleCueItems(this.state.viewMode === 'target' ? this.targetList : this.sourceList);
+    if (preferred.length > 0) return preferred;
+    return this.state.viewMode === 'split' ? this.getVisibleCueItems(this.targetList) : [];
+  }
+
+  private focusCueElement(cue: HTMLElement) {
+    cue.focus?.();
+    const owningList = cue.parentElement === this.targetList
+      ? this.targetList
+      : (cue.parentElement === this.sourceList ? this.sourceList : null);
+    if (owningList) this.setTemporaryScrollDriver(owningList);
+    this.scrollCueIntoView(cue);
+  }
+
+  private getActiveSearchCueElement(): HTMLElement | null {
+    if (this.activeSearchMatchIdx < 0 || this.activeSearchMatchIdx >= this.matchedCueIds.length) {
+      return null;
+    }
+    const activeDomKey = this.matchedCueIds[this.activeSearchMatchIdx];
+    const mode = this.state.viewMode;
+    if (typeof document === 'undefined') return null;
+    const srcEl = mode !== 'target' ? document.getElementById(`translate-source-cue-${activeDomKey}`) : null;
+    const tgtEl = mode !== 'source' ? document.getElementById(`translate-target-cue-${activeDomKey}`) : null;
+    const candidate =
+      mode === 'target'
+        ? tgtEl
+        : (srcEl && srcEl.style?.display !== 'none' ? srcEl : tgtEl);
+    return candidate && candidate.style?.display !== 'none' ? candidate : null;
+  }
+
+  private focusFirstVisibleCueFromSearch(): boolean {
+    const activeCue = this.getActiveSearchCueElement();
+    if (activeCue) {
+      this.focusCueElement(activeCue);
+      return true;
+    }
+    const items = this.getPreferredVisibleCueItems();
+    if (items.length === 0) return false;
+    this.focusCueElement(items[0]);
+    return true;
+  }
+
   private focusInitialCueFromKeyboard(e: KeyboardEvent, target: HTMLElement | null, activeEl: HTMLElement | null) {
     const isBlockedContext = (el: HTMLElement | null): boolean => {
       if (!el) return false;
@@ -1018,27 +1091,12 @@ export class TranslationStudioController {
 
     if (isBlockedContext(target) || isBlockedContext(activeEl)) return;
 
-    const pickItems = (list: HTMLElement | null) =>
-      (list && typeof list.querySelectorAll === 'function')
-        ? Array.from(list.querySelectorAll('.translate-cue-item')).filter(
-            (el) => (el as HTMLElement).style?.display !== 'none'
-          ) as HTMLElement[]
-        : null;
-
-    const preferredItems = pickItems(this.state.viewMode === 'target' ? this.targetList : this.sourceList);
-    const items = (preferredItems && preferredItems.length > 0)
-      ? preferredItems
-      : (this.state.viewMode === 'split' ? pickItems(this.targetList) : null);
-    if (!items || items.length === 0) return;
+    const items = this.getPreferredVisibleCueItems();
+    if (items.length === 0) return;
 
     const cue = e.key === 'ArrowDown' ? items[0] : items[items.length - 1];
     e.preventDefault();
-    cue.focus?.();
-    const owningList = cue.parentElement === this.targetList
-      ? this.targetList
-      : (cue.parentElement === this.sourceList ? this.sourceList : null);
-    if (owningList) this.setTemporaryScrollDriver(owningList);
-    this.scrollCueIntoView(cue);
+    this.focusCueElement(cue);
   }
 
   private setupStudioShortcuts() {
@@ -2837,9 +2895,143 @@ export class TranslationStudioController {
     }
   }
 
+  private clearActiveSearchMatchClasses() {
+    for (const listEl of [this.sourceList, this.targetList]) {
+      if (!listEl || typeof listEl.querySelectorAll !== 'function') continue;
+      const activeItems = listEl.querySelectorAll('.search-active');
+      activeItems.forEach((node) => {
+        const el = node as HTMLElement;
+        el.classList?.remove?.('search-active');
+        el.removeAttribute?.('aria-current');
+      });
+    }
+  }
+
+  private applyActiveSearchMatchClasses() {
+    this.clearActiveSearchMatchClasses();
+    if (this.activeSearchMatchIdx < 0 || this.activeSearchMatchIdx >= this.matchedCueIds.length) {
+      return;
+    }
+    const activeDomKey = this.matchedCueIds[this.activeSearchMatchIdx];
+    const mode = this.state.viewMode;
+    if (mode !== 'target') {
+      const srcEl = typeof document !== 'undefined' ? document.getElementById(`translate-source-cue-${activeDomKey}`) : null;
+      if (srcEl && srcEl.style?.display !== 'none') {
+        srcEl.classList?.add?.('search-active');
+        srcEl.setAttribute?.('aria-current', 'true');
+      }
+    }
+    if (mode !== 'source') {
+      const tgtEl = typeof document !== 'undefined' ? document.getElementById(`translate-target-cue-${activeDomKey}`) : null;
+      if (tgtEl && tgtEl.style?.display !== 'none') {
+        tgtEl.classList?.add?.('search-active');
+        tgtEl.setAttribute?.('aria-current', 'true');
+      }
+    }
+  }
+
+  private getSearchTotalForMode(): number {
+    const mode = this.state.viewMode;
+    if (mode === 'source') return this.state.sourceCues.length;
+    if (mode === 'target') return this.state.translatedCues.length;
+    return Math.max(this.state.sourceCues.length, this.state.translatedCues.length);
+  }
+
+  private updateSearchMetaUI(isActiveQuery: boolean, totalForMode: number, hasAnyCues: boolean) {
+    const matchedCount = this.matchedCueIds.length;
+    const showNav = isActiveQuery && matchedCount > 0;
+    if (this.btnSearchPrev) {
+      this.btnSearchPrev.style.display = showNav ? 'inline-flex' : 'none';
+    }
+    if (this.btnSearchNext) {
+      this.btnSearchNext.style.display = showNav ? 'inline-flex' : 'none';
+    }
+
+    const showBadge = isActiveQuery && (totalForMode > 0 || hasAnyCues);
+    if (!showBadge) {
+      if (this.searchCountBadge) {
+        this.searchCountBadge.textContent = '';
+        this.searchCountBadge.style.display = 'none';
+        this.searchCountBadge.classList?.remove('is-empty');
+      }
+      if (this.searchLiveRegion) {
+        this.searchLiveRegion.textContent = '';
+      }
+      return;
+    }
+
+    const lang = getLanguage();
+    const localizedMatched = formatLocalizedNumber(matchedCount, lang, 0);
+    const localizedTotal = formatLocalizedNumber(totalForMode, lang, 0);
+    const noMatches = matchedCount === 0;
+    const hasActiveIdx = this.activeSearchMatchIdx >= 0 && matchedCount > 0;
+    const localizedCurrent = hasActiveIdx
+      ? formatLocalizedNumber(this.activeSearchMatchIdx + 1, lang, 0)
+      : '';
+
+    if (this.searchCountBadge) {
+      this.searchCountBadge.textContent = hasActiveIdx
+        ? `${t('translate.searchMatchCount', { matched: localizedCurrent, total: localizedMatched })} · ${localizedTotal}`
+        : t('translate.searchMatchCount', { matched: localizedMatched, total: localizedTotal });
+      this.searchCountBadge.style.display = 'inline-flex';
+      this.searchCountBadge.classList?.toggle('is-empty', noMatches);
+    }
+
+    if (this.searchLiveRegion) {
+      if (noMatches) {
+        this.searchLiveRegion.textContent = t('translate.searchNoMatches');
+      } else if (hasActiveIdx) {
+        this.searchLiveRegion.textContent = t('translate.searchActiveMatchAria', {
+          current: localizedCurrent,
+          matched: localizedMatched,
+          total: localizedTotal,
+        });
+      } else {
+        this.searchLiveRegion.textContent = t('translate.searchMatchCountAria', {
+          matched: localizedMatched,
+          total: localizedTotal,
+        });
+      }
+    }
+  }
+
+  private flushPendingSearch() {
+    if (this.searchDebounceTimer) {
+      this.clearSearchDebounce();
+      this.applySearchFilter();
+    }
+  }
+
+  public stepSearchMatch(delta: 1 | -1) {
+    this.flushPendingSearch();
+    if (this.matchedCueIds.length === 0) return;
+    const count = this.matchedCueIds.length;
+    if (this.activeSearchMatchIdx < 0 || this.activeSearchMatchIdx >= count) {
+      this.activeSearchMatchIdx = delta > 0 ? 0 : count - 1;
+    } else {
+      this.activeSearchMatchIdx = (this.activeSearchMatchIdx + delta + count) % count;
+    }
+
+    this.applyActiveSearchMatchClasses();
+    const hasAnyCues = this.state.sourceCues.length > 0 || this.state.translatedCues.length > 0;
+    this.updateSearchMetaUI(true, this.getSearchTotalForMode(), hasAnyCues);
+
+    const primaryEl = this.getActiveSearchCueElement();
+    if (primaryEl) {
+      const owningList = primaryEl.parentElement === this.targetList
+        ? this.targetList
+        : (primaryEl.parentElement === this.sourceList ? this.sourceList : null);
+      if (owningList) this.setTemporaryScrollDriver(owningList);
+      this.scrollCueIntoView(primaryEl);
+    }
+  }
+
   private resetSearchState() {
     this.clearSearchDebounce();
     this.searchQuery = '';
+    this.matchedCueIds = [];
+    this.activeSearchMatchIdx = -1;
+    this.clearActiveSearchMatchClasses();
     if (this.searchInput) {
       this.searchInput.value = '';
       (window as any).applyDynamicDirection?.(this.searchInput);
@@ -2849,6 +3041,15 @@ export class TranslationStudioController {
       this.searchCountBadge.textContent = '';
       this.searchCountBadge.style.display = 'none';
       this.searchCountBadge.classList?.remove('is-empty');
+    }
+    if (this.searchLiveRegion) {
+      this.searchLiveRegion.textContent = '';
+    }
+    if (this.btnSearchPrev) {
+      this.btnSearchPrev.style.display = 'none';
+    }
+    if (this.btnSearchNext) {
+      this.btnSearchNext.style.display = 'none';
     }
     if (this.btnClearSearch) {
       this.btnClearSearch.style.display = 'none';
@@ -2962,8 +3163,9 @@ export class TranslationStudioController {
     cues: SubtitleCue[],
     matchedSet: Set<string> | null,
     rawQuery: string
-  ) {
-    if (!listEl || typeof listEl.querySelectorAll !== 'function') return;
+  ): number {
+    if (!listEl || typeof listEl.querySelectorAll !== 'function') return 0;
+    let visibleCount = 0;
     const items = listEl.querySelectorAll('.translate-cue-item');
     items.forEach((node) => {
       const item = node as HTMLElement;
@@ -2974,22 +3176,34 @@ export class TranslationStudioController {
       if (item.style) {
         item.style.display = isMatch ? '' : 'none';
       }
+      if (isMatch) visibleCount++;
 
-      const textEl = typeof item.querySelector === 'function'
-        ? (item.querySelector('.translate-cue-text') as HTMLElement | null)
-        : null;
-      if (textEl && cue) {
+      const canQuery = typeof item.querySelector === 'function';
+      const textEl = canQuery ? (item.querySelector('.translate-cue-text') as HTMLElement | null) : null;
+      const numEl = canQuery ? (item.querySelector('.translate-cue-num') as HTMLElement | null) : null;
+      const timeEl = canQuery ? (item.querySelector('.translate-cue-time') as HTMLElement | null) : null;
+
+      if (cue) {
+        const numText = `#${cue.id}`;
+        const timeText = cue.startTimeStr
+          ? (cue.endTimeStr ? `${cue.startTimeStr} ➔ ${cue.endTimeStr}` : cue.startTimeStr)
+          : '';
         if (matchedSet && isMatch) {
           if (item.dataset?.searchQuery !== rawQuery) {
-            renderHighlightedText(textEl, cue.text, rawQuery);
+            if (textEl) renderHighlightedText(textEl, cue.text, rawQuery);
+            if (numEl) renderHighlightedText(numEl, numText, rawQuery);
+            if (timeEl && timeText) renderHighlightedText(timeEl, timeText, rawQuery);
             if (item.dataset) item.dataset.searchQuery = rawQuery;
           }
         } else if (item.dataset?.searchQuery !== undefined) {
-          textEl.textContent = cue.text;
+          if (textEl) textEl.textContent = cue.text;
+          if (numEl) numEl.textContent = numText;
+          if (timeEl && timeText) timeEl.textContent = timeText;
           delete item.dataset.searchQuery;
         }
       }
     });
+    return visibleCount;
   }
 
   public applySearchFilter() {
@@ -3005,29 +3219,30 @@ export class TranslationStudioController {
 
     const sourceCues = this.state.sourceCues;
     const targetCues = this.state.translatedCues;
+    const hasAnyCues = sourceCues.length > 0 || targetCues.length > 0;
     const mode = this.state.viewMode;
-    const totalForMode =
-      mode === 'source'
-        ? sourceCues.length
-        : mode === 'target'
-          ? targetCues.length
-          : Math.max(sourceCues.length, targetCues.length);
+    const totalForMode = this.getSearchTotalForMode();
 
     if (!isActiveQuery) {
+      this.matchedCueIds = [];
+      this.activeSearchMatchIdx = -1;
+      this.clearActiveSearchMatchClasses();
       this.syncCueListSearchState(this.sourceList, sourceCues, null, '');
       this.syncCueListSearchState(this.targetList, targetCues, null, '');
       this.updateListSearchEmptyNotice(this.sourceList, false);
       this.updateListSearchEmptyNotice(this.targetList, false);
-      if (this.searchCountBadge) {
-        this.searchCountBadge.textContent = '';
-        this.searchCountBadge.style.display = 'none';
-        this.searchCountBadge.classList?.remove('is-empty');
-      }
+      this.updateSearchMetaUI(false, totalForMode, hasAnyCues);
       return;
     }
 
+    const prevActiveDomKey =
+      this.activeSearchMatchIdx >= 0 && this.activeSearchMatchIdx < this.matchedCueIds.length
+        ? this.matchedCueIds[this.activeSearchMatchIdx]
+        : null;
+
     const queryNoSpace = normalized.replace(/\s+/g, '');
     const matchedIds = new Set<string>();
+    const matchedList: string[] = [];
     for (let i = 0; i < totalForMode; i++) {
       const srcCue = sourceCues[i];
       const tgtCue = targetCues[i];
@@ -3042,32 +3257,26 @@ export class TranslationStudioController {
           this.cueMatchesNormalizedQuery(tgtCue, normalized, queryNoSpace);
       }
       if (matched) {
-        matchedIds.add(String(i + 1));
+        const key = String(i + 1);
+        matchedIds.add(key);
+        matchedList.push(key);
       }
     }
 
-    this.syncCueListSearchState(this.sourceList, sourceCues, matchedIds, rawQuery);
-    this.syncCueListSearchState(this.targetList, targetCues, matchedIds, rawQuery);
+    this.matchedCueIds = matchedList;
+    this.activeSearchMatchIdx = prevActiveDomKey ? matchedList.indexOf(prevActiveDomKey) : -1;
 
-    const noMatches = matchedIds.size === 0;
-    this.updateListSearchEmptyNotice(this.sourceList, noMatches && sourceCues.length > 0);
-    this.updateListSearchEmptyNotice(this.targetList, noMatches && targetCues.length > 0);
+    const sourceVisibleCount = this.syncCueListSearchState(this.sourceList, sourceCues, matchedIds, rawQuery);
+    const targetVisibleCount = this.syncCueListSearchState(this.targetList, targetCues, matchedIds, rawQuery);
 
-    if (this.searchCountBadge) {
-      if (totalForMode > 0) {
-        const lang = getLanguage();
-        this.searchCountBadge.textContent = t('translate.searchMatchCount', {
-          matched: formatLocalizedNumber(matchedIds.size, lang, 0),
-          total: formatLocalizedNumber(totalForMode, lang, 0),
-        });
-        this.searchCountBadge.style.display = 'inline-flex';
-        this.searchCountBadge.classList?.toggle('is-empty', noMatches);
-      } else {
-        this.searchCountBadge.textContent = '';
-        this.searchCountBadge.style.display = 'none';
-        this.searchCountBadge.classList?.remove('is-empty');
-      }
-    }
+    this.applyActiveSearchMatchClasses();
+
+    const showSourceEmpty = mode !== 'target' && sourceCues.length > 0 && sourceVisibleCount === 0;
+    const showTargetEmpty = mode !== 'source' && targetCues.length > 0 && targetVisibleCount === 0;
+    this.updateListSearchEmptyNotice(this.sourceList, showSourceEmpty);
+    this.updateListSearchEmptyNotice(this.targetList, showTargetEmpty);
+
+    this.updateSearchMetaUI(true, totalForMode, hasAnyCues);
   }
 
   private renderSourceCues(applyFilter = true) {

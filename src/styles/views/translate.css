@@ -1347,6 +1347,19 @@
   border-color: rgba(var(--color-red-rgb, 244, 63, 94), 0.3);
 }
 
+.translate-search-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.translate-search-nav-btn,
 .translate-search-clear-btn {
   display: inline-flex;
   align-items: center;
@@ -1362,12 +1375,14 @@
   transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
+.translate-search-nav-btn:hover,
 .translate-search-clear-btn:hover {
   background: rgba(255, 255, 255, 0.08);
   color: var(--color-text);
   border-color: rgba(255, 255, 255, 0.12);
 }
 
+.translate-search-nav-btn:focus-visible,
 .translate-search-clear-btn:focus-visible {
   outline: 2px solid var(--color-royal-blue);
   outline-offset: 1px;
@@ -1376,28 +1391,28 @@
 html[dir="rtl"] #translate-search-input:not([dir="ltr"]),
 .rtl-layout #translate-search-input:not([dir="ltr"]) {
   direction: rtl;
-  text-align: right;
+  text-align: start;
   unicode-bidi: normal;
 }
 
 html[dir="rtl"] #translate-search-input::placeholder,
 .rtl-layout #translate-search-input::placeholder {
   direction: rtl;
-  text-align: right;
+  text-align: start;
 }
 
 html[dir="rtl"] #translate-search-input[dir="ltr"],
 .rtl-layout #translate-search-input[dir="ltr"],
 #translate-search-input[dir="ltr"] {
   direction: ltr;
-  text-align: left;
+  text-align: start;
   unicode-bidi: plaintext;
 }
 
 html:not([dir="rtl"]) #translate-search-input[dir="rtl"],
 #translate-search-input[dir="rtl"] {
   direction: rtl;
-  text-align: right;
+  text-align: start;
   unicode-bidi: plaintext;
 }
 
@@ -1650,6 +1665,18 @@ html:not([dir="rtl"]) #translate-search-input[dir="rtl"],
 .translate-cue-item.highlighted {
   background: rgba(var(--color-royal-blue-rgb), 0.12);
   border-color: rgba(var(--color-royal-blue-rgb), 0.55);
+}
+
+.translate-cue-item.search-active {
+  background: rgba(var(--color-cyan-rgb, 45, 212, 191), 0.1);
+  border-color: rgba(var(--color-cyan-rgb, 45, 212, 191), 0.72);
+  box-shadow: inset 0 0 0 1px rgba(var(--color-cyan-rgb, 45, 212, 191), 0.35);
+}
+
+.translate-cue-item.search-active:focus-visible {
+  outline: none;
+  border-color: rgba(var(--color-royal-blue-rgb), 0.78);
+  box-shadow: inset 0 0 0 1.5px rgba(var(--color-royal-blue-rgb), 0.55);
 }
 
 .translate-empty-pane {

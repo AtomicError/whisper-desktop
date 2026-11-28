@@ -470,7 +470,11 @@ export const es: Translations = {
     checkpointClearedToast: 'Punto de control borrado. La próxima ejecución comenzará desde el inicio.',
     searchPlaceholder: 'Buscar en subtítulos originales o traducidos...',
     searchNoMatches: 'No hay líneas de subtítulos coincidentes',
-    searchMatchCount: '{matched} / {total}'
+    searchMatchCount: '{matched} / {total}',
+    searchPrevMatch: 'Coincidencia anterior (Shift+Enter)',
+    searchNextMatch: 'Siguiente coincidencia (Enter)',
+    searchMatchCountAria: '{matched} líneas coincidentes de {total}',
+    searchActiveMatchAria: 'Coincidencia {current} de {matched} ({total} en total)'
   },
   hardsub: {
     title: 'Estudio de Hardsub',
@@ -1292,7 +1296,8 @@ export const es: Translations = {
     shortcutsTranslateCopy: 'Copiar subtítulos traducidos',
     shortcutsTranslateViewMode: 'Cambiar vista (Dividida / Original / Traducido)',
     shortcutsTranslateCueNav: 'Navegar entre subtítulos',
-    shortcutsTranslateCueSide: 'Alternar entre subtítulo original y traducido'
+    shortcutsTranslateCueSide: 'Alternar entre subtítulo original y traducido',
+    shortcutsTranslateSearchNav: 'Coincidencia de búsqueda siguiente / anterior'
   },
   toasts: {
     testCancelled: 'Prueba de conexión cancelada.',

@@ -407,7 +407,13 @@ export function setupSearchShortcuts(): void {
       }
     }
 
-    if ((e.key === '/' && !isEditing) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f')) {
+    const keyLower = (e.key || '').toLowerCase();
+    const isFindShortcut =
+      (e.ctrlKey || e.metaKey) &&
+      !e.altKey &&
+      !e.shiftKey &&
+      (keyLower === 'f' || (e.code === 'KeyF' && !/^[a-z]$/i.test(e.key || '')));
+    if ((e.key === '/' && !isEditing && !e.ctrlKey && !e.metaKey && !e.altKey) || isFindShortcut) {
       if (activeView === 'settings') {
         const input = document.getElementById('settings-search-input') as HTMLInputElement | null;
         if (input) {

@@ -470,7 +470,11 @@ export const pt: Translations = {
     checkpointClearedToast: 'Checkpoint de tradução limpo. A próxima execução começará do zero.',
     searchPlaceholder: 'Pesquisar nas legendas originais ou traduzidas...',
     searchNoMatches: 'Nenhuma linha de legenda correspondente',
-    searchMatchCount: '{matched} / {total}'
+    searchMatchCount: '{matched} / {total}',
+    searchPrevMatch: 'Resultado anterior (Shift+Enter)',
+    searchNextMatch: 'Próximo resultado (Enter)',
+    searchMatchCountAria: '{matched} linhas correspondentes de {total}',
+    searchActiveMatchAria: 'Resultado {current} de {matched} ({total} no total)'
   },
   hardsub: {
     title: 'Estúdio de Hardsub',
@@ -1292,7 +1296,8 @@ export const pt: Translations = {
     shortcutsTranslateCopy: 'Copiar legendas traduzidas',
     shortcutsTranslateViewMode: 'Alternar visualização (Dividida / Original / Traduzida)',
     shortcutsTranslateCueNav: 'Navegar entre legendas',
-    shortcutsTranslateCueSide: 'Alternar entre legenda original e traduzida'
+    shortcutsTranslateCueSide: 'Alternar entre legenda original e traduzida',
+    shortcutsTranslateSearchNav: 'Próximo / anterior resultado da busca'
   },
   toasts: {
     testCancelled: 'Teste de conexão cancelado.',

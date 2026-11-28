@@ -359,7 +359,36 @@
                       disabled
                     />
                     <div class="translate-search-meta">
-                      <span class="translate-search-count" id="translate-search-count" aria-live="polite" style="display: none;"></span>
+                      <span class="translate-search-sr-only" id="translate-search-live" aria-live="polite"></span>
+                      <span class="translate-search-count" id="translate-search-count" aria-hidden="true" style="display: none;"></span>
+                      <button
+                        type="button"
+                        class="translate-search-nav-btn"
+                        id="btn-translate-search-prev"
+                        data-i18n-title="translate.searchPrevMatch"
+                        data-i18n-aria="translate.searchPrevMatch"
+                        title="Previous match (Shift+Enter)"
+                        aria-label="Previous match (Shift+Enter)"
+                        style="display: none;"
+                      >
+                        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <polyline points="18 15 12 9 6 15"/>
+                        </svg>
+                      </button>
+                      <button
+                        type="button"
+                        class="translate-search-nav-btn"
+                        id="btn-translate-search-next"
+                        data-i18n-title="translate.searchNextMatch"
+                        data-i18n-aria="translate.searchNextMatch"
+                        title="Next match (Enter)"
+                        aria-label="Next match (Enter)"
+                        style="display: none;"
+                      >
+                        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <polyline points="6 9 12 15 18 9"/>
+                        </svg>
+                      </button>
                       <button
                         type="button"
                         class="translate-search-clear-btn"

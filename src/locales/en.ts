@@ -468,7 +468,11 @@ export const en = {
     checkpointClearedToast: 'Translation checkpoint cleared. Next run will start fresh.',
     searchPlaceholder: 'Search original or translated subtitles...',
     searchNoMatches: 'No matching subtitle cues',
-    searchMatchCount: '{matched} / {total}'
+    searchMatchCount: '{matched} / {total}',
+    searchPrevMatch: 'Previous match (Shift+Enter)',
+    searchNextMatch: 'Next match (Enter)',
+    searchMatchCountAria: '{matched} matching cues of {total}',
+    searchActiveMatchAria: 'Match {current} of {matched} ({total} total)'
   },
   hardsub: {
     title: 'Hardsub Studio',
@@ -1297,7 +1301,8 @@ export const en = {
     shortcutsTranslateCopy: 'Copy translated subtitles',
     shortcutsTranslateViewMode: 'Switch view (Split / Original / Translated)',
     shortcutsTranslateCueNav: 'Navigate between cues',
-    shortcutsTranslateCueSide: 'Switch between original and translated cue'
+    shortcutsTranslateCueSide: 'Switch between original and translated cue',
+    shortcutsTranslateSearchNav: 'Next / previous search match'
   },
   toasts: {
     testCancelled: 'Connection test cancelled.',

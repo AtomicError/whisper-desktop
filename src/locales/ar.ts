@@ -470,7 +470,11 @@ export const ar: Translations = {
     checkpointClearedToast: 'تم مسح نقطة حفظ الترجمة. سيبدأ التشغيل التالي من البداية.',
     searchPlaceholder: 'البحث في الترجمة الأصلية أو المترجمة...',
     searchNoMatches: 'لا توجد سطور ترجمة مطابقة',
-    searchMatchCount: '{matched} / {total}'
+    searchMatchCount: '{matched} / {total}',
+    searchPrevMatch: 'النتيجة السابقة (Shift+Enter)',
+    searchNextMatch: 'النتيجة التالية (Enter)',
+    searchMatchCountAria: '{matched} سطرًا مطابقًا من أصل {total}',
+    searchActiveMatchAria: 'النتيجة {current} من {matched} (الإجمالي: {total})'
   },
   hardsub: {
     title: 'استوديو دمج الترجمة (هاردسب)',
@@ -1297,7 +1301,8 @@ export const ar: Translations = {
     shortcutsTranslateCopy: 'نسخ الترجمة النصية',
     shortcutsTranslateViewMode: 'تبديل العرض (مزدوج / الأصل / المترجم)',
     shortcutsTranslateCueNav: 'التنقل بين المقاطع',
-    shortcutsTranslateCueSide: 'التبديل بين النص الأصلي والمترجم'
+    shortcutsTranslateCueSide: 'التبديل بين النص الأصلي والمترجم',
+    shortcutsTranslateSearchNav: 'نتيجة البحث التالية / السابقة'
   },
   toasts: {
     testCancelled: 'تم إلغاء اختبار الاتصال.',

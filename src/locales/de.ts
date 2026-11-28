@@ -470,7 +470,11 @@ export const de: Translations = {
     checkpointClearedToast: 'Übersetzungs-Checkpoint gelöscht. Der nächste Lauf startet neu.',
     searchPlaceholder: 'Original- oder übersetzte Untertitel durchsuchen...',
     searchNoMatches: 'Keine passenden Untertitelzeilen gefunden',
-    searchMatchCount: '{matched} / {total}'
+    searchMatchCount: '{matched} / {total}',
+    searchPrevMatch: 'Vorheriger Treffer (Shift+Enter)',
+    searchNextMatch: 'Nächster Treffer (Enter)',
+    searchMatchCountAria: '{matched} passende Untertitel von {total}',
+    searchActiveMatchAria: 'Treffer {current} von {matched} ({total} gesamt)'
   },
   hardsub: {
     title: 'Hardsub-Studio',
@@ -1297,7 +1301,8 @@ export const de: Translations = {
     shortcutsTranslateCopy: 'Übersetzte Untertitel kopieren',
     shortcutsTranslateViewMode: 'Ansicht wechseln (Geteilt / Original / Übersetzt)',
     shortcutsTranslateCueNav: 'Zwischen Untertiteln navigieren',
-    shortcutsTranslateCueSide: 'Zwischen Original- und übersetztem Cue wechseln'
+    shortcutsTranslateCueSide: 'Zwischen Original- und übersetztem Cue wechseln',
+    shortcutsTranslateSearchNav: 'Nächster / vorheriger Suchtreffer'
   },
   toasts: {
     testCancelled: 'Verbindungstest abgebrochen.',

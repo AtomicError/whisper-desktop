@@ -390,6 +390,22 @@ describe('locale consistency for speed presets', () => {
       expect(typeof translate.searchMatchCount).toBe('string');
       expect(translate.searchMatchCount).toContain('{matched}');
       expect(translate.searchMatchCount).toContain('{total}');
+      expect(typeof translate.searchPrevMatch).toBe('string');
+      expect(translate.searchPrevMatch.length).toBeGreaterThan(0);
+      expect(typeof translate.searchNextMatch).toBe('string');
+      expect(translate.searchNextMatch.length).toBeGreaterThan(0);
+      expect(typeof translate.searchMatchCountAria).toBe('string');
+      expect(translate.searchMatchCountAria).toContain('{matched}');
+      expect(translate.searchMatchCountAria).toContain('{total}');
+      expect(typeof translate.searchActiveMatchAria).toBe('string');
+      expect(translate.searchActiveMatchAria).toContain('{current}');
+      expect(translate.searchActiveMatchAria).toContain('{matched}');
+      expect(translate.searchActiveMatchAria).toContain('{total}');
+
+      const modals = (dict as any).modals;
+      expect(modals).toBeDefined();
+      expect(typeof modals.shortcutsTranslateSearchNav).toBe('string');
+      expect(modals.shortcutsTranslateSearchNav.length).toBeGreaterThan(0);
     });
   }
 

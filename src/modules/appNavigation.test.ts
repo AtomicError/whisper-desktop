@@ -506,12 +506,30 @@ describe('appNavigation module', () => {
       (docListeners['keydown'] || []).forEach(cb => cb(slashEvent));
       expect(searchInput.focus).toHaveBeenCalledTimes(2);
 
+      // Ctrl+F works on non-Latin keyboard layouts (e.g. Persian layout with e.code === 'KeyF')
+      const persianCtrlFEvent = { key: 'ب', code: 'KeyF', ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, target: null, preventDefault: vi.fn() };
+      (docListeners['keydown'] || []).forEach(cb => cb(persianCtrlFEvent));
+      expect(searchInput.focus).toHaveBeenCalledTimes(3);
+
+      // Ignores Dvorak/Colemak ASCII key collisions (e.g. Ctrl+U on Dvorak where code === 'KeyF') and modified Ctrl+Shift+F / Ctrl+Alt+F / Ctrl+/
+      const dvorakCtrlU = { key: 'u', code: 'KeyF', ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, target: null, preventDefault: vi.fn() };
+      const ctrlShiftF = { key: 'F', code: 'KeyF', ctrlKey: true, metaKey: false, altKey: false, shiftKey: true, target: null, preventDefault: vi.fn() };
+      const ctrlAltF = { key: 'f', code: 'KeyF', ctrlKey: true, metaKey: false, altKey: true, shiftKey: false, target: null, preventDefault: vi.fn() };
+      const ctrlSlash = { key: '/', code: 'Slash', ctrlKey: true, metaKey: false, altKey: false, shiftKey: false, target: null, preventDefault: vi.fn() };
+      (docListeners['keydown'] || []).forEach(cb => {
+        cb(dvorakCtrlU);
+        cb(ctrlShiftF);
+        cb(ctrlAltF);
+        cb(ctrlSlash);
+      });
+      expect(searchInput.focus).toHaveBeenCalledTimes(3);
+
       // Does not steal focus when a modal is open
       const origQs = (globalThis as any).document.querySelector;
       (globalThis as any).document.querySelector = (sel: string) =>
         sel.includes('shortcuts-modal-overlay') ? new MockElement('DIV') : origQs(sel);
       (docListeners['keydown'] || []).forEach(cb => cb(ctrlFEvent));
-      expect(searchInput.focus).toHaveBeenCalledTimes(2);
+      expect(searchInput.focus).toHaveBeenCalledTimes(3);
     });
   });
 });

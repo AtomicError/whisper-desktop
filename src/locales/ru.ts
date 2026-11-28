@@ -470,7 +470,11 @@ export const ru: Translations = {
     checkpointClearedToast: 'Контрольная точка перевода очищена. Следующий запуск начнется с начала.',
     searchPlaceholder: 'Поиск по исходным или переведённым субтитрам...',
     searchNoMatches: 'Подходящие строки субтитров не найдены',
-    searchMatchCount: '{matched} / {total}'
+    searchMatchCount: '{matched} / {total}',
+    searchPrevMatch: 'Предыдущее совпадение (Shift+Enter)',
+    searchNextMatch: 'Следующее совпадение (Enter)',
+    searchMatchCountAria: 'Найдено {matched} строк из {total}',
+    searchActiveMatchAria: 'Совпадение {current} из {matched} (всего {total})'
   },
   hardsub: {
     title: 'Студия хардсаба',
@@ -1297,7 +1301,8 @@ export const ru: Translations = {
     shortcutsTranslateCopy: 'Копировать переведённые субтитры',
     shortcutsTranslateViewMode: 'Переключить вид (Раздельный / Оригинал / Перевод)',
     shortcutsTranslateCueNav: 'Навигация между субтитрами',
-    shortcutsTranslateCueSide: 'Переключение между оригиналом и переводом'
+    shortcutsTranslateCueSide: 'Переключение между оригиналом и переводом',
+    shortcutsTranslateSearchNav: 'Следующий / предыдущий результат поиска'
   },
   toasts: {
     testCancelled: 'Проверка подключения отменена.',

@@ -3804,6 +3804,11 @@ describe('Phase 2 Translation Setup parity controls', () => {
     expect(findNormalizedMatchRanges('😀 می‌روم 😀', 'میروم')).toEqual([[3, 9]]);
     expect(findNormalizedMatchRanges('İstanbul', 'i')).toEqual([[0, 1], [1, 1]].slice(0, 1));
     expect(findNormalizedMatchRanges('İİ', 'i')).toEqual([[0, 2]]);
+    expect(matchesNormalizedSearch('مُحَمَّد', 'محمد')).toBe(true);
+    expect(matchesNormalizedSearch('خانۀ ما', 'خانه')).toBe(true);
+    expect(matchesNormalizedSearch('على', 'علی')).toBe(true);
+    expect(findNormalizedMatchRanges('سَلامِ تو', 'سلام')).toEqual([[0, 6]]);
+    expect(findNormalizedMatchRanges('بـَحر', 'ب')).toEqual([[0, 3]]);
 
     // XSS-safe highlight rendering uses <mark> and text nodes without executing HTML tags
     const html = loadSourceFile('views/translate.html');
@@ -3811,9 +3816,14 @@ describe('Phase 2 Translation Setup parity controls', () => {
     expect(html).toContain('id="translate-search-bar"');
     expect(html).toContain('id="translate-search-input"');
     expect(html).toContain('id="translate-search-count"');
+    expect(html).toContain('id="translate-search-live"');
+    expect(html).toContain('id="btn-translate-search-prev"');
+    expect(html).toContain('id="btn-translate-search-next"');
     expect(html).toContain('id="btn-clear-translate-search"');
     expect(css).toContain('.translate-search-bar');
     expect(css).toContain('.translate-search-bar .translate-search-input');
+    expect(css).toContain('.translate-search-nav-btn');
+    expect(css).toContain('.translate-cue-item.search-active');
     expect(css).not.toContain('padding-inline-end: 108px');
     expect(css).toMatch(/\.translate-search-mark[\s\S]*?padding:\s*0;/);
     expect(css).toContain('.translate-search-empty');
@@ -3866,6 +3876,7 @@ describe('Phase 2 Translation Setup parity controls', () => {
         },
         focus: vi.fn(),
         blur: vi.fn(),
+        scrollIntoView: vi.fn(),
         remove: () => {
           if (el.parentElement) {
             const idx = el.parentElement.children.indexOf(el);
@@ -3949,6 +3960,9 @@ describe('Phase 2 Translation Setup parity controls', () => {
       'translate-search-bar',
       'translate-search-input',
       'translate-search-count',
+      'translate-search-live',
+      'btn-translate-search-prev',
+      'btn-translate-search-next',
       'btn-clear-translate-search',
       'translate-source-cues-list',
       'translate-target-cues-list',
@@ -3965,12 +3979,25 @@ describe('Phase 2 Translation Setup parity controls', () => {
       byId.set(id, createSearchDomEl(tag, id));
     }
 
+    const findByIdInSubtree = (root: any, id: string): any => {
+      if (!root) return null;
+      if (root.id === id) return root;
+      for (const c of root.children || []) {
+        const hit = findByIdInSubtree(c, id);
+        if (hit) return hit;
+      }
+      return null;
+    };
+
     try {
       (globalThis as any).document = {
         ...origDoc,
         readyState: 'complete',
         documentElement: { getAttribute: () => 'ltr' },
-        getElementById: (id: string) => byId.get(id) ?? null,
+        getElementById: (id: string) =>
+          byId.get(id) ??
+          findByIdInSubtree(byId.get('translate-source-cues-list'), id) ??
+          findByIdInSubtree(byId.get('translate-target-cues-list'), id),
         querySelector: () => null,
         querySelectorAll: () => [],
         createElement: (tag: string) => createSearchDomEl(tag),
@@ -4006,6 +4033,9 @@ describe('Phase 2 Translation Setup parity controls', () => {
       const searchInput = byId.get('translate-search-input');
       const searchBar = byId.get('translate-search-bar');
       const searchCount = byId.get('translate-search-count');
+      const searchLive = byId.get('translate-search-live');
+      const prevBtn = byId.get('btn-translate-search-prev');
+      const nextBtn = byId.get('btn-translate-search-next');
       const clearBtn = byId.get('btn-clear-translate-search');
       const sourceList = byId.get('translate-source-cues-list');
       const targetList = byId.get('translate-target-cues-list');
@@ -4044,12 +4074,16 @@ describe('Phase 2 Translation Setup parity controls', () => {
       expect(tgtItems.map((el: any) => el.style.display)).toEqual(['none', '', 'none']);
       expect(tgtItems[1].querySelectorAll('.translate-search-mark')[0].textContent).toBe('می‌روم');
 
-      // Target view mode matches against translated cues only; cue ID/timestamp search works too
+      // Target view mode matches against translated cues only; cue ID/timestamp search highlights metadata too
       controller.setViewMode('target');
       expect(searchCount.textContent).toBe('1 / 3');
       controller.setSearchQuery('#3');
       expect(searchCount.textContent).toBe('1 / 3');
       expect(tgtItems.map((el: any) => el.style.display)).toEqual(['none', 'none', '']);
+      expect(tgtItems[2].querySelector('.translate-cue-num').querySelectorAll('.translate-search-mark')[0].textContent).toBe('#3');
+
+      controller.setSearchQuery('00:01');
+      expect(tgtItems[1].querySelector('.translate-cue-time').querySelectorAll('.translate-search-mark').length).toBeGreaterThan(0);
 
       // Switching to source mode recalculates match against source cues only (0 matches for 'میروم')
       controller.setSearchQuery('میروم');
@@ -4082,8 +4116,67 @@ describe('Phase 2 Translation Setup parity controls', () => {
       controller.setViewMode('split');
       controller.setSearchQuery('alpha');
       expect(searchCount.textContent).toBe('2 / 3');
+      expect(searchLive.textContent).toContain('2');
+      expect(prevBtn.style.display).toBe('inline-flex');
+      expect(nextBtn.style.display).toBe('inline-flex');
       expect(srcItems.map((el: any) => el.style.display)).toEqual(['', 'none', '']);
       expect(srcItems[0].querySelectorAll('.translate-search-mark')[0].textContent).toBe('alpha');
+
+      // ArrowDown before stepping focuses first visible matched cue; Enter during IME composing does not step
+      searchInput.dispatchEvent({ type: 'keydown', key: 'Enter', isComposing: true, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, preventDefault: vi.fn() });
+      expect(srcItems[0].classList.contains('search-active')).toBe(false);
+      searchInput.dispatchEvent({ type: 'keydown', key: 'ArrowDown', isComposing: false, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, preventDefault: vi.fn() });
+      expect(srcItems[0].focus).toHaveBeenCalledTimes(1);
+
+      // Enter / Shift+Enter and Prev/Next buttons step through matched cues and highlight active match
+      searchInput.dispatchEvent({ type: 'keydown', key: 'Enter', isComposing: false, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, preventDefault: vi.fn() });
+      expect(srcItems[0].classList.contains('search-active')).toBe(true);
+      expect(tgtItems[0].classList.contains('search-active')).toBe(true);
+      expect(srcItems[0].getAttribute('aria-current')).toBe('true');
+      expect(srcItems[0].scrollIntoView).toHaveBeenCalledTimes(2);
+      expect(searchCount.textContent).toBe('1 / 2 · 3');
+
+      nextBtn.dispatchEvent({ type: 'click' });
+      expect(srcItems[0].classList.contains('search-active')).toBe(false);
+      expect(srcItems[2].classList.contains('search-active')).toBe(true);
+      expect(tgtItems[2].classList.contains('search-active')).toBe(true);
+      expect(srcItems[2].scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(searchCount.textContent).toBe('2 / 2 · 3');
+
+      // ArrowDown inside searchInput focuses active matched cue when one is active
+      searchInput.dispatchEvent({ type: 'keydown', key: 'ArrowDown', isComposing: false, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, preventDefault: vi.fn() });
+      expect(srcItems[2].focus).toHaveBeenCalledTimes(1);
+
+      // Wraps around forward and backward
+      searchInput.dispatchEvent({ type: 'keydown', key: 'Enter', isComposing: false, ctrlKey: false, metaKey: false, altKey: false, shiftKey: true, preventDefault: vi.fn() });
+      expect(srcItems[0].classList.contains('search-active')).toBe(true);
+      prevBtn.dispatchEvent({ type: 'click' });
+      expect(srcItems[2].classList.contains('search-active')).toBe(true);
+
+      // refreshLocalization preserves active match highlight and live region text
+      controller.refreshLocalization();
+      const refreshedSrcItems = sourceList.querySelectorAll('.translate-cue-item');
+      expect(refreshedSrcItems[2].classList.contains('search-active')).toBe(true);
+      expect(searchLive.textContent.length).toBeGreaterThan(0);
+
+      // Clicking Next while a 90ms debounce timer is pending flushes query immediately and steps accurately
+      vi.useFakeTimers();
+      try {
+        searchInput.value = 'beta';
+        searchInput.dispatchEvent({ type: 'input' });
+        nextBtn.dispatchEvent({ type: 'click' });
+        const betaSrcItems = sourceList.querySelectorAll('.translate-cue-item');
+        expect(betaSrcItems.map((el: any) => el.style.display)).toEqual(['none', '', 'none']);
+        expect(betaSrcItems[1].classList.contains('search-active')).toBe(true);
+        vi.advanceTimersByTime(100);
+        expect(betaSrcItems[1].classList.contains('search-active')).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+
+      // Restore 'alpha' query for cue-list keyboard navigation assertions below
+      controller.setSearchQuery('alpha');
+      const alphaSrcItems = sourceList.querySelectorAll('.translate-cue-item');
 
       const makeNavKey = (key: string, target: any) => ({
         type: 'keydown',
@@ -4097,18 +4190,18 @@ describe('Phase 2 Translation Setup parity controls', () => {
         target,
         preventDefault: vi.fn(),
       });
-      sourceList.dispatchEvent(makeNavKey('ArrowDown', srcItems[0]));
-      expect(srcItems[2].focus).toHaveBeenCalledTimes(1);
-      expect(srcItems[1].focus).not.toHaveBeenCalled();
+      sourceList.dispatchEvent(makeNavKey('ArrowDown', alphaSrcItems[0]));
+      expect(alphaSrcItems[2].focus).toHaveBeenCalledTimes(1);
+      expect(alphaSrcItems[1].focus).not.toHaveBeenCalled();
 
-      sourceList.dispatchEvent(makeNavKey('ArrowUp', srcItems[2]));
-      expect(srcItems[0].focus).toHaveBeenCalledTimes(1);
+      sourceList.dispatchEvent(makeNavKey('ArrowUp', alphaSrcItems[2]));
+      expect(alphaSrcItems[0].focus).toHaveBeenCalledTimes(1);
 
-      sourceList.dispatchEvent(makeNavKey('End', srcItems[0]));
-      expect(srcItems[2].focus).toHaveBeenCalledTimes(2);
+      sourceList.dispatchEvent(makeNavKey('End', alphaSrcItems[0]));
+      expect(alphaSrcItems[2].focus).toHaveBeenCalledTimes(2);
 
-      sourceList.dispatchEvent(makeNavKey('Home', srcItems[2]));
-      expect(srcItems[0].focus).toHaveBeenCalledTimes(2);
+      sourceList.dispatchEvent(makeNavKey('Home', alphaSrcItems[2]));
+      expect(alphaSrcItems[0].focus).toHaveBeenCalledTimes(2);
 
       // Escape while IME is composing does NOT clear query
       searchInput.dispatchEvent({
@@ -4124,8 +4217,11 @@ describe('Phase 2 Translation Setup parity controls', () => {
       searchInput.dispatchEvent({ type: 'keydown', key: 'Escape', isComposing: false, preventDefault: vi.fn(), stopPropagation: vi.fn() });
       expect(searchInput.value).toBe('');
       expect(searchCount.style.display).toBe('none');
-      expect(srcItems.map((el: any) => el.style.display)).toEqual(['', '', '']);
-      expect(srcItems[0].querySelectorAll('.translate-search-mark').length).toBe(0);
+      expect(prevBtn.style.display).toBe('none');
+      expect(nextBtn.style.display).toBe('none');
+      expect(alphaSrcItems.map((el: any) => el.style.display)).toEqual(['', '', '']);
+      expect(alphaSrcItems[0].querySelectorAll('.translate-search-mark').length).toBe(0);
+      expect(alphaSrcItems[2].classList.contains('search-active')).toBe(false);
 
       searchInput.dispatchEvent({ type: 'keydown', key: 'Escape', isComposing: false, preventDefault: vi.fn(), stopPropagation: vi.fn() });
       expect(searchInput.blur).toHaveBeenCalledTimes(1);
@@ -4136,7 +4232,49 @@ describe('Phase 2 Translation Setup parity controls', () => {
       expect(searchInput.value).toBe('');
       expect(searchInput.focus).toHaveBeenCalledTimes(2);
 
+      // Mismatched source vs target cue counts in split mode: target tail match steps to target pane, and unmatched target pane shows empty notice
+      controller.state.sourceCues = [
+        { id: 1, startMs: 0, endMs: 1000, startTimeStr: '00:00:00,000', endTimeStr: '00:00:01,000', text: 'Line one' },
+        { id: 2, startMs: 1000, endMs: 2000, startTimeStr: '00:00:01,000', endTimeStr: '00:00:02,000', text: 'Only in source tail' },
+      ];
+      controller.state.translatedCues = [
+        { id: 1, startMs: 0, endMs: 1000, startTimeStr: '00:00:00,000', endTimeStr: '00:00:01,000', text: 'خط اول' },
+      ];
+      (controller as any).renderSourceCues(false);
+      (controller as any).renderTargetCues(false);
+      controller.setViewMode('split');
+      controller.setSearchQuery('tail');
+      expect(searchCount.textContent).toBe('1 / 2');
+      expect(sourceList.querySelectorAll('.translate-search-empty').length).toBe(0);
+      expect(targetList.querySelectorAll('.translate-search-empty').length).toBe(1);
+
+      controller.state.sourceCues = [
+        { id: 1, startMs: 0, endMs: 1000, startTimeStr: '00:00:00,000', endTimeStr: '00:00:01,000', text: 'Line one' },
+      ];
+      controller.state.translatedCues = [
+        { id: 1, startMs: 0, endMs: 1000, startTimeStr: '00:00:00,000', endTimeStr: '00:00:01,000', text: 'خط اول' },
+        { id: 2, startMs: 1000, endMs: 2000, startTimeStr: '00:00:01,000', endTimeStr: '00:00:02,000', text: 'فقط در ترجمه' },
+      ];
+      (controller as any).renderSourceCues(false);
+      (controller as any).renderTargetCues(false);
+      controller.setSearchQuery('فقط');
+      nextBtn.dispatchEvent({ type: 'click' });
+      const tgtTailItems = targetList.querySelectorAll('.translate-cue-item');
+      expect(tgtTailItems[1].classList.contains('search-active')).toBe(true);
+      expect(tgtTailItems[1].scrollIntoView).toHaveBeenCalledTimes(1);
+
+      // Target mode when translatedCues is empty shows 0 / 0 empty badge without polluting hidden sourceList
+      controller.state.translatedCues = [];
+      (controller as any).renderTargetCues(false);
+      controller.setViewMode('target');
+      controller.setSearchQuery('anything');
+      expect(searchCount.style.display).toBe('inline-flex');
+      expect(searchCount.textContent).toBe('0 / 0');
+      expect(searchCount.classList.contains('is-empty')).toBe(true);
+      expect(sourceList.querySelectorAll('.translate-search-empty').length).toBe(0);
+
       // Handles 2000+ cues cleanly without errors
+      controller.setViewMode('split');
       const bulkCues = Array.from({ length: 2200 }, (_, i) => ({
         id: i + 1,
         startMs: i * 1000,

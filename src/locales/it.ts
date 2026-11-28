@@ -470,7 +470,11 @@ export const it: Translations = {
     checkpointClearedToast: 'Checkpoint cancellato. La prossima esecuzione partirà da capo.',
     searchPlaceholder: 'Cerca nei sottotitoli originali o tradotti...',
     searchNoMatches: 'Nessuna riga di sottotitoli corrispondente',
-    searchMatchCount: '{matched} / {total}'
+    searchMatchCount: '{matched} / {total}',
+    searchPrevMatch: 'Risultato precedente (Shift+Enter)',
+    searchNextMatch: 'Risultato successivo (Enter)',
+    searchMatchCountAria: '{matched} righe corrispondenti su {total}',
+    searchActiveMatchAria: 'Risultato {current} di {matched} ({total} totali)'
   },
   hardsub: {
     title: 'Hardsub Studio',
@@ -1299,7 +1303,8 @@ export const it: Translations = {
     shortcutsTranslateCopy: 'Copia sottotitoli tradotti',
     shortcutsTranslateViewMode: 'Cambia vista (Divisa / Originale / Tradotto)',
     shortcutsTranslateCueNav: 'Naviga tra i sottotitoli',
-    shortcutsTranslateCueSide: 'Passa tra testo originale e tradotto'
+    shortcutsTranslateCueSide: 'Passa tra testo originale e tradotto',
+    shortcutsTranslateSearchNav: 'Risultato di ricerca successivo / precedente'
   },
   toasts: {
     testCancelled: 'Test di connessione annullato.',

@@ -470,7 +470,11 @@ export const ko: Translations = {
     checkpointClearedToast: '번역 체크포인트를 삭제했습니다. 다음 실행은 처음부터 시작됩니다.',
     searchPlaceholder: '원본 또는 번역 자막 검색...',
     searchNoMatches: '일치하는 자막 줄이 없습니다',
-    searchMatchCount: '{matched} / {total}'
+    searchMatchCount: '{matched} / {total}',
+    searchPrevMatch: '이전 결과 (Shift+Enter)',
+    searchNextMatch: '다음 결과 (Enter)',
+    searchMatchCountAria: '전체 {total}개 중 {matched}개 자막 일치',
+    searchActiveMatchAria: '{matched}개 중 {current}번째 결과 (전체 {total}개)'
   },
   hardsub: {
     title: '자막 합성 스튜디오 (Hardsub)',
@@ -1299,7 +1303,8 @@ export const ko: Translations = {
     shortcutsTranslateCopy: '번역된 자막 복사',
     shortcutsTranslateViewMode: '보기 전환 (분할 / 원문 / 번역)',
     shortcutsTranslateCueNav: '자막 항목 간 이동',
-    shortcutsTranslateCueSide: '원문과 번역 항목 간 전환'
+    shortcutsTranslateCueSide: '원문과 번역 항목 간 전환',
+    shortcutsTranslateSearchNav: '다음 / 이전 검색 결과'
   },
   toasts: {
     testCancelled: '연결 테스트가 취소되었습니다.',

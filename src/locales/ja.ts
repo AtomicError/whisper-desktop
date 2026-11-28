@@ -470,7 +470,11 @@ export const ja: Translations = {
     checkpointClearedToast: '翻訳チェックポイントを削除しました。次回は最初から実行されます。',
     searchPlaceholder: '原文または翻訳字幕を検索...',
     searchNoMatches: '一致する字幕行がありません',
-    searchMatchCount: '{matched} / {total}'
+    searchMatchCount: '{matched} / {total}',
+    searchPrevMatch: '前の一致 (Shift+Enter)',
+    searchNextMatch: '次の一致 (Enter)',
+    searchMatchCountAria: '{total}件中{matched}件の字幕が一致',
+    searchActiveMatchAria: '{matched}件中{current}件目（全{total}件）'
   },
   hardsub: {
     title: '字幕焼き込みスタジオ',
@@ -1297,7 +1301,8 @@ export const ja: Translations = {
     shortcutsTranslateCopy: '翻訳済み字幕をコピー',
     shortcutsTranslateViewMode: '表示を切り替え（分割 / 原文 / 翻訳）',
     shortcutsTranslateCueNav: '字幕項目間を移動',
-    shortcutsTranslateCueSide: '原文と翻訳の列を切り替え'
+    shortcutsTranslateCueSide: '原文と翻訳の列を切り替え',
+    shortcutsTranslateSearchNav: '次 / 前の検索結果へ移動'
   },
   toasts: {
     testCancelled: '接続テストがキャンセルされました。',
