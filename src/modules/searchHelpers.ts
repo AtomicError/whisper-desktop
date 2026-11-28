@@ -4,18 +4,80 @@
  * localized digit folding, and XSS-safe <mark> range highlighting.
  */
 
+const ARABIC_CHAR_FOLD_MAP: Record<string, string> = {
+  'ي': 'ی',
+  'ى': 'ی',
+  'ك': 'ک',
+  'آ': 'ا',
+  'أ': 'ا',
+  'إ': 'ا',
+  'ٱ': 'ا',
+  'ة': 'ه',
+  'ۀ': 'ه',
+};
+
+const COMBINING_MARK_RE = /^[\u0300-\u036f\u064B-\u065F\u0670]$/;
+
+function isArabicBlockChar(ch: string): boolean {
+  const code = ch.charCodeAt(0);
+  return (
+    (code >= 0x0600 && code <= 0x06ff) ||
+    (code >= 0x0750 && code <= 0x077f) ||
+    (code >= 0x08a0 && code <= 0x08ff) ||
+    (code >= 0xfb50 && code <= 0xfdff) ||
+    (code >= 0xfe70 && code <= 0xfeff)
+  );
+}
+
+function normalizeCharToken(rawChar: string): string {
+  // Only NFD-decompose non-Arabic characters so Latin accents (e.g. İ -> i̇, é -> é)
+  // fold cleanly without collapsing Arabic Hamza-above letters like ئ/ؤ into base ی/و.
+  const prepared = isArabicBlockChar(rawChar) ? rawChar : rawChar.normalize('NFD');
+  const lower = prepared.toLowerCase();
+  let out = '';
+  for (let i = 0; i < lower.length; i++) {
+    const c = lower[i];
+    if (
+      c === '\u200C' ||
+      c === '\u200B' ||
+      c === '\u0640' ||
+      (c >= '\u064B' && c <= '\u065F') ||
+      c === '\u0670' ||
+      (c >= '\u0300' && c <= '\u036f')
+    ) {
+      continue;
+    }
+    if (ARABIC_CHAR_FOLD_MAP[c]) out += ARABIC_CHAR_FOLD_MAP[c];
+    else if (c >= '۰' && c <= '۹') out += String(c.charCodeAt(0) - 0x06f0);
+    else if (c >= '٠' && c <= '٩') out += String(c.charCodeAt(0) - 0x0660);
+    else out += c;
+  }
+  return out;
+}
+
 export function normalizeSearchText(str: string): string {
-  return (str || '')
-    .toLowerCase()
-    .replace(/[يى]/g, 'ی')
-    .replace(/ك/g, 'ک')
-    .replace(/[آأإٱ]/g, 'ا')
-    .replace(/[ةۀ]/g, 'ه')
-    .replace(/[\u200C\u200B\u064B-\u065F\u0670\u0640]/g, '')
-    .replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
-    .replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
-    .replace(/\s+/g, ' ')
-    .trim();
+  if (!str) return '';
+  let out = '';
+  let inSpace = true;
+  for (let i = 0; i < str.length; ) {
+    const cp = str.codePointAt(i)!;
+    const charLen = cp > 0xffff ? 2 : 1;
+    const rawChar = str.slice(i, i + charLen);
+    if (/\s/.test(rawChar)) {
+      if (!inSpace) {
+        out += ' ';
+        inSpace = true;
+      }
+    } else {
+      const norm = normalizeCharToken(rawChar);
+      if (norm.length > 0) {
+        out += norm;
+        inSpace = false;
+      }
+    }
+    i += charLen;
+  }
+  return out.endsWith(' ') ? out.slice(0, -1) : out;
 }
 
 export function matchesNormalizedSearch(haystack: string, rawQuery: string): boolean {
@@ -31,33 +93,6 @@ interface CharProjection {
   ch: string;
   start: number;
   end: number;
-}
-
-const ARABIC_COMBINING_MARK_RE = /^[\u064B-\u065F\u0670]$/;
-
-function normalizeCharToken(rawChar: string): string {
-  const lower = rawChar.toLowerCase();
-  let out = '';
-  for (let i = 0; i < lower.length; i++) {
-    const c = lower[i];
-    if (
-      c === '\u200C' ||
-      c === '\u200B' ||
-      c === '\u0640' ||
-      (c >= '\u064B' && c <= '\u065F') ||
-      c === '\u0670'
-    ) {
-      continue;
-    }
-    if (c === 'ي' || c === 'ى') out += 'ی';
-    else if (c === 'ك') out += 'ک';
-    else if (c === 'آ' || c === 'أ' || c === 'إ' || c === 'ٱ') out += 'ا';
-    else if (c === 'ة' || c === 'ۀ') out += 'ه';
-    else if (c >= '۰' && c <= '۹') out += String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c));
-    else if (c >= '٠' && c <= '٩') out += String('٠١٢٣٤٥٦٧٨٩'.indexOf(c));
-    else out += c;
-  }
-  return out;
 }
 
 function projectNormalizedChars(text: string): CharProjection[] {
@@ -90,8 +125,8 @@ function projectNormalizedChars(text: string): CharProjection[] {
     } else if (!inSpace && rawChar === '\u0640' && lastMarkSpanEnd === i) {
       // Allow combining marks following a tatweel to attach to the preceding base letter.
       lastMarkSpanEnd = i + charLen;
-    } else if (!inSpace && projected.length > 0 && ARABIC_COMBINING_MARK_RE.test(rawChar) && lastMarkSpanEnd === i) {
-      // Keep trailing Arabic/Persian combining marks attached to their base letter
+    } else if (!inSpace && projected.length > 0 && COMBINING_MARK_RE.test(rawChar) && lastMarkSpanEnd === i) {
+      // Keep trailing combining marks attached to their base letter
       // so <mark> wrapping never splits a diacritic from its letter.
       const tailStart = projected[projected.length - 1].start;
       for (let k = projected.length - 1; k >= 0 && projected[k].start === tailStart; k--) {
@@ -134,18 +169,20 @@ export function findNormalizedMatchRanges(text: string, rawQuery: string): Array
   if (!query || !text) return [];
 
   const projected = projectNormalizedChars(text);
-  let ranges = collectMatches(projected, query);
+  const ranges = collectMatches(projected, query);
 
-  if (ranges.length === 0) {
-    const queryNoSpace = query.replace(/\s+/g, '');
-    if (queryNoSpace.length >= 2) {
-      const noSpaceProjected = projected.filter(p => p.ch !== ' ');
-      ranges = collectMatches(noSpaceProjected, queryNoSpace);
+  const queryNoSpace = query.replace(/\s+/g, '');
+  if (queryNoSpace.length >= 2 && (ranges.length === 0 || queryNoSpace !== query || text.includes('\u200C') || /\s/.test(text))) {
+    const noSpaceProjected = projected.filter(p => p.ch !== ' ');
+    const noSpaceRanges = collectMatches(noSpaceProjected, queryNoSpace);
+    for (const r of noSpaceRanges) {
+      ranges.push(r);
     }
   }
 
   if (ranges.length <= 1) return ranges;
 
+  ranges.sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]));
   const merged: Array<[number, number]> = [ranges[0]];
   for (let i = 1; i < ranges.length; i++) {
     const prev = merged[merged.length - 1];

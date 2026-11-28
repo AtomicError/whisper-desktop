@@ -237,8 +237,17 @@ export function handleLogSearch(): void {
   if (searchInput && typeof window !== 'undefined' && (window as any).applyDynamicDirection) {
     (window as any).applyDynamicDirection(searchInput);
   }
+  const clearBtn = document.getElementById('btn-clear-log-search') as HTMLElement | null;
+  const hasInput = Boolean(searchInput && searchInput.value.length > 0);
+  if (clearBtn) clearBtn.style.display = hasInput ? 'inline-flex' : 'none';
   if (_searchDebounceTimer !== null) {
     clearTimeout(_searchDebounceTimer);
+    _searchDebounceTimer = null;
+  }
+  if (!searchInput || searchInput.value.trim() === '') {
+    logSearchQuery = '';
+    redrawLogsViewport();
+    return;
   }
   _searchDebounceTimer = setTimeout(() => {
     _searchDebounceTimer = null;
@@ -247,6 +256,30 @@ export function handleLogSearch(): void {
     logSearchQuery = liveInput ? liveInput.value.toLowerCase().trim() : '';
     redrawLogsViewport();
   }, 120);
+}
+
+export function clearLogSearch(): void {
+  if (typeof document === 'undefined') return;
+  if (_searchDebounceTimer !== null) {
+    clearTimeout(_searchDebounceTimer);
+    _searchDebounceTimer = null;
+  }
+  const searchInput = document.getElementById('log-search') as HTMLInputElement | null;
+  const clearBtn = document.getElementById('btn-clear-log-search') as HTMLElement | null;
+  if (clearBtn) clearBtn.style.display = 'none';
+  logSearchQuery = '';
+  if (searchInput) {
+    searchInput.value = '';
+    if (typeof window !== 'undefined' && (window as any).applyDynamicDirection) {
+      (window as any).applyDynamicDirection(searchInput);
+    }
+    redrawLogsViewport();
+    if (typeof searchInput.focus === 'function') {
+      searchInput.focus();
+    }
+  } else {
+    redrawLogsViewport();
+  }
 }
 
 export function getFilteredLogs(): LogEntry[] {
@@ -601,6 +634,7 @@ if (typeof window !== 'undefined') {
   (window as any).updateLogJumpPillVisibility = updateLogJumpPillVisibility;
   (window as any).filterLogs = filterLogs;
   (window as any).handleLogSearch = handleLogSearch;
+  (window as any).clearLogSearch = clearLogSearch;
   (window as any).copyAllLogs = copyAllLogs;
   (window as any).clearLogsHistory = clearLogsHistory;
   (window as any).setupLogsControls = setupLogsControls;
@@ -625,6 +659,7 @@ export const logsController = {
   setup: setupLogsControls,
   filter: filterLogs,
   search: handleLogSearch,
+  clearSearch: clearLogSearch,
   copyAll: copyAllLogs,
   clearHistory: clearLogsHistory,
   scheduleUpdateButtons: scheduleUpdateLogsButtonsState,

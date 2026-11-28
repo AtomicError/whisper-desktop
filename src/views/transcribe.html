@@ -662,12 +662,28 @@
                     </div>
                   </div>
                   
-                  <div class="transcript-search-box">
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="var(--color-text-dim)" stroke-width="2" class="transcript-search-icon">
+                  <div class="transcript-search-box app-search-box">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="app-search-icon transcript-search-icon" aria-hidden="true">
                       <circle cx="11" cy="11" r="8"/>
                       <line x1="21" y1="21" x2="16.65" y2="16.65"/>
                     </svg>
-                    <input class="text-input transcript-search-input" type="text" id="transcript-search" placeholder="Search transcript..." data-i18n-aria="transcribe.searchTranscript" aria-label="Search transcript" data-i18n-placeholder="transcribe.searchTranscript" oninput="filterTranscriptLines()" />
+                    <input class="text-input app-search-input transcript-search-input" type="text" id="transcript-search" placeholder="Search transcript..." data-i18n-aria="transcribe.searchTranscript" aria-label="Search transcript" data-i18n-placeholder="transcribe.searchTranscript" autocomplete="off" spellcheck="false" oninput="filterTranscriptLines()" />
+                    <button
+                      type="button"
+                      class="app-search-clear"
+                      id="btn-clear-transcript-search"
+                      onclick="clearTranscriptSearch()"
+                      style="display: none;"
+                      data-i18n-title="settings.clearSearch"
+                      data-i18n-aria="settings.clearSearch"
+                      title="Clear Search"
+                      aria-label="Clear Search"
+                    >
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"/>
+                        <line x1="6" y1="6" x2="18" y2="18"/>
+                      </svg>
+                    </button>
                   </div>
 
                   <!-- Inline Confidence Review Sub-bar (visible only when Confidence mode is active) -->

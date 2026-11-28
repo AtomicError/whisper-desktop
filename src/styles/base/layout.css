@@ -1175,6 +1175,127 @@ header {
   opacity: 0.9;
 }
 
+/* Shared Search Input Primitives (All Studios, Model Hub, Settings & Logs) */
+.app-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 42px;
+  min-height: 42px;
+  padding-inline-start: 12px;
+  padding-inline-end: 8px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-md, 8px);
+  box-sizing: border-box;
+  flex-shrink: 0;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.app-search-box:focus-within {
+  border-color: var(--color-royal-blue);
+  box-shadow: 0 0 12px rgba(var(--color-royal-blue-rgb), 0.18);
+}
+
+.app-search-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--color-text-dim);
+  pointer-events: none;
+  flex-shrink: 0;
+  transition: color 0.2s ease;
+}
+
+.app-search-box:focus-within .app-search-icon {
+  color: var(--color-royal-blue);
+}
+
+.app-search-box .app-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-text, #fafafa);
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.app-search-box .app-search-input:focus {
+  outline: none;
+  border: none;
+  box-shadow: none;
+}
+
+html[dir="rtl"] .app-search-box .app-search-input:not([dir="ltr"]),
+.rtl-layout .app-search-box .app-search-input:not([dir="ltr"]) {
+  direction: rtl;
+  text-align: start;
+  unicode-bidi: normal;
+}
+
+html[dir="rtl"] .app-search-box .app-search-input::placeholder,
+.rtl-layout .app-search-box .app-search-input::placeholder {
+  direction: rtl;
+  text-align: start;
+}
+
+html[dir="rtl"] .app-search-box .app-search-input[dir="ltr"],
+.rtl-layout .app-search-box .app-search-input[dir="ltr"],
+.app-search-box .app-search-input[dir="ltr"] {
+  direction: ltr;
+  text-align: start;
+  unicode-bidi: plaintext;
+}
+
+html:not([dir="rtl"]) .app-search-box .app-search-input[dir="rtl"],
+.app-search-box .app-search-input[dir="rtl"] {
+  direction: rtl;
+  text-align: start;
+  unicode-bidi: plaintext;
+}
+
+.app-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text-dim);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.app-search-clear svg {
+  width: 14px;
+  height: 14px;
+}
+
+.app-search-clear:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.app-search-clear:focus-visible {
+  outline: 2px solid var(--color-royal-blue);
+  outline-offset: 1px;
+  color: #ffffff;
+}
+
 /* 2. System Build View */
 .build-setup-row {
   display: grid;

@@ -1064,7 +1064,7 @@ export function filterModelsGrid(): void {
   }
   const clearBtn = document.getElementById('model-search-clear');
   const hasInput = Boolean(searchInput && searchInput.value.length > 0);
-  if (clearBtn) clearBtn.style.display = hasInput ? 'flex' : 'none';
+  if (clearBtn) clearBtn.style.display = hasInput ? 'inline-flex' : 'none';
 
   cancelModelSearchDebounce();
   _filterDebounceTimer = setTimeout(() => {

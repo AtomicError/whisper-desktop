@@ -22,6 +22,7 @@ import {
   setupTranscriptDirection,
   loadTranscriptFromJsonData,
   filterTranscriptLines,
+  clearTranscriptSearch,
   renderTranscriptLines,
   serializeTranscriptLinesForFile,
   persistTranscriptLinesToDisk,
@@ -1867,9 +1868,11 @@ describe('Studio Refinements, Isolation & Keyboard Accessibility', () => {
     searchInput.value = '';
   });
 
-  it('normalizes Persian/Arabic characters and ZWNJ in filterTranscriptLines', () => {
+  it('normalizes Persian/Arabic characters and ZWNJ in filterTranscriptLines and toggles clear button via clearTranscriptSearch', () => {
     registerMockEl('transcript-viewport');
     const searchInput = registerMockEl('transcript-search', 'INPUT') as any;
+    const clearBtn = registerMockEl('btn-clear-transcript-search', 'BUTTON') as any;
+    searchInput.focus = vi.fn();
 
     renderTranscriptLines([
       { id: 0, text: 'برنامه ذخیره می‌شود', timeRange: '[00:00:00.000 --> 00:00:02.000]' },
@@ -1884,8 +1887,14 @@ describe('Studio Refinements, Isolation & Keyboard Accessibility', () => {
     expect(cards.length).toBe(2);
     expect(cards[0].style.display).toBe('flex');
     expect(cards[1].style.display).toBe('none');
+    expect(clearBtn.style.display).toBe('inline-flex');
 
-    searchInput.value = '';
+    clearTranscriptSearch();
+    expect(searchInput.value).toBe('');
+    expect(clearBtn.style.display).toBe('none');
+    expect(cards[0].style.display).toBe('flex');
+    expect(cards[1].style.display).toBe('flex');
+    expect(searchInput.focus).toHaveBeenCalledTimes(1);
   });
 
   it('guards Space and Arrow keys when an HTMLSelectElement is focused', () => {

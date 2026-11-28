@@ -531,5 +531,75 @@ describe('appNavigation module', () => {
       (docListeners['keydown'] || []).forEach(cb => cb(ctrlFEvent));
       expect(searchInput.focus).toHaveBeenCalledTimes(3);
     });
+
+    it('clears #transcript-search and #log-search on first Escape and blurs on second Escape', () => {
+      const transcriptInput = new MockElement('INPUT') as any;
+      transcriptInput.id = 'transcript-search';
+      transcriptInput.value = 'hello';
+      transcriptInput.blur = vi.fn();
+      domMap.set('transcript-search', transcriptInput);
+
+      const logInput = new MockElement('INPUT') as any;
+      logInput.id = 'log-search';
+      logInput.value = 'ffmpeg';
+      logInput.blur = vi.fn();
+      domMap.set('log-search', logInput);
+
+      const hardsubInput = new MockElement('INPUT') as any;
+      hardsubInput.id = 'hardsub-search-input';
+      hardsubInput.value = 'cue';
+      hardsubInput.blur = vi.fn();
+      domMap.set('hardsub-search-input', hardsubInput);
+
+      const mgrModelsInput = new MockElement('INPUT') as any;
+      mgrModelsInput.id = 'mgr-models-search';
+      mgrModelsInput.value = 'gpt';
+      mgrModelsInput.blur = vi.fn();
+      domMap.set('mgr-models-search', mgrModelsInput);
+
+      (globalThis as any).document.addEventListener = vi.fn();
+      const clearTranscriptMock = vi.fn(() => { transcriptInput.value = ''; });
+      const clearLogMock = vi.fn(() => { logInput.value = ''; });
+      const clearMgrModelsMock = vi.fn(() => { mgrModelsInput.value = ''; });
+      (window as any).clearTranscriptSearch = clearTranscriptMock;
+      (window as any).clearLogSearch = clearLogMock;
+      (window as any).clearModelsSearch = clearMgrModelsMock;
+
+      setupSearchShortcuts();
+
+      // IME composing Escape does not clear or blur
+      transcriptInput.dispatchEvent({ type: 'keydown', key: 'Escape', isComposing: true, preventDefault: vi.fn(), stopPropagation: vi.fn() });
+      expect(clearTranscriptMock).not.toHaveBeenCalled();
+      expect(transcriptInput.blur).not.toHaveBeenCalled();
+
+      transcriptInput.dispatchEvent({ type: 'keydown', key: 'Escape', isComposing: false, preventDefault: vi.fn(), stopPropagation: vi.fn() });
+      expect(clearTranscriptMock).toHaveBeenCalledTimes(1);
+      expect(transcriptInput.blur).not.toHaveBeenCalled();
+      transcriptInput.dispatchEvent({ type: 'keydown', key: 'Escape', isComposing: false, preventDefault: vi.fn(), stopPropagation: vi.fn() });
+      expect(transcriptInput.blur).toHaveBeenCalledTimes(1);
+
+      logInput.dispatchEvent({ type: 'keydown', key: 'Escape', isComposing: false, preventDefault: vi.fn(), stopPropagation: vi.fn() });
+      expect(clearLogMock).toHaveBeenCalledTimes(1);
+      expect(logInput.blur).not.toHaveBeenCalled();
+      logInput.dispatchEvent({ type: 'keydown', key: 'Escape', isComposing: false, preventDefault: vi.fn(), stopPropagation: vi.fn() });
+      expect(logInput.blur).toHaveBeenCalledTimes(1);
+
+      // Fallback path without clear helper dispatches input event on #hardsub-search-input
+      const inputEvents: any[] = [];
+      hardsubInput.addEventListener('input', (ev: any) => inputEvents.push(ev));
+      hardsubInput.dispatchEvent({ type: 'keydown', key: 'Escape', isComposing: false, preventDefault: vi.fn(), stopPropagation: vi.fn() });
+      expect(hardsubInput.value).toBe('');
+      expect(inputEvents).toHaveLength(1);
+      expect(hardsubInput.blur).not.toHaveBeenCalled();
+      hardsubInput.dispatchEvent({ type: 'keydown', key: 'Escape', isComposing: false, preventDefault: vi.fn(), stopPropagation: vi.fn() });
+      expect(hardsubInput.blur).toHaveBeenCalledTimes(1);
+
+      // #mgr-models-search uses clearModelsSearch on first Escape and blurs on second Escape
+      mgrModelsInput.dispatchEvent({ type: 'keydown', key: 'Escape', isComposing: false, preventDefault: vi.fn(), stopPropagation: vi.fn() });
+      expect(clearMgrModelsMock).toHaveBeenCalledTimes(1);
+      expect(mgrModelsInput.blur).not.toHaveBeenCalled();
+      mgrModelsInput.dispatchEvent({ type: 'keydown', key: 'Escape', isComposing: false, preventDefault: vi.fn(), stopPropagation: vi.fn() });
+      expect(mgrModelsInput.blur).toHaveBeenCalledTimes(1);
+    });
   });
 });

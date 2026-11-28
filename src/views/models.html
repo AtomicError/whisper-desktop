@@ -5,14 +5,14 @@
                 <h3 style="font-size: 1.25rem; margin-bottom: 4px;" data-i18n="models.title">Model Hub</h3>
                 <p id="model-specs-subtitle" style="font-size: 0.85rem; color: var(--color-text-muted);" data-i18n="models.subtitle">Download, inspect and configure speech recognition and transcription models.</p>
               </div>
-              <div class="models-search-wrapper">
-                <svg class="models-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <div class="models-search-wrapper app-search-box">
+                <svg class="app-search-icon models-search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="11" cy="11" r="8"></circle>
                   <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                 </svg>
-                <input class="text-input models-search-input" type="text" id="model-search" placeholder="Search..." data-i18n-placeholder="common.search" data-i18n-aria="models.searchPlaceholder" aria-label="Search models..." oninput="filterModelsGrid()" autocomplete="off" spellcheck="false" />
-                <button type="button" class="models-search-clear" id="model-search-clear" onclick="clearModelSearch()" style="display: none;" data-i18n-title="models.emptyClearSearch" data-i18n-aria="models.emptyClearSearch" title="Clear Search" aria-label="Clear Search">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                <input class="text-input app-search-input models-search-input" type="text" id="model-search" placeholder="Search..." data-i18n-placeholder="common.search" data-i18n-aria="models.searchPlaceholder" aria-label="Search models..." oninput="filterModelsGrid()" autocomplete="off" spellcheck="false" />
+                <button type="button" class="app-search-clear models-search-clear" id="model-search-clear" onclick="clearModelSearch()" style="display: none;" data-i18n-title="models.emptyClearSearch" data-i18n-aria="models.emptyClearSearch" title="Clear Search" aria-label="Clear Search">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
                 </button>
               </div>
             </div>

@@ -375,13 +375,15 @@
 }
 
 #panel-models .glass-card > div:first-child {
-  flex: 1 1 280px;
+  flex: 1 1 300px;
   min-width: 0;
 }
 
 #panel-models .models-search-wrapper {
-  flex: 0 0 260px;
-  min-width: 240px;
+  flex: 0 1 360px;
+  width: 360px;
+  min-width: 260px;
+  max-width: 100%;
 }
 
 #panel-models .setting-info {
@@ -1853,61 +1855,5 @@ html[dir="rtl"] .custom-select-options:not(.custom-select-ltr) .custom-select-op
   text-align: start;
 }
 
-/* Search Inputs RTL overrides (Settings & Models & All App Search Fields) */
-html[dir="rtl"] .settings-search-icon,
-html[dir="rtl"] .models-search-icon,
-.rtl-layout .settings-search-icon,
-.rtl-layout .models-search-icon {
-  left: auto !important;
-  right: 12px !important;
-}
-
-html[dir="rtl"] .settings-search-clear,
-html[dir="rtl"] .models-search-clear,
-.rtl-layout .settings-search-clear,
-.rtl-layout .models-search-clear {
-  right: auto !important;
-  left: 10px !important;
-}
-
-/* Base RTL padding preserves spacing around right-hand search icon and left-hand clear button */
-html[dir="rtl"] .settings-search-input,
-.rtl-layout .settings-search-input,
-html[dir="rtl"] .models-search-input,
-.rtl-layout .models-search-input {
-  padding-left: 36px !important;
-  padding-right: 38px !important;
-}
-
-/* Default / RTL text direction when input does not have dir="ltr" */
-html[dir="rtl"] .settings-search-input:not([dir="ltr"]),
-.rtl-layout .settings-search-input:not([dir="ltr"]),
-html[dir="rtl"] .models-search-input:not([dir="ltr"]),
-.rtl-layout .models-search-input:not([dir="ltr"]) {
-  direction: rtl !important;
-  text-align: right !important;
-  unicode-bidi: normal !important;
-}
-
-html[dir="rtl"] .settings-search-input::placeholder,
-.rtl-layout .settings-search-input::placeholder,
-html[dir="rtl"] .models-search-input::placeholder,
-.rtl-layout .models-search-input::placeholder {
-  direction: rtl !important;
-  text-align: right !important;
-}
-
-/* Activity Logs Search RTL */
-html[dir="rtl"] .log-search-input:not([dir="ltr"]),
-.rtl-layout .log-search-input:not([dir="ltr"]) {
-  direction: rtl !important;
-  text-align: right !important;
-  unicode-bidi: normal !important;
-}
-
-html[dir="rtl"] .log-search-input::placeholder,
-.rtl-layout .log-search-input::placeholder {
-  direction: rtl !important;
-  text-align: right !important;
-}
+/* Search RTL handled natively by .app-search-box logical properties in layout.css */
 

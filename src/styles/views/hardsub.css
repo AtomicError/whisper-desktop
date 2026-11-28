@@ -534,53 +534,10 @@ body.rtl .transcribe-linear-fill,
   pointer-events: none;
 }
 
-/* Hardsub Studio Cue Search (Logical Properties for seamless LTR/RTL) */
+/* Hardsub Studio Cue Search (Uses shared .app-search-box logical layout) */
 .hardsub-search-wrapper {
-  position: relative;
   flex: 1;
   min-width: 0;
-}
-
-.hardsub-search-input {
-  width: 100%;
-  padding-inline-start: 34px;
-  padding-inline-end: 12px;
-  font-size: 0.85rem;
-}
-
-html[dir="rtl"] #hardsub-tab-view-editor .hardsub-search-input,
-.rtl-layout #hardsub-tab-view-editor .hardsub-search-input {
-  padding-left: 12px;
-  padding-right: 34px;
-}
-
-html:not([dir="rtl"]) #hardsub-tab-view-editor .hardsub-search-input {
-  padding-left: 34px;
-  padding-right: 12px;
-}
-
-.hardsub-search-icon {
-  width: 16px;
-  height: 16px;
-  position: absolute;
-  inset-inline-start: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--color-text-muted);
-  pointer-events: none;
-}
-
-html[dir="rtl"] #hardsub-tab-view-editor input#hardsub-search-input:not([dir="ltr"]),
-.rtl-layout #hardsub-tab-view-editor input#hardsub-search-input:not([dir="ltr"]) {
-  direction: rtl !important;
-  text-align: right !important;
-  unicode-bidi: normal !important;
-}
-
-html[dir="rtl"] #hardsub-tab-view-editor input#hardsub-search-input::placeholder,
-.rtl-layout #hardsub-tab-view-editor input#hardsub-search-input::placeholder {
-  direction: rtl !important;
-  text-align: right !important;
 }
 
 .hardsub-empty-search-notice {
@@ -594,44 +551,7 @@ html[dir="rtl"] #hardsub-tab-view-editor input#hardsub-search-input::placeholder
   font-size: 0.88rem;
 }
 
-/* Dynamic LTR when search inputs contain Latin/LTR text */
-html[dir="rtl"] .settings-search-input[dir="ltr"],
-.rtl-layout .settings-search-input[dir="ltr"],
-html[dir="rtl"] .models-search-input[dir="ltr"],
-.rtl-layout .models-search-input[dir="ltr"],
-html[dir="rtl"] .log-search-input[dir="ltr"],
-.rtl-layout .log-search-input[dir="ltr"],
-html[dir="rtl"] #transcript-search[dir="ltr"],
-.rtl-layout #transcript-search[dir="ltr"],
-html[dir="rtl"] #hardsub-search-input[dir="ltr"],
-.rtl-layout #hardsub-search-input[dir="ltr"],
-html[dir="rtl"] #hardsub-tab-view-editor input#hardsub-search-input[dir="ltr"],
-.rtl-layout #hardsub-tab-view-editor input#hardsub-search-input[dir="ltr"],
-.settings-search-input[dir="ltr"],
-.models-search-input[dir="ltr"],
-.log-search-input[dir="ltr"],
-#transcript-search[dir="ltr"],
-#hardsub-search-input[dir="ltr"] {
-  direction: ltr !important;
-  text-align: left !important;
-  unicode-bidi: plaintext !important;
-}
-
-/* Dynamic RTL when search inputs contain Persian/Arabic/RTL text in LTR mode */
-html:not([dir="rtl"]) .settings-search-input[dir="rtl"],
-html:not([dir="rtl"]) .models-search-input[dir="rtl"],
-html:not([dir="rtl"]) .log-search-input[dir="rtl"],
-html:not([dir="rtl"]) #transcript-search[dir="rtl"],
-html:not([dir="rtl"]) #hardsub-search-input[dir="rtl"],
-.settings-search-input[dir="rtl"],
-.models-search-input[dir="rtl"],
-.log-search-input[dir="rtl"],
-#transcript-search[dir="rtl"],
-#hardsub-search-input[dir="rtl"] {
-  direction: rtl !important;
-  text-align: right !important;
-  unicode-bidi: plaintext !important;
-}
+/* Dynamic LTR/RTL for search inputs handled natively by .app-search-box in layout.css */
 
 /* ==========================================================================
    11. Hardsub Video Panel Custom Styles

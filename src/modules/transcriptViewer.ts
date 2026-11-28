@@ -2132,6 +2132,10 @@ export function filterTranscriptLines(): void {
   if (searchInput && win.applyDynamicDirection) {
     win.applyDynamicDirection(searchInput);
   }
+  const clearBtn = document.getElementById('btn-clear-transcript-search') as HTMLElement | null;
+  if (clearBtn) {
+    clearBtn.style.display = searchInput && searchInput.value.length > 0 ? 'inline-flex' : 'none';
+  }
   const rawQuery = searchInput ? searchInput.value.trim() : '';
   const query = normalizeSearchText(rawQuery);
   const applyLowOnly = confidenceHighlightingActive && confidenceLowOnlyFilter;
@@ -2237,6 +2241,26 @@ export function filterTranscriptLines(): void {
 
   if (confidenceHighlightingActive) {
     syncConfidenceJumpControls();
+  }
+}
+
+export function clearTranscriptSearch(): void {
+  if (typeof document === 'undefined') return;
+  const searchInput = document.getElementById('transcript-search') as HTMLInputElement | null;
+  const clearBtn = document.getElementById('btn-clear-transcript-search') as HTMLElement | null;
+  if (clearBtn) clearBtn.style.display = 'none';
+  if (searchInput) {
+    searchInput.value = '';
+    const win = getGlobal();
+    if (win.applyDynamicDirection) {
+      win.applyDynamicDirection(searchInput);
+    }
+    filterTranscriptLines();
+    if (typeof searchInput.focus === 'function') {
+      searchInput.focus();
+    }
+  } else {
+    filterTranscriptLines();
   }
 }
 
@@ -2899,6 +2923,7 @@ if (typeof window !== 'undefined') {
   (window as any).hasPendingTranscriptEdits = hasPendingTranscriptEdits;
   (window as any).serializeTranscriptLinesForFile = serializeTranscriptLinesForFile;
   (window as any).filterTranscriptLines = filterTranscriptLines;
+  (window as any).clearTranscriptSearch = clearTranscriptSearch;
   (window as any).formatMsToTimestamp = formatMsToTimestamp;
   (window as any).parseTimestampStringToMs = parseTimestampStringToMs;
   (window as any).parseSegmentTimestamps = parseSegmentTimestamps;
@@ -2978,6 +3003,7 @@ export const transcriptViewer = {
   hasPendingEdits: hasPendingTranscriptEdits,
   serializeForFile: serializeTranscriptLinesForFile,
   filter: filterTranscriptLines,
+  clearSearch: clearTranscriptSearch,
   copy: copyLiveTranscriptToClipboard,
   loadFromFile: loadTranscriptFromFile,
   autoResize: autoResizeTranscriptField,

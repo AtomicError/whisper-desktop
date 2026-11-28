@@ -191,6 +191,7 @@
     gap: 10px !important;
   }
   .models-search-wrapper {
+    flex: 0 0 auto !important;
     width: 100% !important;
   }
   .models-actions-group {
@@ -286,12 +287,9 @@
     gap: 6px !important;
   }
   .log-search-container {
+    flex: 0 0 auto !important;
     width: 100% !important;
     max-width: none !important;
-  }
-  .log-search-input {
-    font-size: 0.85rem !important;
-    padding: 8px 12px !important;
   }
   .logs-actions {
     justify-content: space-between !important;
@@ -315,10 +313,6 @@
     width: 100% !important;
     min-width: 0 !important;
     margin-top: 8px !important;
-  }
-  #panel-models #model-search {
-    width: 100% !important;
-    margin-top: 0 !important;
   }
   #panel-models .setting-info {
     flex: 1 1 auto !important;

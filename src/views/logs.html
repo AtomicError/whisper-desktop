@@ -10,8 +10,18 @@
                   <button type="button" class="filter-btn" id="log-filter-Hardsub" aria-pressed="false" onclick="filterLogs('Hardsub')" data-i18n="logs.filterHardsub">Hardsub</button>
                 </div>
                 
-                <div class="log-search-container">
-                  <input class="log-search-input" type="text" id="log-search" placeholder="Search logs..." data-i18n-placeholder="logs.searchPlaceholder" data-i18n-aria="logs.searchAria" aria-label="Search activity logs" oninput="handleLogSearch()" />
+                <div class="log-search-container app-search-box">
+                  <svg class="app-search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                  </svg>
+                  <input class="text-input app-search-input log-search-input" type="text" id="log-search" placeholder="Search logs..." data-i18n-placeholder="logs.searchPlaceholder" data-i18n-aria="logs.searchAria" aria-label="Search activity logs" autocomplete="off" spellcheck="false" oninput="handleLogSearch()" />
+                  <button type="button" class="app-search-clear" id="btn-clear-log-search" onclick="clearLogSearch()" style="display: none;" data-i18n-title="settings.clearSearch" data-i18n-aria="settings.clearSearch" title="Clear Search" aria-label="Clear Search">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <line x1="18" y1="6" x2="6" y2="18"></line>
+                      <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                  </button>
                 </div>
                 
                 <div class="logs-actions">

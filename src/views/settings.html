@@ -5,14 +5,14 @@
                 <h3 style="font-size:1.2rem; margin-bottom:4px;" data-i18n="settings.title">Settings & Preferences</h3>
                 <p style="font-size:0.8rem; color:var(--color-text-muted);" data-i18n="settings.subtitle">Configure application preferences, transcription engine, AI translation and performance options</p>
               </div>
-              <div class="settings-search-wrapper">
-                <svg class="settings-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <div class="settings-search-wrapper app-search-box">
+                <svg class="app-search-icon settings-search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="11" cy="11" r="8"></circle>
                   <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                 </svg>
-                <input class="text-input settings-search-input" id="settings-search-input" type="text" placeholder="Search..." data-i18n-placeholder="settings.searchPlaceholder" aria-label="Search settings" data-i18n-aria="settings.searchPlaceholder" oninput="filterSettings(this.value)" autocomplete="off" spellcheck="false" />
-                <button type="button" class="settings-search-clear" id="settings-search-clear" onclick="clearSettingsSearch()" style="display: none;" title="Clear Search" data-i18n-title="settings.clearSearch" aria-label="Clear Search" data-i18n-aria="settings.clearSearch">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                <input class="text-input app-search-input settings-search-input" id="settings-search-input" type="text" placeholder="Search..." data-i18n-placeholder="settings.searchPlaceholder" aria-label="Search settings" data-i18n-aria="settings.searchPlaceholder" oninput="filterSettings(this.value)" autocomplete="off" spellcheck="false" />
+                <button type="button" class="app-search-clear settings-search-clear" id="settings-search-clear" onclick="clearSettingsSearch()" style="display: none;" title="Clear Search" data-i18n-title="settings.clearSearch" aria-label="Clear Search" data-i18n-aria="settings.clearSearch">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
                 </button>
               </div>
             </div>
@@ -1396,14 +1396,14 @@
                       <div id="models-catalog-fields" style="display: none;">
                         <!-- Search and Action header -->
                         <div class="models-toolbar">
-                          <div class="models-search-wrapper">
-                            <svg class="models-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <div class="models-search-wrapper app-search-box">
+                            <svg class="app-search-icon models-search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                               <circle cx="11" cy="11" r="8"></circle>
                               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                             </svg>
-                            <input class="text-input models-search-input" id="mgr-models-search" type="text" placeholder="Search models by identifier..." data-i18n-placeholder="settings.searchModelsPlaceholder" oninput="filterModelsTable()" />
-                            <button type="button" class="models-search-clear" id="mgr-models-search-clear" onclick="clearModelsSearch()" style="display: none;" title="Clear Search" data-i18n-title="settings.clearSearch" aria-label="Clear Search" data-i18n-aria="settings.clearSearch">
-                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <input class="text-input app-search-input models-search-input" id="mgr-models-search" type="text" placeholder="Search models by identifier..." data-i18n-placeholder="settings.searchModelsPlaceholder" autocomplete="off" spellcheck="false" oninput="filterModelsTable()" />
+                            <button type="button" class="app-search-clear models-search-clear" id="mgr-models-search-clear" onclick="clearModelsSearch()" style="display: none;" title="Clear Search" data-i18n-title="settings.clearSearch" aria-label="Clear Search" data-i18n-aria="settings.clearSearch">
+                              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <line x1="18" y1="6" x2="6" y2="18"></line>
                                 <line x1="6" y1="6" x2="18" y2="18"></line>
                               </svg>

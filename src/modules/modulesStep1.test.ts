@@ -413,6 +413,31 @@ describe('logsController', () => {
     // Reset filter & search state for isolation
     searchInput.value = '';
     logsController.filter('All');
+
+    // Clear button toggles with handleLogSearch and resets via clearLogSearch
+    const clearBtn: any = { style: { display: 'none' } };
+    searchInput.focus = vi.fn();
+    vi.stubGlobal('document', {
+      getElementById: (id: string) =>
+        id === 'log-search' ? searchInput : id === 'btn-clear-log-search' ? clearBtn : null,
+      querySelectorAll: () => [],
+    });
+    vi.useFakeTimers();
+    try {
+      searchInput.value = 'fatal';
+      logsController.search();
+      expect(clearBtn.style.display).toBe('inline-flex');
+      vi.advanceTimersByTime(130);
+      expect(logsController.getFilteredLogs()).toHaveLength(1);
+
+      logsController.clearSearch();
+      expect(searchInput.value).toBe('');
+      expect(clearBtn.style.display).toBe('none');
+      expect(logsController.getFilteredLogs()).toHaveLength(2);
+      expect(searchInput.focus).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
     vi.unstubAllGlobals();
   });
 

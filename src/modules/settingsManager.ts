@@ -878,8 +878,10 @@ export function executeFilterSettings(query: string): void {
   const tabs = Array.from(document.querySelectorAll('.settings-cat-btn')).filter(t => !isFrozenClone(t));
   const scrollContainer = document.querySelector('.settings-scroll-container');
 
+  const searchInput = document.getElementById('settings-search-input') as HTMLInputElement | null;
+  const hasRawInput = searchInput ? searchInput.value.length > 0 : (query || '').length > 0;
   if (clearBtn) {
-    clearBtn.style.display = q ? 'flex' : 'none';
+    clearBtn.style.display = hasRawInput ? 'inline-flex' : 'none';
   }
 
   if (!q) {

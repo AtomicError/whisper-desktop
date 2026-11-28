@@ -429,7 +429,14 @@ export function clearBatchQueue(): void {
       `;
     }
     const searchInput = document.getElementById('transcript-search') as HTMLInputElement | null;
-    if (searchInput) searchInput.value = '';
+    if (searchInput) {
+      searchInput.value = '';
+      if (typeof window !== 'undefined' && typeof (window as any).applyDynamicDirection === 'function') {
+        (window as any).applyDynamicDirection(searchInput);
+      }
+    }
+    const clearSearchBtn = document.getElementById('btn-clear-transcript-search') as HTMLElement | null;
+    if (clearSearchBtn) clearSearchBtn.style.display = 'none';
 
     const sortSelect = document.getElementById('batch-sort-select');
     if (sortSelect) {

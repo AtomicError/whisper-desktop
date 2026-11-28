@@ -1541,10 +1541,11 @@ export function applyModelsFilterAndRender(delay = 0): void {
     if (typeof document === 'undefined') return;
     const searchEl = document.getElementById('mgr-models-search') as HTMLInputElement | null;
     if (searchEl) applyDynamicDir(searchEl);
-    const query = searchEl ? searchEl.value.trim().toLowerCase() : '';
+    const rawQuery = searchEl ? searchEl.value : '';
+    const query = rawQuery.trim().toLowerCase();
     const clearBtn = document.getElementById('mgr-models-search-clear');
     if (clearBtn) {
-      clearBtn.style.display = query ? 'flex' : 'none';
+      clearBtn.style.display = rawQuery.length > 0 ? 'inline-flex' : 'none';
     }
 
     let filtered = currentProviderModels.filter(m => {

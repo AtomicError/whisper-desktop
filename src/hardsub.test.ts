@@ -3420,6 +3420,45 @@ describe('hardsub output directory management', () => {
       await (internal as any).loadFontsAndHardware();
       expect(appendedGroups).toHaveLength(1);
       expect((internal as any).systemFontOptgroup).toBeNull();
+
+      // Subtitle search clear button toggles visibility, clears immediately when empty, and refocuses input on click
+      const hardsubSearchInput = new Control();
+      const hardsubClearBtn = new Control();
+      const anyCtrl = internal as any;
+      const renderCardsSpy = vi.spyOn(anyCtrl, 'renderSubtitleCards').mockImplementation(() => {});
+      anyCtrl.searchInput = hardsubSearchInput;
+      anyCtrl.btnClearSearch = hardsubClearBtn;
+      anyCtrl.setupEventListeners();
+
+      vi.useFakeTimers();
+      try {
+        hardsubSearchInput.value = 'hello';
+        hardsubSearchInput.dispatchEvent(new Event('input'));
+        expect(hardsubClearBtn.style.display).toBe('inline-flex');
+        expect(renderCardsSpy).not.toHaveBeenCalled();
+
+        // Clearing to empty string flushes immediately without waiting 250ms debounce
+        hardsubSearchInput.value = '';
+        hardsubSearchInput.dispatchEvent(new Event('input'));
+        expect(hardsubClearBtn.style.display).toBe('none');
+        expect(renderCardsSpy).toHaveBeenCalledTimes(1);
+
+        // Clicking #btn-clear-hardsub-search resets query, hides button, renders cards, and focuses input
+        hardsubSearchInput.value = 'world';
+        hardsubSearchInput.dispatchEvent(new Event('input'));
+        vi.advanceTimersByTime(260);
+        expect(anyCtrl.searchFilterQuery).toBe('world');
+        expect(hardsubClearBtn.style.display).toBe('inline-flex');
+
+        hardsubClearBtn.dispatchEvent(new Event('click'));
+        expect(hardsubSearchInput.value).toBe('');
+        expect(anyCtrl.searchFilterQuery).toBe('');
+        expect(hardsubClearBtn.style.display).toBe('none');
+        expect(hardsubSearchInput.focus).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+        renderCardsSpy.mockRestore();
+      }
     });
   });
 });

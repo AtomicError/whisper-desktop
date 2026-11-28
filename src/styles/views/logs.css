@@ -53,26 +53,9 @@
 }
 
 .log-search-container {
-  flex-grow: 1;
-  min-width: 160px;
-  max-width: 300px;
-}
-
-.log-search-input {
-  width: 100%;
-  padding: 6px 12px;
-  background: var(--bg-input);
-  border: 1px solid var(--border-glass);
-  border-radius: 6px;
-  color: #fff;
-  font-size: 0.8rem;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.log-search-input:focus {
-  border-color: var(--color-royal-blue);
-  box-shadow: 0 0 12px rgba(var(--color-royal-blue-rgb), 0.2);
-  outline: none;
+  flex: 1 1 260px;
+  min-width: 200px;
+  max-width: 360px;
 }
 
 .logs-actions {

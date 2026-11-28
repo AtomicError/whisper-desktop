@@ -1481,27 +1481,8 @@ body.is-resizing-transcribe * {
 }
 
 .transcript-search-box {
-  position: relative;
-  display: flex;
-  align-items: center;
   width: 100%;
   flex-shrink: 0;
-}
-
-.transcript-search-icon {
-  position: absolute;
-  inset-inline-start: 10px;
-  pointer-events: none;
-  flex-shrink: 0;
-}
-
-.transcript-search-input {
-  width: 100%;
-  padding: 6px 12px;
-  padding-inline-start: 32px;
-  font-size: 0.8rem;
-  margin: 0;
-  border-radius: 8px;
 }
 
 .transcript-viewport {
@@ -2186,19 +2167,7 @@ body.is-resizing-transcribe * {
 
 
 
-/* Live Transcript Search RTL */
-html[dir="rtl"] #transcript-search:not([dir="ltr"]),
-.rtl-layout #transcript-search:not([dir="ltr"]) {
-  direction: rtl !important;
-  text-align: right !important;
-  unicode-bidi: normal !important;
-}
-
-html[dir="rtl"] #transcript-search::placeholder,
-.rtl-layout #transcript-search::placeholder {
-  direction: rtl !important;
-  text-align: right !important;
-}
+/* Live Transcript Search RTL handled natively by .app-search-box in layout.css */
 
 /* -------------------------------------------------------------
    Companion Player & Left Deck Media Console (Linear / macOS Native)

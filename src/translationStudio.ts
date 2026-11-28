@@ -394,7 +394,11 @@ export class TranslationStudioController {
   private searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   private matchedCueIds: string[] = [];
   private activeSearchMatchIdx = -1;
-  private cueNormCache = new WeakMap<SubtitleCue, { text: string; textNoSpace: string; meta: string; metaNoSpace: string }>();
+  private suppressSyncScrollUntil = 0;
+  private cueNormCache = new WeakMap<
+    SubtitleCue,
+    { text: string; textNoSpace: string; cueNum: string; timeText: string; timeTextNoSpace: string }
+  >();
 
   private activeScrollDriver: HTMLElement | null = null;
   private isScrollingThrottled: boolean = false;
@@ -963,6 +967,19 @@ export class TranslationStudioController {
     });
     this.bindListener(this.btnSearchPrev, 'click', () => this.stepSearchMatch(-1));
     this.bindListener(this.btnSearchNext, 'click', () => this.stepSearchMatch(1));
+    const onSearchControlEsc = (e: Event) => {
+      const kb = e as KeyboardEvent;
+      if (kb.isComposing || kb.key !== 'Escape') return;
+      if (this.searchQuery || this.searchInput?.value) {
+        kb.preventDefault();
+        kb.stopPropagation();
+        this.setSearchQuery('');
+        this.searchInput?.focus?.();
+      }
+    };
+    this.bindListener(this.btnSearchPrev, 'keydown', onSearchControlEsc);
+    this.bindListener(this.btnSearchNext, 'keydown', onSearchControlEsc);
+    this.bindListener(this.btnClearSearch, 'keydown', onSearchControlEsc);
     this.bindListener(this.btnClearSearch, 'click', () => {
       this.setSearchQuery('');
       this.searchInput?.focus?.();
@@ -1296,9 +1313,36 @@ export class TranslationStudioController {
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
       const target = (e.target as HTMLElement)?.closest('.translate-cue-item') as HTMLElement | null;
       if (!target) return;
+
+      if (e.key === 'Escape' && !e.shiftKey) {
+        if (this.searchQuery || this.searchInput?.value) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.setSearchQuery('');
+          this.searchInput?.focus?.();
+        }
+        return;
+      }
+
+      if (e.key === 'Enter' && normalizeSearchText(this.searchQuery).length > 0 && this.matchedCueIds.length > 0) {
+        e.preventDefault();
+        const originatedInTarget = target.parentElement === this.targetList;
+        this.stepSearchMatch(e.shiftKey ? -1 : 1);
+        const activeDomKey = this.matchedCueIds[this.activeSearchMatchIdx];
+        const samePaneEl = activeDomKey && typeof document !== 'undefined'
+          ? document.getElementById(`${originatedInTarget ? 'translate-target-cue' : 'translate-source-cue'}-${activeDomKey}`)
+          : null;
+        const focusTarget = (samePaneEl && samePaneEl.style?.display !== 'none')
+          ? samePaneEl
+          : this.getActiveSearchCueElement();
+        focusTarget?.focus?.({ preventScroll: true });
+        return;
+      }
+
+      if (e.shiftKey) return;
 
       if (e.key === 'ArrowDown') {
         let next = target.nextElementSibling as HTMLElement | null;
@@ -1388,6 +1432,7 @@ export class TranslationStudioController {
 
     const onSourceScroll = () => {
       if (this.state.viewMode !== 'split') return;
+      if (Date.now() < this.suppressSyncScrollUntil) return;
       // If targetList is driving, ignore sourceList scroll event to prevent feedback loop
       if (this.activeScrollDriver && this.activeScrollDriver !== this.sourceList) return;
       if (!this.activeScrollDriver) this.activeScrollDriver = this.sourceList;
@@ -1397,6 +1442,7 @@ export class TranslationStudioController {
       if (this.syncScrollRaf) cancelAnimationFrame(this.syncScrollRaf);
       this.syncScrollRaf = requestAnimationFrame(() => {
         this.syncScrollRaf = null;
+        if (Date.now() < this.suppressSyncScrollUntil) return;
         if (!this.sourceList || !this.targetList) return;
         const sourceMax = this.sourceList.scrollHeight - this.sourceList.clientHeight;
         if (sourceMax > 0) {
@@ -1409,6 +1455,7 @@ export class TranslationStudioController {
 
     const onTargetScroll = () => {
       if (this.state.viewMode !== 'split') return;
+      if (Date.now() < this.suppressSyncScrollUntil) return;
       // If sourceList is driving, ignore targetList scroll event to prevent feedback loop
       if (this.activeScrollDriver && this.activeScrollDriver !== this.targetList) return;
       if (!this.activeScrollDriver) this.activeScrollDriver = this.targetList;
@@ -1418,6 +1465,7 @@ export class TranslationStudioController {
       if (this.syncScrollRaf) cancelAnimationFrame(this.syncScrollRaf);
       this.syncScrollRaf = requestAnimationFrame(() => {
         this.syncScrollRaf = null;
+        if (Date.now() < this.suppressSyncScrollUntil) return;
         if (!this.sourceList || !this.targetList) return;
         const targetMax = this.targetList.scrollHeight - this.targetList.clientHeight;
         if (targetMax > 0) {
@@ -3002,6 +3050,42 @@ export class TranslationStudioController {
     }
   }
 
+  private scrollActiveSearchMatchesIntoView() {
+    if (this.activeSearchMatchIdx < 0 || this.activeSearchMatchIdx >= this.matchedCueIds.length) {
+      return;
+    }
+    if (typeof document === 'undefined') return;
+    const activeDomKey = this.matchedCueIds[this.activeSearchMatchIdx];
+    const mode = this.state.viewMode;
+    const srcEl = mode !== 'target' ? document.getElementById(`translate-source-cue-${activeDomKey}`) : null;
+    const tgtEl = mode !== 'source' ? document.getElementById(`translate-target-cue-${activeDomKey}`) : null;
+    const visibleSrc = srcEl && srcEl.style?.display !== 'none' ? srcEl : null;
+    const visibleTgt = tgtEl && tgtEl.style?.display !== 'none' ? tgtEl : null;
+
+    if (mode === 'split' && visibleSrc && visibleTgt) {
+      if (this.syncScrollRaf !== null) {
+        if (typeof cancelAnimationFrame === 'function') {
+          cancelAnimationFrame(this.syncScrollRaf);
+        }
+        this.syncScrollRaf = null;
+      }
+      // Suppress ratio-based scroll sync while smooth scrolling settles both panes independently.
+      this.suppressSyncScrollUntil = Date.now() + 700;
+      this.scrollCueIntoView(visibleSrc);
+      this.scrollCueIntoView(visibleTgt);
+      return;
+    }
+
+    const primaryEl = visibleSrc || visibleTgt;
+    if (primaryEl) {
+      const owningList = primaryEl.parentElement === this.targetList
+        ? this.targetList
+        : (primaryEl.parentElement === this.sourceList ? this.sourceList : null);
+      if (owningList) this.setTemporaryScrollDriver(owningList);
+      this.scrollCueIntoView(primaryEl);
+    }
+  }
+
   public stepSearchMatch(delta: 1 | -1) {
     this.flushPendingSearch();
     if (this.matchedCueIds.length === 0) return;
@@ -3015,15 +3099,7 @@ export class TranslationStudioController {
     this.applyActiveSearchMatchClasses();
     const hasAnyCues = this.state.sourceCues.length > 0 || this.state.translatedCues.length > 0;
     this.updateSearchMetaUI(true, this.getSearchTotalForMode(), hasAnyCues);
-
-    const primaryEl = this.getActiveSearchCueElement();
-    if (primaryEl) {
-      const owningList = primaryEl.parentElement === this.targetList
-        ? this.targetList
-        : (primaryEl.parentElement === this.sourceList ? this.sourceList : null);
-      if (owningList) this.setTemporaryScrollDriver(owningList);
-      this.scrollCueIntoView(primaryEl);
-    }
+    this.scrollActiveSearchMatchesIntoView();
   }
 
   private resetSearchState() {
@@ -3095,34 +3171,55 @@ export class TranslationStudioController {
     let cached = this.cueNormCache.get(cue);
     if (!cached) {
       const text = normalizeSearchText(cue.text);
-      const rawMeta = [
-        `#${cue.id}`,
-        cue.startTimeStr || '',
-        cue.endTimeStr || '',
-      ].filter(Boolean).join(' ');
-      const meta = normalizeSearchText(rawMeta);
+      const cueNum = normalizeSearchText(`#${cue.id}`);
+      const rawTime = cue.startTimeStr
+        ? (cue.endTimeStr ? `${cue.startTimeStr} ➔ ${cue.endTimeStr}` : cue.startTimeStr)
+        : '';
+      const timeText = normalizeSearchText(rawTime);
       cached = {
         text,
         textNoSpace: text.replace(/\s+/g, ''),
-        meta,
-        metaNoSpace: meta.replace(/\s+/g, ''),
+        cueNum,
+        timeText,
+        timeTextNoSpace: timeText.replace(/\s+/g, ''),
       };
       this.cueNormCache.set(cue, cached);
     }
     return cached;
   }
 
-  private cueMatchesNormalizedQuery(
-    cue: SubtitleCue | undefined,
+  private classifySearchQuery(normQuery: string) {
+    return {
+      isIdQuery: normQuery.startsWith('#') && normQuery.length >= 2,
+      isTimeQuery: normQuery.includes(':') && normQuery.length >= 2,
+    };
+  }
+
+  private cueMatchesText(
+    entry: ReturnType<TranslationStudioController['getNormalizedCueEntry']>,
     normQuery: string,
     queryNoSpace: string
   ): boolean {
+    if (entry.text.includes(normQuery)) return true;
+    return queryNoSpace.length >= 2 && entry.textNoSpace.includes(queryNoSpace);
+  }
+
+  private cueMatchesNormalizedQuery(
+    cue: SubtitleCue | undefined,
+    normQuery: string,
+    queryNoSpace: string,
+    isIdQuery: boolean,
+    isTimeQuery: boolean
+  ): boolean {
     if (!cue) return false;
     const entry = this.getNormalizedCueEntry(cue);
-    if (entry.text.includes(normQuery)) return true;
-    if (queryNoSpace.length >= 2 && entry.textNoSpace.includes(queryNoSpace)) return true;
-    if (entry.meta.includes(normQuery)) return true;
-    return queryNoSpace.length >= 2 && entry.metaNoSpace.includes(queryNoSpace);
+    if (this.cueMatchesText(entry, normQuery, queryNoSpace)) return true;
+    if (isIdQuery && entry.cueNum.includes(normQuery)) return true;
+    if (isTimeQuery) {
+      if (entry.timeText.includes(normQuery)) return true;
+      if (queryNoSpace.length >= 2 && entry.timeTextNoSpace.includes(queryNoSpace)) return true;
+    }
+    return false;
   }
 
   private updateListSearchEmptyNotice(listEl: HTMLElement | null, show: boolean) {
@@ -3162,7 +3259,11 @@ export class TranslationStudioController {
     listEl: HTMLElement | null,
     cues: SubtitleCue[],
     matchedSet: Set<string> | null,
-    rawQuery: string
+    rawQuery: string,
+    normQuery = '',
+    queryNoSpace = '',
+    isIdQuery = false,
+    isTimeQuery = false
   ): number {
     if (!listEl || typeof listEl.querySelectorAll !== 'function') return 0;
     let visibleCount = 0;
@@ -3190,15 +3291,55 @@ export class TranslationStudioController {
           : '';
         if (matchedSet && isMatch) {
           if (item.dataset?.searchQuery !== rawQuery) {
-            if (textEl) renderHighlightedText(textEl, cue.text, rawQuery);
-            if (numEl) renderHighlightedText(numEl, numText, rawQuery);
-            if (timeEl && timeText) renderHighlightedText(timeEl, timeText, rawQuery);
+            const entry = this.getNormalizedCueEntry(cue);
+            const textMatches = this.cueMatchesText(entry, normQuery, queryNoSpace);
+            const numMatches = isIdQuery && entry.cueNum.includes(normQuery);
+            const timeMatches = isTimeQuery && (
+              entry.timeText.includes(normQuery) ||
+              (queryNoSpace.length >= 2 && entry.timeTextNoSpace.includes(queryNoSpace))
+            );
+            if (textEl) {
+              if (textMatches) {
+                renderHighlightedText(textEl, cue.text, rawQuery);
+                if (item.dataset) item.dataset.searchTextMarked = '1';
+              } else if (item.dataset?.searchTextMarked) {
+                textEl.textContent = cue.text;
+                delete item.dataset.searchTextMarked;
+              }
+            }
+            if (numEl) {
+              if (numMatches) {
+                renderHighlightedText(numEl, numText, rawQuery);
+                if (item.dataset) item.dataset.searchNumMarked = '1';
+              } else if (item.dataset?.searchNumMarked) {
+                numEl.textContent = numText;
+                delete item.dataset.searchNumMarked;
+              }
+            }
+            if (timeEl && timeText) {
+              if (timeMatches) {
+                renderHighlightedText(timeEl, timeText, rawQuery);
+                if (item.dataset) item.dataset.searchTimeMarked = '1';
+              } else if (item.dataset?.searchTimeMarked) {
+                timeEl.textContent = timeText;
+                delete item.dataset.searchTimeMarked;
+              }
+            }
             if (item.dataset) item.dataset.searchQuery = rawQuery;
           }
         } else if (item.dataset?.searchQuery !== undefined) {
-          if (textEl) textEl.textContent = cue.text;
-          if (numEl) numEl.textContent = numText;
-          if (timeEl && timeText) timeEl.textContent = timeText;
+          if (textEl && item.dataset.searchTextMarked) {
+            textEl.textContent = cue.text;
+            delete item.dataset.searchTextMarked;
+          }
+          if (numEl && item.dataset.searchNumMarked) {
+            numEl.textContent = numText;
+            delete item.dataset.searchNumMarked;
+          }
+          if (timeEl && timeText && item.dataset.searchTimeMarked) {
+            timeEl.textContent = timeText;
+            delete item.dataset.searchTimeMarked;
+          }
           delete item.dataset.searchQuery;
         }
       }
@@ -3241,6 +3382,7 @@ export class TranslationStudioController {
         : null;
 
     const queryNoSpace = normalized.replace(/\s+/g, '');
+    const { isIdQuery, isTimeQuery } = this.classifySearchQuery(normalized);
     const matchedIds = new Set<string>();
     const matchedList: string[] = [];
     for (let i = 0; i < totalForMode; i++) {
@@ -3248,13 +3390,13 @@ export class TranslationStudioController {
       const tgtCue = targetCues[i];
       let matched = false;
       if (mode === 'source') {
-        matched = this.cueMatchesNormalizedQuery(srcCue, normalized, queryNoSpace);
+        matched = this.cueMatchesNormalizedQuery(srcCue, normalized, queryNoSpace, isIdQuery, isTimeQuery);
       } else if (mode === 'target') {
-        matched = this.cueMatchesNormalizedQuery(tgtCue, normalized, queryNoSpace);
+        matched = this.cueMatchesNormalizedQuery(tgtCue, normalized, queryNoSpace, isIdQuery, isTimeQuery);
       } else {
         matched =
-          this.cueMatchesNormalizedQuery(srcCue, normalized, queryNoSpace) ||
-          this.cueMatchesNormalizedQuery(tgtCue, normalized, queryNoSpace);
+          this.cueMatchesNormalizedQuery(srcCue, normalized, queryNoSpace, isIdQuery, isTimeQuery) ||
+          this.cueMatchesNormalizedQuery(tgtCue, normalized, queryNoSpace, isIdQuery, isTimeQuery);
       }
       if (matched) {
         const key = String(i + 1);
@@ -3266,8 +3408,12 @@ export class TranslationStudioController {
     this.matchedCueIds = matchedList;
     this.activeSearchMatchIdx = prevActiveDomKey ? matchedList.indexOf(prevActiveDomKey) : -1;
 
-    const sourceVisibleCount = this.syncCueListSearchState(this.sourceList, sourceCues, matchedIds, rawQuery);
-    const targetVisibleCount = this.syncCueListSearchState(this.targetList, targetCues, matchedIds, rawQuery);
+    const sourceVisibleCount = this.syncCueListSearchState(
+      this.sourceList, sourceCues, matchedIds, rawQuery, normalized, queryNoSpace, isIdQuery, isTimeQuery
+    );
+    const targetVisibleCount = this.syncCueListSearchState(
+      this.targetList, targetCues, matchedIds, rawQuery, normalized, queryNoSpace, isIdQuery, isTimeQuery
+    );
 
     this.applyActiveSearchMatchClasses();
 
@@ -3363,9 +3509,8 @@ export class TranslationStudioController {
     }
     this.updateDeckScrollCue();
 
-    const hasAnyCues = this.state.sourceCues.length > 0 || this.state.translatedCues.length > 0;
     if (this.searchInput) {
-      this.searchInput.disabled = !hasAnyCues;
+      this.searchInput.disabled = false;
     }
 
     const hasTranslatedFile = !isBusy && !!this.state.translatedPath;
@@ -4133,11 +4278,17 @@ export class TranslationStudioController {
     this.updatePromptUI();
     this.updateAdvancedTuningUI();
     this.updateCheckpointBannerUI();
+    const prevSourceScroll = this.sourceList?.scrollTop ?? 0;
+    const prevTargetScroll = this.targetList?.scrollTop ?? 0;
     this.renderSourceCues(false);
     this.renderTargetCues(false);
     this.applySearchFilter();
-    if (this.sourceList) this.sourceList.scrollTop = 0;
-    if (this.targetList) this.targetList.scrollTop = 0;
+    if (this.activeSearchMatchIdx >= 0) {
+      this.scrollActiveSearchMatchesIntoView();
+    } else {
+      if (this.sourceList) this.sourceList.scrollTop = prevSourceScroll;
+      if (this.targetList) this.targetList.scrollTop = prevTargetScroll;
+    }
     this.updateActionButtons();
     this.restoreStatusBadge();
     if (this.lblMsg) {

@@ -950,6 +950,7 @@ export class HardsubController {
 
   // Block Subtitle Editor Elements
   private searchInput: HTMLInputElement | null = null;
+  private btnClearSearch: HTMLButtonElement | null = null;
   private subtitleCountBadge: HTMLElement | null = null;
   private subtitleListContainer: HTMLElement | null = null;
   private emptyCueNotice: HTMLElement | null = null;
@@ -1582,6 +1583,7 @@ export class HardsubController {
 
     // Subtitle Editor Block List
     this.searchInput = document.getElementById('hardsub-search-input') as HTMLInputElement;
+    this.btnClearSearch = document.getElementById('btn-clear-hardsub-search') as HTMLButtonElement | null;
     this.subtitleCountBadge = document.getElementById('hardsub-subtitle-count');
     this.subtitleListContainer = document.getElementById('hardsub-subtitle-list');
     this.emptyCueNotice = document.getElementById('hardsub-empty-cue-notice');
@@ -2256,14 +2258,30 @@ export class HardsubController {
     // Subtitle Search Input
     this.on(this.searchInput, 'input', () => {
       if (this.searchInput) applyTextDirection(this.searchInput);
+      const rawVal = this.searchInput?.value ?? '';
+      if (this.btnClearSearch) {
+        this.btnClearSearch.style.display = rawVal.length > 0 ? 'inline-flex' : 'none';
+      }
       // Debounced: a full cue-list rebuild per keystroke is far too heavy for
-      // feature-length subtitle files (1-2k cues).
-      this.searchFilterQuery = this.searchInput!.value.trim().toLowerCase();
-      if (this.searchDebounceTimer) clearTimeout(this.searchDebounceTimer);
+      // feature-length subtitle files (1-2k cues). Clear immediately when empty.
+      this.searchFilterQuery = rawVal.trim().toLowerCase();
+      if (this.searchDebounceTimer) {
+        clearTimeout(this.searchDebounceTimer);
+        this.searchDebounceTimer = null;
+      }
+      if (!this.searchFilterQuery) {
+        this.renderSubtitleCards();
+        return;
+      }
       this.searchDebounceTimer = setTimeout(() => {
         this.searchDebounceTimer = null;
         this.renderSubtitleCards();
       }, 250);
+    });
+    this.on(this.btnClearSearch, 'click', () => {
+      this.resetSearchFilter();
+      this.renderSubtitleCards();
+      this.searchInput?.focus();
     });
 
     // Start Hardsub Button
@@ -4795,6 +4813,9 @@ export class HardsubController {
       this.searchDebounceTimer = null;
     }
     this.searchFilterQuery = '';
+    if (this.btnClearSearch) {
+      this.btnClearSearch.style.display = 'none';
+    }
     if (this.searchInput) {
       this.searchInput.value = '';
       clearContentDirection(this.searchInput);

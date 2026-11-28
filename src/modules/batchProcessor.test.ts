@@ -1355,10 +1355,17 @@ describe('batchProcessor module', () => {
 
       const queueBody = { innerHTML: '<div class="batch-queue-card">Stale Card</div>' };
       const countChip = { textContent: '2' };
+      const searchInput = { value: 'abc' };
+      const clearSearchBtn = { style: { display: 'inline-flex' } };
+      const applyDirSpy = vi.fn();
+      const prevApplyDir = (window as any).applyDynamicDirection;
+      (window as any).applyDynamicDirection = applyDirSpy;
       (globalThis as any).document = {
         getElementById: (id: string) => {
           if (id === 'batch-queue-body') return queueBody;
           if (id === 'lbl-batch-count') return countChip;
+          if (id === 'transcript-search') return searchInput;
+          if (id === 'btn-clear-transcript-search') return clearSearchBtn;
           return null;
         },
         querySelector: () => null,
@@ -1382,6 +1389,9 @@ describe('batchProcessor module', () => {
 
         expect(queueBody.innerHTML).toBe('');
         expect(countChip.textContent).toBe('0');
+        expect(searchInput.value).toBe('');
+        expect(clearSearchBtn.style.display).toBe('none');
+        expect(applyDirSpy).toHaveBeenCalledWith(searchInput);
 
         resolveSessionJson(
           JSON.stringify({
@@ -1399,6 +1409,7 @@ describe('batchProcessor module', () => {
       } finally {
         (window as any).loadMediaIntoCompanionPlayer = prevLoad;
         (window as any).invoke = prevInvoke;
+        (window as any).applyDynamicDirection = prevApplyDir;
         (globalThis as any).document = prevDoc;
       }
     });

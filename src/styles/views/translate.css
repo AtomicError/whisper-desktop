@@ -1073,7 +1073,7 @@
   height: 100%;
   flex: 1;
   min-height: 0;
-  padding: 14px;
+  padding: 16px 18px;
   border-radius: 12px;
   overflow: hidden;
 }
@@ -1253,71 +1253,16 @@
   }
 }
 
-/* Subtitle Cue Search Bar */
+/* Subtitle Cue Search Bar (Extends shared .app-search-box) */
 .translate-search-bar {
-  display: flex;
-  align-items: center;
+  height: 42px;
+  min-height: 42px;
   gap: 6px;
-  width: 100%;
-  height: 32px;
-  min-height: 32px;
-  padding-inline-start: 10px;
-  padding-inline-end: 6px;
-  margin-bottom: 10px;
-  background: var(--bg-input);
-  border: 1px solid var(--border-glass);
-  border-radius: var(--radius-md, 8px);
-  box-sizing: border-box;
-  flex-shrink: 0;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease, opacity 0.15s ease;
-}
-
-.translate-search-bar:focus-within {
-  border-color: var(--color-royal-blue);
-  box-shadow: 0 0 10px rgba(var(--color-royal-blue-rgb), 0.15);
-}
-
-.translate-search-bar:has(.translate-search-input:disabled) {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.translate-search-icon {
-  color: var(--color-text-dim);
-  pointer-events: none;
-  flex-shrink: 0;
-  transition: color 0.15s ease;
-}
-
-.translate-search-bar:focus-within .translate-search-icon {
-  color: var(--color-royal-blue);
+  margin-bottom: 12px;
 }
 
 .translate-search-bar .translate-search-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  width: auto;
-  height: 100%;
-  min-height: 0;
-  padding: 0;
-  margin: 0;
-  border: none;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  font-size: 0.8rem;
-  line-height: 1.4;
-}
-
-.translate-search-bar .translate-search-input:focus {
-  outline: none;
-  border: none;
-  box-shadow: none;
-}
-
-.translate-search-bar .translate-search-input:disabled {
-  cursor: not-allowed;
-  opacity: 1;
+  font-size: 0.85rem;
 }
 
 .translate-search-meta {
@@ -1330,12 +1275,13 @@
 .translate-search-count {
   font-family: 'Inter', var(--font-mono), var(--font-sans);
   font-variant-numeric: tabular-nums;
-  font-size: 0.7rem;
+  unicode-bidi: isolate;
+  font-size: 0.72rem;
   font-weight: 600;
   color: var(--color-text-muted);
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  padding: 1px 6px;
+  padding: 2px 7px;
   border-radius: var(--radius-xs, 4px);
   line-height: 1.3;
   white-space: nowrap;
@@ -1359,61 +1305,30 @@
   border: 0;
 }
 
-.translate-search-nav-btn,
-.translate-search-clear-btn {
+.translate-search-nav-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: var(--radius-xs, 4px);
+  border-radius: var(--radius-sm, 6px);
   background: transparent;
   color: var(--color-text-muted);
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
-.translate-search-nav-btn:hover,
-.translate-search-clear-btn:hover {
+.translate-search-nav-btn:hover {
   background: rgba(255, 255, 255, 0.08);
   color: var(--color-text);
   border-color: rgba(255, 255, 255, 0.12);
 }
 
-.translate-search-nav-btn:focus-visible,
-.translate-search-clear-btn:focus-visible {
+.translate-search-nav-btn:focus-visible {
   outline: 2px solid var(--color-royal-blue);
   outline-offset: 1px;
-}
-
-html[dir="rtl"] #translate-search-input:not([dir="ltr"]),
-.rtl-layout #translate-search-input:not([dir="ltr"]) {
-  direction: rtl;
-  text-align: start;
-  unicode-bidi: normal;
-}
-
-html[dir="rtl"] #translate-search-input::placeholder,
-.rtl-layout #translate-search-input::placeholder {
-  direction: rtl;
-  text-align: start;
-}
-
-html[dir="rtl"] #translate-search-input[dir="ltr"],
-.rtl-layout #translate-search-input[dir="ltr"],
-#translate-search-input[dir="ltr"] {
-  direction: ltr;
-  text-align: start;
-  unicode-bidi: plaintext;
-}
-
-html:not([dir="rtl"]) #translate-search-input[dir="rtl"],
-#translate-search-input[dir="rtl"] {
-  direction: rtl;
-  text-align: start;
-  unicode-bidi: plaintext;
 }
 
 .translate-search-mark {

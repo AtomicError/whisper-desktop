@@ -322,68 +322,38 @@ export function setupVerticalTabKeyboardNavigation(): void {
   setupTablistKeyboardNavigation('.provider-tab-btn', 'horizontal');
 }
 
+function bindSearchInputEscape(inputId: string, clearFnName?: string): void {
+  const input = document.getElementById(inputId) as (HTMLInputElement & { _hasSearchEscListener?: boolean }) | null;
+  if (!input || input._hasSearchEscListener) return;
+  input._hasSearchEscListener = true;
+  input.addEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.isComposing || e.key !== 'Escape') return;
+    if (input.value) {
+      e.preventDefault();
+      e.stopPropagation();
+      const win = typeof window !== 'undefined' ? (window as any) : null;
+      if (clearFnName && win && typeof win[clearFnName] === 'function') {
+        win[clearFnName]();
+      } else {
+        input.value = '';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    } else {
+      input.blur();
+    }
+  });
+}
+
 /**
  * Global search shortcuts (Escape clears search, '/' or Ctrl+F focuses search in active view)
  */
 export function setupSearchShortcuts(): void {
-  const settingsSearchInput = document.getElementById('settings-search-input') as (HTMLInputElement & { _hasSearchEscListener?: boolean }) | null;
-  if (settingsSearchInput && !settingsSearchInput._hasSearchEscListener) {
-    settingsSearchInput._hasSearchEscListener = true;
-    settingsSearchInput.addEventListener('keydown', (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (typeof window !== 'undefined' && typeof (window as any).clearSettingsSearch === 'function') {
-          (window as any).clearSettingsSearch();
-        }
-      }
-    });
-  }
-
-  const modelSearchInput = document.getElementById('model-search') as (HTMLInputElement & { _hasSearchEscListener?: boolean }) | null;
-  if (modelSearchInput && !modelSearchInput._hasSearchEscListener) {
-    modelSearchInput._hasSearchEscListener = true;
-    modelSearchInput.addEventListener('keydown', (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (modelSearchInput.value) {
-          e.preventDefault();
-          if (typeof window !== 'undefined' && typeof (window as any).clearModelSearch === 'function') {
-            (window as any).clearModelSearch();
-          }
-        } else {
-          modelSearchInput.blur();
-        }
-      }
-    });
-  }
-
-  const hardsubSearchInput = document.getElementById('hardsub-search-input') as (HTMLInputElement & { _hasSearchEscListener?: boolean }) | null;
-  if (hardsubSearchInput && !hardsubSearchInput._hasSearchEscListener) {
-    hardsubSearchInput._hasSearchEscListener = true;
-    hardsubSearchInput.addEventListener('keydown', (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (hardsubSearchInput.value) {
-          e.preventDefault();
-          hardsubSearchInput.value = '';
-          hardsubSearchInput.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-        hardsubSearchInput.blur();
-      }
-    });
-  }
-
-  const logSearchInput = document.getElementById('log-search') as (HTMLInputElement & { _hasSearchEscListener?: boolean }) | null;
-  if (logSearchInput && !logSearchInput._hasSearchEscListener) {
-    logSearchInput._hasSearchEscListener = true;
-    logSearchInput.addEventListener('keydown', (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (logSearchInput.value) {
-          e.preventDefault();
-          logSearchInput.value = '';
-          logSearchInput.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-        logSearchInput.blur();
-      }
-    });
-  }
+  bindSearchInputEscape('settings-search-input', 'clearSettingsSearch');
+  bindSearchInputEscape('model-search', 'clearModelSearch');
+  bindSearchInputEscape('mgr-models-search', 'clearModelsSearch');
+  bindSearchInputEscape('transcript-search', 'clearTranscriptSearch');
+  bindSearchInputEscape('hardsub-search-input');
+  bindSearchInputEscape('log-search', 'clearLogSearch');
 
   document.addEventListener('keydown', (e: KeyboardEvent) => {
     const target = e.target as HTMLElement | null;
