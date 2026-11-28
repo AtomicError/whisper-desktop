@@ -350,7 +350,7 @@ function stripAssVectorDrawingsAndTags(raw: string): string {
     if (!drawingMode && match.index > lastIndex) {
       result += raw.substring(lastIndex, match.index);
     }
-    const commands = match[0].substring(1, match[0].length - 1).split('\\');
+    const commands = match[0].substring(1, match[0].length - 1).split('\\').slice(1);
     for (const rawCmd of commands) {
       const pMatch = /^p(\d+)$/i.exec(rawCmd.trim());
       if (pMatch) {
@@ -589,7 +589,7 @@ interface TextSpan {
   color: string;
 }
 
-const TAG_REGEX = /<\/?(?:i|b|u|font)\b[^>]*>|\{\\an[1-9]\}|\{\\[^}]+\}/gi;
+const TAG_REGEX = /<\/?(?:i|b|u|font)\b[^>]*>|\{\\[^}]+\}/gi;
 
 const CSS_NAMED_HEX_COLORS: Record<string, string> = {
   black: '#000000',
@@ -709,7 +709,7 @@ function parseLineToSpansWithState(
         const boldMatch = /^b(\d*)$/.exec(lowerCmd);
         if (anMatch) {
           alignmentOverride = parseInt(anMatch[1], 10);
-        } else if (lowerCmd === 'r' || /^r[A-Z0-9_\s-]/.test(cmd)) {
+        } else if (lowerCmd.startsWith('r')) {
           state.bold = state.defaultBold;
           state.italic = state.defaultItalic;
           state.underline = false;

@@ -3935,24 +3935,22 @@ describe('hardsub output directory management', () => {
       expect(fallbackHint.textContent).toBe('');
     });
 
-    it('strips ASS vector drawings and empty cues, resets {\\c}/{\\r} and supports numeric {\\b700}, handles mixed RTL+LTR spans and W7 digits in ASS, and passes effective font on fallback export', async () => {
-      const { internal } = fixture();
-
-      // 1. ASS parser skips {\p1}...{\p0} vector drawing lines and tag-only empty dialogues, and accepts lowercase dialogue:
+    it('strips ASS vector drawings, combined {\\an7\\p1}, plain {p1} comments, and tag-only dialogues', () => {
       const assParsed = parseSubtitleContentFn(
         [
           '[Events]',
           'Dialogue: 0,0:00:00.00,0:00:02.00,BoxStyle,,0,0,0,,{\\an7}{\\pos(10,20)}{\\p1}m 0 0 l 100 0 l 100 50 l 0 50{\\p0}',
           'Dialogue: 0,0:00:00.00,0:00:02.00,Default,,0,0,0,,{\\pos(10,20)}',
-          'dialogue: 1,0:00:01.00,0:00:03.00,Default,,0,0,0,,Hello {\\p1}m 0 0 l 10 10{\\p0}World',
+          'dialogue: 1,0:00:01.00,0:00:03.00,Default,,0,0,0,,Hello {\\an7\\p1}m 0 0 l 10 10{\\p0}{p1}World',
         ].join('\n'),
         'ass',
       );
       expect(assParsed).toHaveLength(1);
       expect(assParsed[0].text).toBe('Hello World');
+    });
 
-      // 2. {\c} resets to base default color after multiple ASS color overrides, {\r} resets all styles,
-      //    {\b700}/{\b400} set bold weight, invalid {\an10} is ignored, and mixed RTL+LTR spans stay in reading order
+    it('resets {\\c}, {\\r}, and named {\\rstyle} tags, handles numeric {\\b700}/{\\b400} and {\\an1..9}, and keeps mixed RTL/LTR reading order', () => {
+      const { internal } = fixture();
       (internal as any).sourceInfo = { width: 1920, height: 1080, displayWidth: 1920, displayHeight: 1080, durationSec: 10, videoStreamIndex: 0, audioStreamIndex: 1, startTimeSec: 0 };
       (internal as any).fontMetrics = { scale: 0, ascentRatio: 0.629, descentRatio: 0.371 }; // Guard invalid 0 scale
       (internal.state as any).fontName = 'Vazirmatn';
@@ -3962,35 +3960,71 @@ describe('hardsub output directory management', () => {
       (internal.state as any).alignment = 2;
       (internal as any).subtitleCues = [
         { id: 1, startMs: 0, endMs: 2000, startTimeStr: '00:00:00,000', endTimeStr: '00:00:02,000', text: '{\\c&H0000FF&}Red {\\c&H00FF00&}Green {\\c}Default' },
-        { id: 2, startMs: 2000, endMs: 4000, startTimeStr: '00:00:02,000', endTimeStr: '00:00:04,000', text: '{\\b700\\i1\\u1\\c&H0000FF&}Styled{\\r}Normal{\\b400}Light' },
+        { id: 2, startMs: 2000, endMs: 4000, startTimeStr: '00:00:02,000', endTimeStr: '00:00:04,000', text: '{\\b700\\i1\\u1\\c&H0000FF&}Styled{\\r}Normal{\\b400}Light{\\i1\\c&H00FF00&}Tint{\\rdefault}Reset{\\b1\\c&HFF0000&}A{\\r*Default}B{\\i1}C{\\rزیرنویس}D' },
         { id: 3, startMs: 4000, endMs: 6000, startTimeStr: '00:00:04,000', endTimeStr: '00:00:06,000', text: '{\\an10}<b>توجه:</b> API فارسی است.' },
         { id: 4, startMs: 6000, endMs: 8000, startTimeStr: '00:00:06,000', endTimeStr: '00:00:08,000', text: 'نسخه <b>Beta</b> <i>2.0</i> منتشر شد' },
       ];
+
       const ass = (internal as any).generateAssContent();
       expect(ass).not.toContain('Infinity');
       expect(ass).not.toContain('NaN');
       const dialogues = ass.split('\n').filter((line: string) => line.startsWith('Dialogue: 1,'));
       expect(dialogues).toHaveLength(4);
+
       // Cue 1: Default resets to FFFFFF (not red 0000FF)
       expect(dialogues[0]).toContain('\\c&H0000FF&}Red ');
       expect(dialogues[0]).toContain('\\c&H00FF00&}Green ');
       expect(dialogues[0]).toContain('\\c&HFFFFFF&}Default');
-      // Cue 2: {\b700} sets \b1, {\r} resets to \b0\i0\u0\c&HFFFFFF&
+
+      // Cue 2: {\b700} sets \b1; {\r}, {\rdefault}, {\r*Default}, and {\rزیرنویس} all reset to \b0\i0\u0\c&HFFFFFF&
       expect(dialogues[1]).toContain('{\\b1\\i1\\u1\\c&H0000FF&}Styled');
       expect(dialogues[1]).toContain('{\\b0\\i0\\u0\\c&HFFFFFF&}NormalLight');
+      expect(dialogues[1]).toContain('{\\b0\\i1\\u0\\c&H00FF00&}Tint{\\b0\\i0\\u0\\c&HFFFFFF&}Reset');
+      expect(dialogues[1]).toContain('{\\b1\\i0\\u0\\c&HFF0000&}A{\\b0\\i0\\u0\\c&HFFFFFF&}B{\\b0\\i1\\u0\\c&HFFFFFF&}C{\\b0\\i0\\u0\\c&HFFFFFF&}D');
+
       // Cue 3: invalid {\an10} ignored (alignment stays bottom-center -> dialogue \an8),
       //        and visual L-to-R order is " فارسی است." -> "API" -> " " -> "توجه:"
       expect(dialogues[2]).toContain('{\\an8}');
+      expect(dialogues[2]).not.toContain('an10');
       expect(dialogues[2].indexOf('فارسی است.')).toBeGreaterThan(-1);
       expect(dialogues[2].indexOf('فارسی است.')).toBeLessThan(dialogues[2].indexOf('API'));
       expect(dialogues[2].indexOf('API')).toBeLessThan(dialogues[2].indexOf('توجه:'));
+
       // Cue 4: Beta appears before 2.0 in visual L-to-R order (W7)
+      expect(dialogues[3].indexOf('منتشر شد')).toBeGreaterThan(-1);
       expect(dialogues[3].indexOf('منتشر شد')).toBeLessThan(dialogues[3].indexOf('Beta'));
       expect(dialogues[3].indexOf('Beta')).toBeLessThan(dialogues[3].indexOf('2.0'));
       expect(dialogues[3].indexOf('2.0')).toBeLessThan(dialogues[3].indexOf('نسخه'));
+    });
 
-      // 3. startHardsub sends effective font (Vazirmatn) even if temp ASS write fails and Rust falls back to force_style
+    it('restores non-default base bold, italic, and primary color on {\\rDefault}', () => {
+      const { internal } = fixture();
+      (internal as any).sourceInfo = { width: 1920, height: 1080, displayWidth: 1920, displayHeight: 1080, durationSec: 10, videoStreamIndex: 0, audioStreamIndex: 1, startTimeSec: 0 };
+      (internal as any).fontMetrics = { scale: 0.5851, ascentRatio: 0.629, descentRatio: 0.371 };
+      (internal.state as any).fontName = 'Vazirmatn';
+      (internal.state as any).primaryColor = '#FFD700';
+      (internal.state as any).bold = true;
+      (internal.state as any).italic = true;
+      (internal.state as any).alignment = 2;
+      (internal as any).subtitleCues = [
+        { id: 1, startMs: 0, endMs: 1000, startTimeStr: '00:00:00,000', endTimeStr: '00:00:01,000', text: '{\\b0\\i0\\u1\\c&H0000FF&}Off{\\rDefault}Base' },
+      ];
+
+      const nonDefaultAss = (internal as any).generateAssContent();
+      const nonDefaultDialogues = nonDefaultAss.split('\n').filter((line: string) => line.startsWith('Dialogue: 1,'));
+      expect(nonDefaultDialogues).toHaveLength(1);
+      expect(nonDefaultDialogues[0]).toContain('{\\b0\\i0\\u1\\c&H0000FF&}Off{\\b1\\i1\\u0\\c&H00D7FF&}Base');
+    });
+
+    it('passes effective font and original subtitlePath to start_hardsub_task when temp ASS write fails', async () => {
+      const { internal } = fixture();
+      const attemptedWrites: string[] = [];
       let submittedFontName = '';
+      let submittedSubtitlePath = '';
+      (internal as any).sourceInfo = { width: 1920, height: 1080, displayWidth: 1920, displayHeight: 1080, durationSec: 5, videoStreamIndex: 0, audioStreamIndex: 1, startTimeSec: 0 };
+      (internal as any).subtitleCues = [
+        { id: 1, startMs: 0, endMs: 2000, startTimeStr: '00:00:00,000', endTimeStr: '00:00:02,000', text: 'سلام دنیای فارسی' },
+      ];
       (internal.state as any).videoPath = '/clip.mp4';
       (internal.state as any).subtitlePath = '/fa.srt';
       (internal.state as any).fontName = 'Inter';
@@ -3998,21 +4032,27 @@ describe('hardsub output directory management', () => {
       const subPathInput = new Control();
       subPathInput.value = '/fa.srt';
       (internal as any).subtitlePathInput = subPathInput;
+
       invoke.mockImplementation((command: string, args?: any) => {
         if (command === 'get_font_render_scale') {
           return Promise.resolve({ scale: 0.5851, ascentRatio: 0.629, descentRatio: 0.371 });
         }
         if (command === 'write_text_file_content') {
+          attemptedWrites.push(args?.filePath ?? '');
           return Promise.reject(new Error('disk readonly'));
         }
         if (command === 'start_hardsub_task') {
           submittedFontName = args?.settings?.fontName ?? '';
+          submittedSubtitlePath = args?.settings?.subtitlePath ?? '';
           return Promise.resolve({ outputPath: '/clip_hardsub.mp4', durationMs: 100, outputSizeMb: 1.0 });
         }
         return Promise.resolve(undefined);
       });
+
       await (internal as any).startHardsub();
+      expect(attemptedWrites).toContain('/clip.temp.ass');
       expect(submittedFontName).toBe('Vazirmatn');
+      expect(submittedSubtitlePath).toBe('/fa.srt');
     });
   });
 });
