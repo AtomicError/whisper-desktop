@@ -4236,11 +4236,15 @@ describe('Phase 2 Translation Setup parity controls', () => {
       nextBtn.dispatchEvent({ type: 'click' });
       nextBtn.dispatchEvent({ type: 'click' });
 
-      // refreshLocalization preserves active match highlight and live region text
+      // refreshLocalization preserves active match highlight, live region text, and manual scrollTop
+      sourceList.scrollTop = 310;
+      targetList.scrollTop = 275;
       controller.refreshLocalization();
       const refreshedSrcItems = sourceList.querySelectorAll('.translate-cue-item');
       expect(refreshedSrcItems[2].classList.contains('search-active')).toBe(true);
       expect(searchLive.textContent.length).toBeGreaterThan(0);
+      expect(sourceList.scrollTop).toBe(310);
+      expect(targetList.scrollTop).toBe(275);
 
       // refreshLocalization preserves scrollTop when no active search match is selected
       controller.setSearchQuery('');
@@ -4249,6 +4253,34 @@ describe('Phase 2 Translation Setup parity controls', () => {
       controller.refreshLocalization();
       expect(sourceList.scrollTop).toBe(240);
       expect(targetList.scrollTop).toBe(180);
+
+      // Pressing Enter on a cue item while a 90ms debounce timer is pending flushes and steps immediately
+      vi.useFakeTimers();
+      try {
+        searchInput.value = 'alpha';
+        searchInput.dispatchEvent({ type: 'input' });
+        const pendingCueItems = sourceList.querySelectorAll('.translate-cue-item');
+        sourceList.dispatchEvent({
+          type: 'keydown',
+          key: 'Enter',
+          defaultPrevented: false,
+          isComposing: false,
+          ctrlKey: false,
+          metaKey: false,
+          altKey: false,
+          shiftKey: false,
+          target: pendingCueItems[0],
+          preventDefault: vi.fn(),
+        });
+        const flushedItems = sourceList.querySelectorAll('.translate-cue-item');
+        expect(flushedItems.map((el: any) => el.style.display)).toEqual(['', 'none', '']);
+        expect(flushedItems[0].classList.contains('search-active')).toBe(true);
+        expect(flushedItems[0].focus).toHaveBeenCalledWith({ preventScroll: true });
+        vi.advanceTimersByTime(100);
+        expect(flushedItems[0].classList.contains('search-active')).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
 
       // Clicking Next while a 90ms debounce timer is pending flushes query immediately and steps accurately
       vi.useFakeTimers();
@@ -4268,6 +4300,7 @@ describe('Phase 2 Translation Setup parity controls', () => {
       // Restore 'alpha' query for cue-list keyboard navigation assertions below
       controller.setSearchQuery('alpha');
       const alphaSrcItems = sourceList.querySelectorAll('.translate-cue-item');
+      alphaSrcItems.forEach((el: any) => el.focus.mockClear());
 
       const makeNavKey = (key: string, target: any) => ({
         type: 'keydown',

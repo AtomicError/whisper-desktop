@@ -13,7 +13,7 @@ import { formatTokensShort } from './i18n/formatters';
 import { copyToClipboard, openFileInEditor } from './modules/nativeWindow';
 import { hardsubController } from './hardsub';
 import { readProviders, writeProviders, isModelIdMatch, isModelReasoningSupported, type ProviderConfig, type ModelObject } from './modules/providerHelpers';
-import { matchesNormalizedSearch, normalizeSearchText, renderHighlightedText } from './modules/searchHelpers';
+import { normalizeSearchText, renderHighlightedText } from './modules/searchHelpers';
 import {
   clampIntSettingValue,
   clampFloatSettingValue,
@@ -1327,19 +1327,22 @@ export class TranslationStudioController {
         return;
       }
 
-      if (e.key === 'Enter' && normalizeSearchText(this.searchQuery).length > 0 && this.matchedCueIds.length > 0) {
-        e.preventDefault();
-        const originatedInTarget = target.parentElement === this.targetList;
-        this.stepSearchMatch(e.shiftKey ? -1 : 1);
-        const activeDomKey = this.matchedCueIds[this.activeSearchMatchIdx];
-        const samePaneEl = activeDomKey && typeof document !== 'undefined'
-          ? document.getElementById(`${originatedInTarget ? 'translate-target-cue' : 'translate-source-cue'}-${activeDomKey}`)
-          : null;
-        const focusTarget = (samePaneEl && samePaneEl.style?.display !== 'none')
-          ? samePaneEl
-          : this.getActiveSearchCueElement();
-        focusTarget?.focus?.({ preventScroll: true });
-        return;
+      if (e.key === 'Enter' && normalizeSearchText(this.searchQuery).length > 0) {
+        this.flushPendingSearch();
+        if (this.matchedCueIds.length > 0) {
+          e.preventDefault();
+          const originatedInTarget = target.parentElement === this.targetList;
+          this.stepSearchMatch(e.shiftKey ? -1 : 1);
+          const activeDomKey = this.matchedCueIds[this.activeSearchMatchIdx];
+          const samePaneEl = activeDomKey && typeof document !== 'undefined'
+            ? document.getElementById(`${originatedInTarget ? 'translate-target-cue' : 'translate-source-cue'}-${activeDomKey}`)
+            : null;
+          const focusTarget = (samePaneEl && samePaneEl.style?.display !== 'none')
+            ? samePaneEl
+            : this.getActiveSearchCueElement();
+          focusTarget?.focus?.({ preventScroll: true });
+          return;
+        }
       }
 
       if (e.shiftKey) return;
@@ -4283,12 +4286,9 @@ export class TranslationStudioController {
     this.renderSourceCues(false);
     this.renderTargetCues(false);
     this.applySearchFilter();
-    if (this.activeSearchMatchIdx >= 0) {
-      this.scrollActiveSearchMatchesIntoView();
-    } else {
-      if (this.sourceList) this.sourceList.scrollTop = prevSourceScroll;
-      if (this.targetList) this.targetList.scrollTop = prevTargetScroll;
-    }
+    this.suppressSyncScrollUntil = Date.now() + 100;
+    if (this.sourceList) this.sourceList.scrollTop = prevSourceScroll;
+    if (this.targetList) this.targetList.scrollTop = prevTargetScroll;
     this.updateActionButtons();
     this.restoreStatusBadge();
     if (this.lblMsg) {
