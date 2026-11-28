@@ -1,5 +1,10 @@
 /**
- * Line layout for the subtitle preview and the burn-in script.
+ * Unified subtitle layout engine shared by the Canvas preview and the ASS burn-in script.
+ *
+ * Both preview and export execute in the same high-precision coordinate space
+ * (`ASS_PLAY_RES_Y = 1152`, 4× the logical 288p style units) so line wrapping, balanced
+ * breaks, orientation-aware safe margins, box padding, and vertical clamping are
+ * geometrically identical between what the user sees and what FFmpeg/libass burns.
  *
  * The preview draws a cue line run by run, because each style run needs its own font,
  * colour and outline and a canvas can only set those per `fillText` call. Laying those
@@ -16,6 +21,75 @@
  * closes that gap, and it is deliberately conditional, because the two cases need
  * opposite handling.
  */
+
+export const LOGICAL_PLAY_RES_Y = 288;
+export const ASS_RES_MULTIPLIER = 4;
+export const ASS_PLAY_RES_Y = LOGICAL_PLAY_RES_Y * ASS_RES_MULTIPLIER;
+
+export type VideoOrientation = 'portrait' | 'square' | 'landscape';
+
+export interface FontMetricsData {
+  scale: number;
+  ascentRatio: number;
+  descentRatio: number;
+}
+
+export interface ScriptResolution {
+  width: number;
+  height: number;
+  aspect: number;
+  orientation: VideoOrientation;
+  scaleFactor: number;
+}
+
+/**
+ * Classifies video orientation from its display aspect ratio.
+ */
+export function classifyVideoOrientation(width: number, height: number): VideoOrientation {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    return 'landscape';
+  }
+  const aspect = width / height;
+  if (aspect < 0.85) return 'portrait';
+  if (aspect <= 1.15) return 'square';
+  return 'landscape';
+}
+
+/**
+ * Returns the automatic per-side horizontal safe margin ratio (fraction of frame width)
+ * tailored to video orientation:
+ * - Portrait (9:16, 4:5, etc.): 4% per side (92% max outer box width, maximizes readable line length)
+ * - Square (1:1): 4.5% per side (91% max outer box width)
+ * - Landscape (16:9, 21:9, etc.): 5% per side (90% max outer box width)
+ */
+export function getOrientationSafeMarginRatio(width: number, height: number): number {
+  const orientation = classifyVideoOrientation(width, height);
+  if (orientation === 'portrait') return 0.04;
+  if (orientation === 'square') return 0.045;
+  return 0.05;
+}
+
+/**
+ * Computes the shared script coordinate space dimensions for a given video display geometry.
+ */
+export function getScriptResolution(
+  videoWidth: number,
+  videoHeight: number,
+  targetHeight: number = ASS_PLAY_RES_Y,
+): ScriptResolution {
+  const safeW = Number.isFinite(videoWidth) && videoWidth > 0 ? videoWidth : 16;
+  const safeH = Number.isFinite(videoHeight) && videoHeight > 0 ? videoHeight : 9;
+  const aspect = safeW / safeH;
+  const height = Math.max(1, Math.round(targetHeight));
+  const width = Math.max(1, Math.round(height * aspect));
+  return {
+    width,
+    height,
+    aspect,
+    orientation: classifyVideoOrientation(safeW, safeH),
+    scaleFactor: height / LOGICAL_PLAY_RES_Y,
+  };
+}
 
 /**
  * Left edge of every run on a line, in logical (not visual) order.
@@ -52,21 +126,6 @@ export function spanOrigins(
 /**
  * The order the runs of one cue line must be written into the ASS script, so that what
  * libass burns matches what the preview draws.
- *
- * libass splits the line into runs at style changes — not at tag blocks — and resolves
- * each run on its own, placing the runs in the order written. The two halves of that
- * behaviour pull in opposite directions:
- *
- *  - A line whose runs all share one style stays a single run, and libass reorders that
- *    run as a whole — so the runs must stay in logical order. Writing them in visual
- *    order would hand libass a mirrored line and mirror it back on screen.
- *  - A line whose runs differ in style keeps them apart and lays them out in the order
- *    written — so those have to be written in visual order, or the burn is mirrored, as
- *    the preview never is.
- *
- * Left-to-right lines are unaffected: their visual and logical order are the same.
- * `styleKey` identifies a run's style; runs that differ in any part of it are runs libass
- * lays out separately.
  */
 export function assRunOrder<T>(
   runs: T[],
@@ -81,14 +140,6 @@ export function assRunOrder<T>(
 /**
  * Protects neutral punctuation (., !, ?, :, -, (), quotes, etc.) at span boundaries in RTL text
  * by anchoring them with Unicode Right-to-Left Marks (\u200F).
- *
- * In Unicode Bidirectional Algorithm (UAX #9), neutral punctuation characters at the edge
- * of an RTL run inherit the base direction of the paragraph (which defaults to LTR in
- * libass and standard renderers). This causes a trailing period in "شما می‌شود." to jump
- * to the far right, rendering erroneously as ".شما می‌شود". Anchoring with \u200F
- * enforces RTL resolution so the punctuation remains visually on the left where it belongs.
- *
- * LTR text is returned completely untouched.
  */
 export function protectRtlPunctuation(text: string, direction: 'rtl' | 'ltr'): string {
   if (direction !== 'rtl' || !text) return text;
@@ -102,6 +153,184 @@ export function protectRtlPunctuation(text: string, direction: 'rtl' | 'ltr'): s
   return res;
 }
 
+export interface OpticalFontMetrics {
+  /** Exact libass GDI cell ascent (usWinAscent) used for `{\an8}{\pos(X, baseline - libassAscent)}`. */
+  libassAscent: number;
+  /** Exact libass GDI cell descent (usWinDescent). */
+  libassDescent: number;
+  /** Balanced optical glyph ascent above baseline used for symmetrical background boxes & vertical bounds. */
+  visualAscent: number;
+  /** Balanced optical glyph descent below baseline used for symmetrical background boxes & vertical bounds. */
+  visualDescent: number;
+  /** Baseline-to-baseline line height. */
+  lineHeight: number;
+}
+
+/**
+ * Computes both libass GDI cell metrics (for exact baseline alignment in FFmpeg) and
+ * optically balanced glyph metrics (so fonts with tall OpenType diacritic headroom
+ * like Inter or Vazirmatn still produce crisp, symmetrical background boxes).
+ */
+export function computeOpticalFontMetrics(
+  fontSize: number,
+  fontMetrics: FontMetricsData,
+  isArabicScript: boolean = false,
+): OpticalFontMetrics {
+  const safeScale = fontMetrics.scale > 0 && Number.isFinite(fontMetrics.scale) ? fontMetrics.scale : 1;
+  const totalFontHeight = fontSize / safeScale;
+  const libassAscent = totalFontHeight * fontMetrics.ascentRatio;
+  const libassDescent = totalFontHeight * fontMetrics.descentRatio;
+
+  const maxVisualAscent = fontSize * (isArabicScript ? 0.88 : 0.85);
+  const minVisualAscent = fontSize * 0.72;
+  const visualAscent = Math.max(minVisualAscent, Math.min(libassAscent, maxVisualAscent));
+
+  const maxVisualDescent = fontSize * (isArabicScript ? 0.38 : 0.28);
+  const minVisualDescent = fontSize * (isArabicScript ? 0.28 : 0.22);
+  const visualDescent = Math.max(minVisualDescent, Math.min(libassDescent, maxVisualDescent));
+
+  const lineHeight = fontSize * (isArabicScript ? 1.42 : 1.35);
+
+  return {
+    libassAscent,
+    libassDescent,
+    visualAscent,
+    visualDescent,
+    lineHeight,
+  };
+}
+
+export interface SubtitleBoxPaddingInput {
+  fontSize: number;
+  bgBoxRadius: number;
+  outlineSize?: number;
+  scaleFactor?: number;
+  maxBoxWidth?: number;
+  frameHeight?: number;
+}
+
+export interface SubtitleBoxPadding {
+  paddingH: number;
+  paddingV: number;
+  radius: number;
+}
+
+/**
+ * Computes proportional horizontal and vertical box padding that scales naturally with
+ * font size, outline stroke width, and corner radius while capping horizontal padding
+ * on narrow portrait frames so text retains ample readable width.
+ */
+export function calculateSubtitleBoxPadding(input: SubtitleBoxPaddingInput): SubtitleBoxPadding {
+  const scale = input.scaleFactor ?? 1;
+  const fontSize = Math.max(1, input.fontSize);
+  const outline = Math.max(0, input.outlineSize ?? 0);
+  const radius = Math.max(0, input.bgBoxRadius * scale);
+
+  const rawPaddingV = Math.max(
+    Math.max(1.5 * scale, fontSize * 0.22) + outline * 0.45,
+    outline + 1.5 * scale,
+  );
+  const maxAllowedPaddingV = input.frameHeight
+    ? Math.max(1.5 * scale, input.frameHeight * 0.06)
+    : rawPaddingV;
+  const paddingV = Math.round(Math.min(rawPaddingV, maxAllowedPaddingV) * 100) / 100;
+
+  const desiredPaddingH = Math.max(
+    fontSize * 0.38 + outline * 0.45,
+    outline + 2.5 * scale,
+    paddingV * 1.25,
+    fontSize * 0.24 + radius * 0.28 + outline * 0.35,
+  );
+  const maxAllowedPaddingH = input.maxBoxWidth
+    ? Math.max(2 * scale, input.maxBoxWidth * 0.09)
+    : desiredPaddingH;
+  const paddingH = Math.round(Math.min(desiredPaddingH, maxAllowedPaddingH) * 100) / 100;
+
+  return { paddingH, paddingV, radius };
+}
+
+export interface SubtitleFrameConstraintsInput {
+  frameWidth: number;
+  frameHeight: number;
+  fontSize: number;
+  outlineSize: number;
+  bgBox: boolean;
+  bgBoxRadius: number;
+  alignment: 'left' | 'center' | 'right';
+  scaleFactor?: number;
+}
+
+export interface SubtitleFrameConstraints {
+  orientation: VideoOrientation;
+  safeMarginRatio: number;
+  safeMarginX: number;
+  maxBoxWidth: number;
+  maxTextWidth: number;
+  paddingH: number;
+  paddingV: number;
+  radius: number;
+  outerInsetX: number;
+  outerPadV: number;
+  anchorX: number;
+}
+
+/**
+ * Computes the orientation-aware horizontal safe area, maximum text wrap width,
+ * box padding, and horizontal anchor so the outer edge of the subtitle (including
+ * background box padding and outline stroke) never collides with or clips past
+ * the video frame edges on portrait, square, or landscape videos.
+ */
+export function computeSubtitleFrameConstraints(
+  input: SubtitleFrameConstraintsInput,
+): SubtitleFrameConstraints {
+  const scale = input.scaleFactor ?? (input.frameHeight / LOGICAL_PLAY_RES_Y);
+  const orientation = classifyVideoOrientation(input.frameWidth, input.frameHeight);
+  const safeMarginRatio = getOrientationSafeMarginRatio(input.frameWidth, input.frameHeight);
+  const safeMarginX = Math.round(input.frameWidth * safeMarginRatio * 100) / 100;
+  const maxBoxWidth = Math.max(1, Math.round((input.frameWidth - safeMarginX * 2) * 100) / 100);
+  const outline = Math.max(0, input.outlineSize);
+
+  const boxPadding = calculateSubtitleBoxPadding({
+    fontSize: input.fontSize,
+    bgBoxRadius: input.bgBoxRadius,
+    outlineSize: outline,
+    scaleFactor: scale,
+    maxBoxWidth,
+    frameHeight: input.frameHeight,
+  });
+
+  const outerInsetX = input.bgBox ? boxPadding.paddingH : outline;
+  const outerPadV = input.bgBox ? boxPadding.paddingV : outline;
+  const maxTextWidth = Math.max(
+    Math.min(maxBoxWidth, input.fontSize),
+    Math.round((maxBoxWidth - outerInsetX * 2) * 100) / 100,
+  );
+
+  let anchorX: number;
+  if (input.alignment === 'left') {
+    anchorX = safeMarginX + outerInsetX;
+  } else if (input.alignment === 'right') {
+    anchorX = input.frameWidth - safeMarginX - outerInsetX;
+  } else {
+    anchorX = input.frameWidth / 2;
+  }
+  anchorX = Math.round(anchorX * 100) / 100;
+
+  return {
+    orientation,
+    safeMarginRatio,
+    safeMarginX,
+    maxBoxWidth,
+    maxTextWidth,
+    paddingH: boxPadding.paddingH,
+    paddingV: boxPadding.paddingV,
+    radius: boxPadding.radius,
+    outerInsetX,
+    outerPadV,
+    anchorX,
+  };
+}
+
 export interface SubtitleLineLayoutInput {
   lineCount: number;
   lineHeight: number;
@@ -110,6 +339,12 @@ export interface SubtitleLineLayoutInput {
   canvasHeight: number;
   textAscent: number;
   textDescent: number;
+  /** Extra outer padding above the first line's visual top (e.g. bgBox paddingV or outline). */
+  outerPadTop?: number;
+  /** Extra outer padding below the last line's visual bottom (e.g. bgBox paddingV or outline). */
+  outerPadBottom?: number;
+  /** Keep the full visual block (including outer padding) inside [0, canvasHeight]. Defaults to true. */
+  clampToFrame?: boolean;
 }
 
 export interface SubtitleLineLayout {
@@ -122,34 +357,60 @@ export interface SubtitleLineLayout {
  * Computes baseline Y coordinates for each wrapped line of a subtitle cue so the
  * Canvas preview and generated ASS script share identical vertical positioning.
  *
- * - Top (`7,8,9`): first line's visual top (`baseline - textAscent`) starts at `marginV`.
- * - Middle (`4,5,6`): visual block midpoint (`[firstAscent..lastDescent]`) sits at `canvasHeight / 2`.
- * - Bottom (`1,2,3`): last line's visual bottom (`baseline + textDescent`) rests at `canvasHeight - marginV`
+ * - Top (`7,8,9`): outer visual top (`baseline - textAscent - outerPadTop`) starts at `marginV`.
+ * - Middle (`4,5,6`): outer visual block midpoint sits at `canvasHeight / 2`.
+ * - Bottom (`1,2,3`): outer visual bottom (`baseline + textDescent + outerPadBottom`) rests at `canvasHeight - marginV`
  *   and preceding lines stack upward.
+ * - When `clampToFrame` is enabled (default), shifts the block back inside `[0, canvasHeight]`
+ *   if a multi-line cue or high `marginV` would otherwise clip off the top or bottom edge.
  */
 export function calculateSubtitleLineLayout(input: SubtitleLineLayoutInput): SubtitleLineLayout {
   const count = Math.max(0, input.lineCount);
   const span = Math.max(0, count - 1) * input.lineHeight;
+  const padTop = Math.max(0, input.outerPadTop ?? 0);
+  const padBottom = Math.max(0, input.outerPadBottom ?? 0);
 
   let firstBaselineY: number;
   if (input.verticalAlign === 'top') {
-    firstBaselineY = input.marginV + input.textAscent;
+    firstBaselineY = input.marginV + padTop + input.textAscent;
   } else if (input.verticalAlign === 'middle') {
-    firstBaselineY = input.canvasHeight / 2 - span / 2 + (input.textAscent - input.textDescent) / 2;
+    firstBaselineY =
+      input.canvasHeight / 2 -
+      span / 2 +
+      (input.textAscent - input.textDescent + padTop - padBottom) / 2;
   } else {
-    const lastBaselineY = input.canvasHeight - input.marginV - input.textDescent;
+    const lastBaselineY = input.canvasHeight - input.marginV - padBottom - input.textDescent;
     firstBaselineY = lastBaselineY - span;
+  }
+
+  if (count > 0 && input.clampToFrame !== false && input.canvasHeight > 0) {
+    const outerTop = firstBaselineY - input.textAscent - padTop;
+    const outerBottom = firstBaselineY + span + input.textDescent + padBottom;
+    const totalBlockHeight = outerBottom - outerTop;
+
+    if (totalBlockHeight >= input.canvasHeight) {
+      // Block taller than frame: anchor symmetrically around vertical center
+      firstBaselineY =
+        input.canvasHeight / 2 -
+        span / 2 +
+        (input.textAscent - input.textDescent + padTop - padBottom) / 2;
+    } else if (outerTop < 0) {
+      firstBaselineY += -outerTop;
+    } else if (outerBottom > input.canvasHeight) {
+      firstBaselineY -= outerBottom - input.canvasHeight;
+    }
   }
 
   const baselineYs: number[] = [];
   for (let i = 0; i < count; i++) {
-    baselineYs.push(firstBaselineY + i * input.lineHeight);
+    baselineYs.push(Math.round((firstBaselineY + i * input.lineHeight) * 100) / 100);
   }
-  const lastBaselineY = count > 0 ? baselineYs[count - 1] : firstBaselineY;
+  const resolvedFirst = count > 0 ? baselineYs[0] : Math.round(firstBaselineY * 100) / 100;
+  const resolvedLast = count > 0 ? baselineYs[count - 1] : resolvedFirst;
 
   return {
-    firstBaselineY,
-    lastBaselineY,
+    firstBaselineY: resolvedFirst,
+    lastBaselineY: resolvedLast,
     baselineYs,
   };
 }
@@ -175,30 +436,49 @@ export interface SubtitleBoxInput {
   scaleFactor?: number;
   textAscent?: number;
   textDescent?: number;
+  outlineSize?: number;
+  paddingH?: number;
+  paddingV?: number;
+  frameWidth?: number;
+  frameHeight?: number;
 }
 
 /**
  * Computes balanced geometry for subtitle background boxes (both Canvas preview and ASS vector shape).
  *
  * Ensures:
- * 1. Symmetrical top and bottom padding around text glyphs by anchoring to visual typography metrics
- *    (ascent and descent) rather than arbitrary uncompensated font cell bounds.
- * 2. Ample horizontal padding that dynamically clears the corner radius curve, preventing text
- *    from colliding with rounded corners.
+ * 1. Proportional horizontal & vertical padding scaled to font size, outline stroke, and corner radius.
+ * 2. Symmetrical visual vertical padding anchored to optical typography metrics.
+ * 3. Hard horizontal & vertical clamping to `[0, frameWidth] × [0, frameHeight]` when frame bounds
+ *    are provided so the box can never clip past the video edges.
  */
 export function calculateSubtitleBoxGeometry(input: SubtitleBoxInput): SubtitleBoxGeometry {
   const scale = input.scaleFactor ?? 1;
-  const paddingV = 6 * scale;
-  const radius = Math.max(0, input.bgBoxRadius * scale);
-  // Guarantee that horizontal padding always clears the corner radius curve with comfortable margin
-  const paddingH = Math.max(12 * scale, 6 * scale + radius * 0.5);
+  const computedPadding = calculateSubtitleBoxPadding({
+    fontSize: input.fontSize,
+    bgBoxRadius: input.bgBoxRadius,
+    outlineSize: input.outlineSize,
+    scaleFactor: scale,
+    maxBoxWidth: input.frameWidth ? input.frameWidth * 0.9 : undefined,
+    frameHeight: input.frameHeight,
+  });
 
-  const boxWidth = Math.round((input.maxLineWidth + paddingH * 2) * 100) / 100;
+  const paddingV = input.paddingV ?? computedPadding.paddingV;
+  const paddingH = input.paddingH ?? computedPadding.paddingH;
+  const radius = computedPadding.radius;
+
+  let boxWidth = Math.round((input.maxLineWidth + paddingH * 2) * 100) / 100;
   const ascent = input.textAscent ?? input.fontSize * 0.85;
-  const descent = input.textDescent ?? input.fontSize * 0.35;
-  const boxTop = input.firstBaselineY - ascent - paddingV;
-  const boxBottom = input.lastBaselineY + descent + paddingV;
-  const boxHeight = Math.round((boxBottom - boxTop) * 100) / 100;
+  const descent = input.textDescent ?? input.fontSize * 0.28;
+  let boxTop = input.firstBaselineY - ascent - paddingV;
+  let boxBottom = input.lastBaselineY + descent + paddingV;
+
+  if (input.frameHeight && input.frameHeight > 0) {
+    boxTop = Math.max(0, boxTop);
+    boxBottom = Math.min(input.frameHeight, boxBottom);
+  }
+
+  const boxHeight = Math.max(0, Math.round((boxBottom - boxTop) * 100) / 100);
   const boxY = Math.round(boxTop * 100) / 100;
 
   let boxX = 0;
@@ -209,9 +489,18 @@ export function calculateSubtitleBoxGeometry(input: SubtitleBoxInput): SubtitleB
   } else {
     boxX = input.anchorX - boxWidth / 2;
   }
+
+  if (input.frameWidth && input.frameWidth > 0) {
+    if (boxWidth > input.frameWidth) {
+      boxWidth = Math.round(input.frameWidth * 100) / 100;
+      boxX = 0;
+    } else {
+      boxX = Math.max(0, Math.min(input.frameWidth - boxWidth, boxX));
+    }
+  }
   boxX = Math.round(boxX * 100) / 100;
 
-  const clampedRadius = Math.min(radius, boxWidth / 2, boxHeight / 2);
+  const clampedRadius = Math.round(Math.min(radius, boxWidth / 2, boxHeight / 2) * 100) / 100;
 
   return {
     boxX,
@@ -222,6 +511,277 @@ export function calculateSubtitleBoxGeometry(input: SubtitleBoxInput): SubtitleB
     paddingH,
     paddingV,
   };
+}
+
+export interface WrappableSpan {
+  text: string;
+}
+
+function segmentGraphemes(text: string): string[] {
+  const IntlWithSegmenter = Intl as typeof Intl & {
+    Segmenter?: new (
+      locales?: string | string[],
+      options?: { granularity?: 'grapheme' | 'word' | 'sentence' },
+    ) => { segment(input: string): Iterable<{ segment: string }> };
+  };
+  if (typeof IntlWithSegmenter.Segmenter === 'function') {
+    const segmenter = new IntlWithSegmenter.Segmenter(undefined, { granularity: 'grapheme' });
+    const out: string[] = [];
+    for (const seg of segmenter.segment(text)) {
+      out.push(seg.segment);
+    }
+    return out;
+  }
+  return Array.from(text);
+}
+
+interface AtomicUnit<T extends WrappableSpan> {
+  spans: T[];
+  isWhitespace: boolean;
+  width: number;
+}
+
+function splitOverwideWordUnit<T extends WrappableSpan>(
+  unit: AtomicUnit<T>,
+  maxTextWidth: number,
+  measureSpanWidth: (span: T) => number,
+): AtomicUnit<T>[] {
+  if (unit.width <= maxTextWidth || maxTextWidth <= 0) {
+    return [unit];
+  }
+
+  // Flatten styled characters so inline formatting inside a long word/URL is preserved
+  const styledChars: Array<{ template: T; ch: string }> = [];
+  for (const span of unit.spans) {
+    for (const ch of segmentGraphemes(span.text)) {
+      styledChars.push({ template: span, ch });
+    }
+  }
+  if (styledChars.length <= 1) {
+    return [unit];
+  }
+
+  const chunks: AtomicUnit<T>[] = [];
+  let currentSpans: T[] = [];
+  let currentWidth = 0;
+
+  const pushCharToSpans = (target: T[], template: T, ch: string) => {
+    const last = target[target.length - 1];
+    if (last && sameStyleTemplate(last, template)) {
+      target[target.length - 1] = { ...last, text: last.text + ch };
+    } else {
+      target.push({ ...template, text: ch });
+    }
+  };
+
+  for (const item of styledChars) {
+    const candidateSpans = currentSpans.map((s) => ({ ...s }));
+    pushCharToSpans(candidateSpans, item.template, item.ch);
+    const candidateWidth = candidateSpans.reduce((sum, s) => sum + measureSpanWidth(s), 0);
+
+    if (candidateWidth > maxTextWidth && currentSpans.length > 0) {
+      chunks.push({ spans: currentSpans, isWhitespace: false, width: currentWidth });
+      const singleSpan = { ...item.template, text: item.ch };
+      currentSpans = [singleSpan];
+      currentWidth = measureSpanWidth(singleSpan);
+    } else {
+      currentSpans = candidateSpans;
+      currentWidth = candidateWidth;
+    }
+  }
+
+  if (currentSpans.length > 0) {
+    chunks.push({ spans: currentSpans, isWhitespace: false, width: currentWidth });
+  }
+
+  return chunks;
+}
+
+function sameStyleTemplate<T extends WrappableSpan>(a: T, b: T): boolean {
+  const keysA = Object.keys(a) as Array<keyof T>;
+  const keysB = Object.keys(b) as Array<keyof T>;
+  if (keysA.length !== keysB.length) return false;
+  for (const key of keysA) {
+    if (key === 'text') continue;
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
+function buildAtomicUnits<T extends WrappableSpan>(
+  spans: T[],
+  maxTextWidth: number,
+  measureSpanWidth: (span: T) => number,
+): AtomicUnit<T>[] {
+  // Group contiguous non-whitespace spans into a single word unit so mid-word
+  // style changes (e.g. `<b>Hel</b>lo`) are never split across lines.
+  const rawUnits: AtomicUnit<T>[] = [];
+  for (const span of spans) {
+    const pieces = span.text.split(/(\s+)/).filter((p) => p.length > 0);
+    for (const piece of pieces) {
+      const isWhitespace = /^\s+$/.test(piece);
+      const pieceSpan: T = { ...span, text: piece };
+      const width = measureSpanWidth(pieceSpan);
+      const prev = rawUnits[rawUnits.length - 1];
+      if (prev && prev.isWhitespace === isWhitespace) {
+        prev.spans.push(pieceSpan);
+        prev.width += width;
+      } else {
+        rawUnits.push({ spans: [pieceSpan], isWhitespace, width });
+      }
+    }
+  }
+
+  // Trim leading and trailing pure-whitespace units
+  while (rawUnits.length > 0 && rawUnits[0].isWhitespace) {
+    rawUnits.shift();
+  }
+  while (rawUnits.length > 0 && rawUnits[rawUnits.length - 1].isWhitespace) {
+    rawUnits.pop();
+  }
+
+  // Break any over-wide non-whitespace unit (e.g. long URL or CJK string without spaces)
+  const units: AtomicUnit<T>[] = [];
+  for (const unit of rawUnits) {
+    if (!unit.isWhitespace && unit.width > maxTextWidth && maxTextWidth > 0) {
+      units.push(...splitOverwideWordUnit(unit, maxTextWidth, measureSpanWidth));
+    } else {
+      units.push(unit);
+    }
+  }
+  return units;
+}
+
+/**
+ * Wraps styled text spans within `maxTextWidth` using optimal balanced line wrapping:
+ * 1. Keeps the exact minimum number of lines required to fit within `maxTextWidth`.
+ * 2. Distributes words evenly across those lines (avoiding awkward orphan words and
+ *    preventing the first line from unnecessarily stretching background boxes to the edge).
+ * 3. Safely breaks unbreakable long tokens (URLs, hashtags, CJK) at grapheme boundaries
+ *    so text can never overflow past the safe area.
+ */
+export function wrapSpansBalanced<T extends WrappableSpan>(
+  spans: T[],
+  maxTextWidth: number,
+  measureSpanWidth: (span: T) => number,
+): T[][] {
+  const units = buildAtomicUnits(spans, maxTextWidth, measureSpanWidth);
+  if (units.length === 0) return [];
+
+  const totalWidth = units.reduce((sum, u) => sum + u.width, 0);
+  if (maxTextWidth <= 0 || totalWidth <= maxTextWidth) {
+    return [units.flatMap((u) => u.spans)];
+  }
+
+  // Extract word units and the optional separator preceding each word (index > 0)
+  const words: AtomicUnit<T>[] = [];
+  const sepBefore: Array<AtomicUnit<T> | null> = [];
+  let pendingSep: AtomicUnit<T> | null = null;
+  for (const unit of units) {
+    if (unit.isWhitespace) {
+      pendingSep = unit;
+    } else {
+      words.push(unit);
+      sepBefore.push(words.length > 1 ? pendingSep : null);
+      pendingSep = null;
+    }
+  }
+
+  const n = words.length;
+  if (n === 0) return [];
+
+  // Prefix sums for O(1) line width queries:
+  // width of line words[i..j] (inclusive) = sum of word widths i..j + sum of sepBefore (i+1)..j
+  const wordPrefix = new Array<number>(n + 1).fill(0);
+  const sepPrefix = new Array<number>(n + 1).fill(0);
+  for (let i = 0; i < n; i++) {
+    wordPrefix[i + 1] = wordPrefix[i] + words[i].width;
+    sepPrefix[i + 1] = sepPrefix[i] + (sepBefore[i]?.width ?? 0);
+  }
+  const rangeWidth = (i: number, j: number): number =>
+    (wordPrefix[j + 1] - wordPrefix[i]) + (sepPrefix[j + 1] - sepPrefix[i + 1]);
+
+  // Fast greedy pass: computes minimum line count and serves as fallback for very long blocks
+  const greedyBreaks: Array<[number, number]> = [];
+  let lineStart = 0;
+  for (let i = 1; i < n; i++) {
+    if (rangeWidth(lineStart, i) > maxTextWidth) {
+      greedyBreaks.push([lineStart, i - 1]);
+      lineStart = i;
+    }
+  }
+  greedyBreaks.push([lineStart, n - 1]);
+
+  const minLines = greedyBreaks.length;
+
+  const materialize = (ranges: Array<[number, number]>): T[][] =>
+    ranges.map(([start, end]) => {
+      const lineSpans: T[] = [];
+      for (let idx = start; idx <= end; idx++) {
+        if (idx > start && sepBefore[idx]) {
+          lineSpans.push(...sepBefore[idx]!.spans);
+        }
+        lineSpans.push(...words[idx].spans);
+      }
+      return lineSpans;
+    });
+
+  // Only run balanced DP for typical subtitle cues (<= 80 words and >= 2 lines)
+  if (minLines <= 1 || n > 80) {
+    return materialize(greedyBreaks);
+  }
+
+  const targetWidth = totalWidth / minLines;
+  const INF = Number.POSITIVE_INFINITY;
+
+  // dp[k][j] = minimum badness to partition words[0..j-1] into k lines
+  const dp: number[][] = Array.from({ length: minLines + 1 }, () => new Array<number>(n + 1).fill(INF));
+  const prevIdx: number[][] = Array.from({ length: minLines + 1 }, () => new Array<number>(n + 1).fill(-1));
+  const lastWidth: number[][] = Array.from({ length: minLines + 1 }, () => new Array<number>(n + 1).fill(0));
+  dp[0][0] = 0;
+
+  for (let k = 1; k <= minLines; k++) {
+    for (let end = k; end <= n - (minLines - k); end++) {
+      for (let start = end - 1; start >= k - 1; start--) {
+        const w = rangeWidth(start, end - 1);
+        // Allow a single word on a line even if its single-grapheme width slightly exceeds maxTextWidth
+        if (w > maxTextWidth && end - start > 1) {
+          break;
+        }
+        const prevCost = dp[k - 1][start];
+        if (!Number.isFinite(prevCost)) continue;
+
+        const diff = w - targetWidth;
+        // Slight preference for balanced / bottom-heavy pyramid shape on ties
+        const pyramidPenalty =
+          k > 1 && lastWidth[k - 1][start] > w
+            ? 0.05 * (lastWidth[k - 1][start] - w) * (lastWidth[k - 1][start] - w)
+            : 0;
+        const cost = prevCost + diff * diff + pyramidPenalty;
+
+        if (cost < dp[k][end]) {
+          dp[k][end] = cost;
+          prevIdx[k][end] = start;
+          lastWidth[k][end] = w;
+        }
+      }
+    }
+  }
+
+  if (!Number.isFinite(dp[minLines][n])) {
+    return materialize(greedyBreaks);
+  }
+
+  const ranges: Array<[number, number]> = [];
+  let cursor = n;
+  for (let k = minLines; k >= 1; k--) {
+    const start = prevIdx[k][cursor];
+    if (start < 0) return materialize(greedyBreaks);
+    ranges.push([start, cursor - 1]);
+    cursor = start;
+  }
+  ranges.reverse();
+  return materialize(ranges);
 }
 
 /**
@@ -264,5 +824,3 @@ export function toAssFontName(fontName: string): string {
   }
   return clean;
 }
-
-

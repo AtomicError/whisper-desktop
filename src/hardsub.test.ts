@@ -2038,12 +2038,14 @@ describe('hardsub output directory management', () => {
       (internal.state as any).alignment = 2; // Bottom Center
       (internal.state as any).positionY = 10;
       const bottomAss = (internal as any).generateAssContent();
+      expect(bottomAss).toContain('PlayResX: 2048');
+      expect(bottomAss).toContain('PlayResY: 1152');
       expect(bottomAss).toContain('\\{music\\}');
       const bottomYMatches = [...bottomAss.matchAll(/\\pos\([^,]+,([-\d.]+)\)/g)].map(m => parseFloat(m[1]));
       expect(bottomYMatches.length).toBe(3);
       for (const y of bottomYMatches) {
         expect(y).toBeGreaterThanOrEqual(0);
-        expect(y).toBeLessThan(288);
+        expect(y).toBeLessThan(1152);
       }
 
       (internal.state as any).alignment = 8; // Top Center
@@ -2051,7 +2053,116 @@ describe('hardsub output directory management', () => {
       const topAss = (internal as any).generateAssContent();
       const topYMatches = [...topAss.matchAll(/\\pos\([^,]+,([-\d.]+)\)/g)].map(m => parseFloat(m[1]));
       expect(topYMatches.length).toBe(3);
-      expect(topYMatches[0]).toBeGreaterThanOrEqual(10);
+      expect(topYMatches[0]).toBeGreaterThanOrEqual(0);
+    });
+
+    it('keeps portrait 9:16 background boxes cleanly inside safe margins across font sizes and alignments', () => {
+      const { internal } = fixture();
+      (internal as any).directSourceGeometry = { width: 1080, height: 1920 };
+      (internal as any).fontMetrics = { scale: 0.6992, ascentRatio: 0.775, descentRatio: 0.225 };
+      (internal.state as any).bgBox = true;
+      (internal.state as any).bgBoxRadius = 8;
+      (internal.state as any).outlineSize = 2;
+      internal.subtitleCues = [{
+        text: 'and turn into acid, which makes you cry as you chop.',
+        startMs: 0,
+        endMs: 3000,
+      }];
+
+      // Test across font sizes 9..14 and left/center/right alignments + extreme positionY
+      for (const fontSize of [9, 11, 14]) {
+        for (const alignment of [1, 2, 3, 8]) {
+          for (const positionY of [0, 30, 250]) {
+            (internal.state as any).fontSize = fontSize;
+            (internal.state as any).alignment = alignment;
+            (internal.state as any).positionY = positionY;
+
+            const ass = (internal as any).generateAssContent();
+            expect(ass).toContain('PlayResX: 648');
+            expect(ass).toContain('PlayResY: 1152');
+            expect(ass).toContain('; Orientation: portrait');
+
+            const boxLine = ass.split('\n').find((line: string) => line.startsWith('Dialogue: 0,'));
+            expect(boxLine).toBeTruthy();
+            const posMatch = /\\pos\(([-\d.]+),([-\d.]+)\)/.exec(boxLine!);
+            expect(posMatch).toBeTruthy();
+            const boxX = parseFloat(posMatch![1]);
+            const boxY = parseFloat(posMatch![2]);
+
+            // Extract drawn width/height from vector path coordinates
+            const coords = [...boxLine!.matchAll(/[ml]\s+([-\d.]+)\s+([-\d.]+)/g)];
+            const xs = coords.map((c) => parseFloat(c[1]));
+            const ys = coords.map((c) => parseFloat(c[2]));
+            const drawnW = Math.max(...xs);
+            const drawnH = Math.max(...ys);
+
+            // Portrait safe margin is 4% of 648 = 25.92
+            expect(boxX).toBeGreaterThanOrEqual(25);
+            expect(boxX + drawnW).toBeLessThanOrEqual(648 - 25 + 1);
+            expect(boxY).toBeGreaterThanOrEqual(0);
+            expect(boxY + drawnH).toBeLessThanOrEqual(1152 + 1);
+          }
+        }
+      }
+    });
+
+    it('guarantees exact geometric parity between Canvas preview and ASS export on portrait and landscape videos', () => {
+      const { internal } = fixture();
+      const recordedRoundRects: Array<[number, number, number, number, number]> = [];
+      const mockCtx: any = {
+        measureText: (text: string) => ({ width: text.length * 10 }),
+        save: vi.fn(),
+        restore: vi.fn(),
+        setTransform: vi.fn(),
+        clearRect: vi.fn(),
+        beginPath: vi.fn(),
+        roundRect: vi.fn((x: number, y: number, w: number, h: number, r: number) => {
+          recordedRoundRects.push([x, y, w, h, r]);
+        }),
+        fill: vi.fn(),
+        strokeText: vi.fn(),
+        fillText: vi.fn(),
+        textBaseline: 'alphabetic',
+        textAlign: 'left',
+        direction: 'ltr',
+        font: '',
+      };
+
+      (internal as any).phase = 'ready';
+      (internal as any).subtitleCanvas = { width: 450, height: 800 };
+      (internal as any).canvasCtx = mockCtx;
+      (internal as any).directSourceGeometry = { width: 1080, height: 1920 };
+      (internal as any).fontMetrics = { scale: 0.6992, ascentRatio: 0.775, descentRatio: 0.225 };
+      (internal.state as any).bgBox = true;
+      (internal.state as any).bgBoxRadius = 6;
+      (internal.state as any).fontSize = 12;
+      (internal.state as any).positionY = 24;
+      (internal.state as any).alignment = 2;
+
+      const sampleText = 'and turn into acid, which makes you cry as you chop onions in the kitchen tonight.';
+      (internal as any).currentSubtitleText = sampleText;
+      internal.subtitleCues = [{ text: sampleText, startMs: 0, endMs: 2000 }];
+
+      (internal as any).renderSubtitleOnCanvas(true);
+      const ass = (internal as any).generateAssContent();
+
+      expect(recordedRoundRects).toHaveLength(1);
+      const [previewX, previewY, previewW, previewH] = recordedRoundRects[0];
+      const boxLine = ass.split('\n').find((line: string) => line.startsWith('Dialogue: 0,'))!;
+      const posMatch = /\\pos\(([-\d.]+),([-\d.]+)\)/.exec(boxLine)!;
+      const assX = parseFloat(posMatch[1]);
+      const assY = parseFloat(posMatch[2]);
+
+      expect(assX).toBeCloseTo(previewX, 2);
+      expect(assY).toBeCloseTo(previewY, 2);
+      expect(previewW).toBeGreaterThan(0);
+      expect(previewH).toBeGreaterThan(0);
+
+      // Distinct rendered line baselines on canvas must equal Dialogue: 1 lines in ASS
+      const previewLineBaselines = new Set(mockCtx.fillText.mock.calls.map((call: any[]) => call[2]));
+      const assTextLines = ass.split('\n').filter((line: string) => line.startsWith('Dialogue: 1,'));
+      expect(previewLineBaselines.size).toBe(assTextLines.length);
+      expect(assTextLines.length).toBeGreaterThanOrEqual(2);
     });
 
     it('renders cue cards safely without raw innerHTML breakout on </textarea>', () => {

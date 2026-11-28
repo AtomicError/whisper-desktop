@@ -732,6 +732,29 @@ fn opacity_percent_to_ass_alpha(opacity: u8) -> u8 {
     255 - ((clamped as u16 * 255 + 50) / 100) as u8
 }
 
+/// Computes orientation-aware horizontal safe margins (in script coordinate units)
+/// matching the frontend `hardsubLayout.ts` rules so portrait, square, and landscape
+/// videos always retain clean side margins even on the fallback `force_style` path.
+pub fn compute_orientation_safe_margin_lr(
+    ref_width: u32,
+    aspect: f64,
+    bg_box: bool,
+    box_padding: u32,
+    outline_size: u32,
+) -> u32 {
+    let safe_ratio = if aspect < 0.85 {
+        0.04 // Portrait (9:16, 4:5, etc.)
+    } else if aspect <= 1.15 {
+        0.045 // Square (1:1)
+    } else {
+        0.05 // Landscape (16:9, 21:9, etc.)
+    };
+    let base_margin = (ref_width as f64 * safe_ratio).round() as u32;
+    let extra_inset = if bg_box { box_padding } else { outline_size };
+    let max_margin = ((ref_width as f64) * 0.16).round() as u32;
+    (base_margin + extra_inset).min(max_margin)
+}
+
 /// Calculates the downscaling FFmpeg filter maintaining aspect ratio
 pub fn get_resolution_scale_filter(scale_choice: &str, video_width: u32, video_height: u32) -> Option<String> {
     if scale_choice == "original" || scale_choice.is_empty() {
@@ -2043,6 +2066,28 @@ mod tests {
         assert!(!probe_single_encoder(missing_bin, "vaapi", "prores"));
         assert!(!probe_single_encoder(missing_bin, "videotoolbox", "av1"));
     }
+
+    #[test]
+    fn test_compute_orientation_safe_margin_lr_respects_orientation_and_box_padding() {
+        // Portrait 9:16 at 288p -> ref_width = 162, base 4% = 6
+        let portrait_no_box = compute_orientation_safe_margin_lr(162, 9.0 / 16.0, false, 5, 2);
+        let portrait_with_box = compute_orientation_safe_margin_lr(162, 9.0 / 16.0, true, 5, 2);
+        assert_eq!(portrait_no_box, 8); // 6 + 2
+        assert_eq!(portrait_with_box, 11); // 6 + 5
+        assert!(portrait_with_box > portrait_no_box);
+
+        // Square 1:1 at 288p -> ref_width = 288, base 4.5% = 13
+        let square_with_box = compute_orientation_safe_margin_lr(288, 1.0, true, 5, 2);
+        assert_eq!(square_with_box, 18);
+
+        // Landscape 16:9 at 288p -> ref_width = 512, base 5% = 26
+        let landscape_with_box = compute_orientation_safe_margin_lr(512, 16.0 / 9.0, true, 5, 2);
+        assert_eq!(landscape_with_box, 31);
+
+        // Extreme narrow width caps margin at 16% so text never collapses
+        let extreme_narrow = compute_orientation_safe_margin_lr(100, 0.4, true, 30, 10);
+        assert_eq!(extreme_narrow, 16);
+    }
 }
 
 #[tauri::command]
@@ -2472,11 +2517,31 @@ pub async fn run_hardsub_task(
             1 // Outline + shadow style
         };
 
+        // In libass BorderStyle=3 (opaque box), OutlineColour controls the box fill color
+        // and Outline controls the box padding around text glyphs.
+        let box_padding = ((settings.font_size as f64 * 0.35).round() as u32).clamp(3, 12);
+        let (effective_outline_color, effective_outline_size) = if settings.bg_box {
+            (ass_bg_color.clone(), box_padding)
+        } else {
+            (ass_outline_color.clone(), settings.outline_size)
+        };
+
         let alignment = settings.alignment;
 
         // Use libass style overrides to format subtitle typography and position precisely.
-        // MarginV sets bottom vertical distance in 288p coordinate space, while margin_lr scales with ref_width.
-        let margin_lr = ((100 - settings.width_margin.min(100)) as f64 / 200.0 * (ref_width as f64)).round() as u32;
+        // Orientation-aware MarginL/MarginR keep the outer box safely inside portrait & landscape edges.
+        let margin_lr = compute_orientation_safe_margin_lr(
+            ref_width,
+            aspect,
+            settings.bg_box,
+            box_padding,
+            settings.outline_size,
+        );
+        let effective_margin_v = if settings.bg_box {
+            settings.position_y.saturating_add(box_padding)
+        } else {
+            settings.position_y
+        };
         let force_style = format!(
             "FontName={},FontSize={},Bold={},Italic={},PrimaryColour={},OutlineColour={},BackColour={},BorderStyle={},Outline={},Shadow=0,Alignment={},MarginV={},MarginL={},MarginR={}",
             safe_font_name,
@@ -2484,12 +2549,12 @@ pub async fn run_hardsub_task(
             if settings.bold { 1 } else { 0 },
             if settings.italic { 1 } else { 0 },
             ass_primary_color,
-            ass_outline_color,
+            effective_outline_color,
             ass_bg_color,
             border_style,
-            settings.outline_size,
+            effective_outline_size,
             alignment,
-            settings.position_y,
+            effective_margin_v,
             margin_lr,
             margin_lr
         );

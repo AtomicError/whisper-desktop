@@ -1,5 +1,25 @@
 import { t, getLanguage, isRtlLanguage, firstStrongDirection, applyTextDirection, applyContentDirection, clearContentDirection, isolateDirection, isolateLtr } from './i18n/index';
-import { spanOrigins, assRunOrder, protectRtlPunctuation, calculateSubtitleLineLayout, calculateSubtitleBoxGeometry, hasArabicScript, isArabicScriptFont, resolveEffectiveFont, toAssFontName } from './hardsubLayout';
+import {
+  ASS_PLAY_RES_Y,
+  spanOrigins,
+  assRunOrder,
+  protectRtlPunctuation,
+  getScriptResolution,
+  computeOpticalFontMetrics,
+  computeSubtitleFrameConstraints,
+  calculateSubtitleLineLayout,
+  calculateSubtitleBoxGeometry,
+  wrapSpansBalanced,
+  hasArabicScript,
+  isArabicScriptFont,
+  resolveEffectiveFont,
+  toAssFontName,
+  type ScriptResolution,
+  type SubtitleBoxGeometry,
+  type SubtitleFrameConstraints,
+  type SubtitleLineLayout,
+  type OpticalFontMetrics,
+} from './hardsubLayout';
 import { formatTimecodeHTML, formatSpeedLabel } from './modules/companionPlayer';
 import { openFileInEditor } from './modules/nativeWindow';
 
@@ -281,19 +301,29 @@ function hexToAssColorAndAlpha(hex: string, opacity: number): string {
 }
 
 function generateRoundedRectASS(x: number, y: number, w: number, h: number, radius: number): string {
-  let r = radius;
-  r = Math.min(r, w / 2, h / 2);
+  const x0 = Math.round(x);
+  const y0 = Math.round(y);
+  const x1 = Math.round(x + w);
+  const y1 = Math.round(y + h);
+  const r = Math.min(Math.max(0, radius), w / 2, h / 2);
 
-  const commands = [];
-  commands.push(`m ${Math.round(x + r)} ${Math.round(y)}`);
-  commands.push(`l ${Math.round(x + w - r)} ${Math.round(y)}`);
-  commands.push(`b ${Math.round(x + w - r + r * 0.55)} ${Math.round(y)} ${Math.round(x + w)} ${Math.round(y + r * 0.45)} ${Math.round(x + w)} ${Math.round(y + r)}`);
-  commands.push(`l ${Math.round(x + w)} ${Math.round(y + h - r)}`);
-  commands.push(`b ${Math.round(x + w)} ${Math.round(y + h - r + r * 0.55)} ${Math.round(x + w - r + r * 0.45)} ${Math.round(y + h)} ${Math.round(x + w - r)} ${Math.round(y + h)}`);
-  commands.push(`l ${Math.round(x + r)} ${Math.round(y + h)}`);
-  commands.push(`b ${Math.round(x + r * 0.45)} ${Math.round(y + h)} ${Math.round(x)} ${Math.round(y + h - r + r * 0.45)} ${Math.round(x)} ${Math.round(y + h - r)}`);
-  commands.push(`l ${Math.round(x)} ${Math.round(y + r)}`);
-  commands.push(`b ${Math.round(x)} ${Math.round(y + r * 0.45)} ${Math.round(x + r * 0.45)} ${Math.round(y)} ${Math.round(x + r)} ${Math.round(y)}`);
+  if (r <= 0.5) {
+    return `m ${x0} ${y0} l ${x1} ${y0} l ${x1} ${y1} l ${x0} ${y1}`;
+  }
+
+  // Exact cubic Bézier approximation of a quarter-circle arc (κ ≈ 0.55228475)
+  const k = r * 0.55228475;
+  const commands = [
+    `m ${Math.round(x + r)} ${y0}`,
+    `l ${Math.round(x + w - r)} ${y0}`,
+    `b ${Math.round(x + w - r + k)} ${y0} ${x1} ${Math.round(y + r - k)} ${x1} ${Math.round(y + r)}`,
+    `l ${x1} ${Math.round(y + h - r)}`,
+    `b ${x1} ${Math.round(y + h - r + k)} ${Math.round(x + w - r + k)} ${y1} ${Math.round(x + w - r)} ${y1}`,
+    `l ${Math.round(x + r)} ${y1}`,
+    `b ${Math.round(x + r - k)} ${y1} ${x0} ${Math.round(y + h - r + k)} ${x0} ${Math.round(y + h - r)}`,
+    `l ${x0} ${Math.round(y + r)}`,
+    `b ${x0} ${Math.round(y + r - k)} ${Math.round(x + r - k)} ${y0} ${Math.round(x + r)} ${y0}`,
+  ];
 
   return commands.join(' ');
 }
@@ -708,36 +738,10 @@ function parseCueLinesToSpans(
   return lines.map((line) => parseLineToSpansWithState(line, state));
 }
 
-function splitSpanIntoWords(span: TextSpan): TextSpan[] {
-  const words = span.text.split(/(\s+)/);
-  return words
-    .filter(w => w.length > 0)
-    .map(w => ({
-      text: w,
-      bold: span.bold,
-      italic: span.italic,
-      underline: span.underline,
-      color: span.color
-    }));
-}
-
 function setSpanFont(ctx: CanvasRenderingContext2D, family: string, size: number, bold: boolean, italic: boolean) {
   const style = italic ? 'italic' : 'normal';
   const weight = bold ? 'bold' : 'normal';
   ctx.font = `${style} ${weight} ${size}px '${family}', 'Vazirmatn', 'Vazir', sans-serif`;
-}
-
-function trimTrailingWhitespace(line: TextSpan[]): TextSpan[] {
-  const result = [...line];
-  while (result.length > 0) {
-    const last = result[result.length - 1];
-    if (/^\s+$/.test(last.text)) {
-      result.pop();
-    } else {
-      break;
-    }
-  }
-  return result;
 }
 
 function wrapSpans(
@@ -747,41 +751,13 @@ function wrapSpans(
   fontFamily: string,
   baseFontSize: number
 ): TextSpan[][] {
-  const wrappedLines: TextSpan[][] = [];
-  let currentLine: TextSpan[] = [];
-  let currentLineWidth = 0;
-
-  const wordSpans: TextSpan[] = [];
-  for (const span of spans) {
-    wordSpans.push(...splitSpanIntoWords(span));
-  }
-
-  for (const wordSpan of wordSpans) {
+  return wrapSpansBalanced(spans, maxTextWidth, (span) => {
     ctx.save();
-    setSpanFont(ctx, fontFamily, baseFontSize, wordSpan.bold, wordSpan.italic);
-    const wordWidth = ctx.measureText(wordSpan.text).width;
+    setSpanFont(ctx, fontFamily, baseFontSize, span.bold, span.italic);
+    const width = ctx.measureText(span.text).width;
     ctx.restore();
-
-    const isWhitespace = /^\s+$/.test(wordSpan.text);
-
-    if (currentLineWidth + wordWidth > maxTextWidth && currentLine.length > 0 && !isWhitespace) {
-      wrappedLines.push(trimTrailingWhitespace(currentLine));
-      currentLine = [wordSpan];
-      currentLineWidth = wordWidth;
-    } else {
-      currentLine.push(wordSpan);
-      currentLineWidth += wordWidth;
-    }
-  }
-
-  if (currentLine.length > 0) {
-    const trimmed = trimTrailingWhitespace(currentLine);
-    if (trimmed.length > 0) {
-      wrappedLines.push(trimmed);
-    }
-  }
-
-  return wrappedLines;
+    return width;
+  });
 }
 
 function measureSpanWidths(ctx: CanvasRenderingContext2D, spans: TextSpan[], fontFamily: string, baseFontSize: number): number[] {
@@ -4024,14 +4000,21 @@ export class HardsubController {
     const videoElW = this.videoElement.clientWidth;
     const videoElH = this.videoElement.clientHeight;
 
+    const dpr = Math.max(
+      1,
+      Math.min(typeof window !== 'undefined' && Number.isFinite(window.devicePixelRatio) ? window.devicePixelRatio : 1, 3),
+    );
+
     if (!videoW || !videoH || containerWidth === 0 || containerHeight === 0 || videoElW === 0 || videoElH === 0) {
       this.videoDisplayWidth = containerWidth;
       this.videoDisplayHeight = containerHeight;
       this.videoDisplayLeft = 0;
       this.videoDisplayTop = 0;
-      if (fullRedraw && (this.subtitleCanvas.width !== containerWidth || this.subtitleCanvas.height !== containerHeight)) {
-        this.subtitleCanvas.width = containerWidth;
-        this.subtitleCanvas.height = containerHeight;
+      const backingW = Math.round(containerWidth * dpr);
+      const backingH = Math.round(containerHeight * dpr);
+      if (fullRedraw && (this.subtitleCanvas.width !== backingW || this.subtitleCanvas.height !== backingH)) {
+        this.subtitleCanvas.width = backingW;
+        this.subtitleCanvas.height = backingH;
         this._lastRenderKey = '';
       }
       this.subtitleCanvas.style.width = `${containerWidth}px`;
@@ -4064,9 +4047,11 @@ export class HardsubController {
     this.videoDisplayLeft = left;
     this.videoDisplayTop = top;
 
-    // Size and position the canvas to exactly cover the video display area
+    // Size and position the canvas to exactly cover the video display area with HiDPI sharpness
     const roundedW = Math.round(displayWidth);
     const roundedH = Math.round(displayHeight);
+    const backingW = Math.round(roundedW * dpr);
+    const backingH = Math.round(roundedH * dpr);
     const leftPx = `${Math.round(left)}px`;
     const topPx = `${Math.round(top)}px`;
 
@@ -4076,10 +4061,10 @@ export class HardsubController {
     this.subtitleCanvas.style.top = topPx;
 
     if (fullRedraw) {
-      const dimsChanged = this.subtitleCanvas.width !== roundedW || this.subtitleCanvas.height !== roundedH;
+      const dimsChanged = this.subtitleCanvas.width !== backingW || this.subtitleCanvas.height !== backingH;
       if (dimsChanged) {
-        this.subtitleCanvas.width = roundedW;
-        this.subtitleCanvas.height = roundedH;
+        this.subtitleCanvas.width = backingW;
+        this.subtitleCanvas.height = backingH;
         this._lastRenderKey = '';
       }
       this.renderSubtitleOnCanvas(true);
@@ -5473,9 +5458,130 @@ export class HardsubController {
   }
 
   /**
+   * Computes complete subtitle cue layout in the shared high-precision script coordinate space
+   * (`scriptRes.width × ASS_PLAY_RES_Y`) so Canvas preview and FFmpeg/ASS export share identical
+   * orientation-aware safe margins, balanced line wraps, box padding, and vertical clamping.
+   */
+  private computeCueLayoutForScript(
+    rawText: string,
+    scriptRes: ScriptResolution,
+    effectiveFont: string,
+    isArabic: boolean,
+    ctx: CanvasRenderingContext2D,
+  ): {
+    wrappedLines: TextSpan[][];
+    lineMetrics: number[];
+    maxLineWidth: number;
+    activeAlignment: number;
+    textAlignmentStr: 'left' | 'center' | 'right';
+    verticalAlign: 'top' | 'middle' | 'bottom';
+    scriptFontSize: number;
+    scriptOutlineSize: number;
+    scriptMarginV: number;
+    constraints: SubtitleFrameConstraints;
+    optical: OpticalFontMetrics;
+    lineLayout: SubtitleLineLayout;
+    box: SubtitleBoxGeometry | null;
+  } {
+    const scaleFactor = scriptRes.scaleFactor;
+    const scriptFontSize = Math.max(4, this.state.fontSize * scaleFactor);
+    const scriptOutlineSize = Math.max(0, this.state.outlineSize * scaleFactor);
+    const scriptMarginV = Math.max(0, this.state.positionY * scaleFactor);
+
+    const lines = rawText.split('\n');
+    const parsedLines = parseCueLinesToSpans(lines, this.state.primaryColor, this.state.bold, this.state.italic);
+
+    let alignmentOverride: number | null = null;
+    for (const parsed of parsedLines) {
+      if (parsed.alignmentOverride !== null) {
+        alignmentOverride = parsed.alignmentOverride;
+        break;
+      }
+    }
+
+    const activeAlignment = alignmentOverride ?? this.state.alignment;
+    const isTop = [7, 8, 9].includes(activeAlignment);
+    const isMiddle = [4, 5, 6].includes(activeAlignment);
+    const isLeft = [1, 4, 7].includes(activeAlignment);
+    const isRight = [3, 6, 9].includes(activeAlignment);
+    const textAlignmentStr: 'left' | 'center' | 'right' = isLeft ? 'left' : isRight ? 'right' : 'center';
+    const verticalAlign: 'top' | 'middle' | 'bottom' = isTop ? 'top' : isMiddle ? 'middle' : 'bottom';
+
+    const constraints = computeSubtitleFrameConstraints({
+      frameWidth: scriptRes.width,
+      frameHeight: scriptRes.height,
+      fontSize: scriptFontSize,
+      outlineSize: scriptOutlineSize,
+      bgBox: this.state.bgBox,
+      bgBoxRadius: this.state.bgBoxRadius,
+      alignment: textAlignmentStr,
+      scaleFactor,
+    });
+
+    const wrappedLines: TextSpan[][] = [];
+    for (const parsed of parsedLines) {
+      const lineWrapped = wrapSpans(parsed.spans, constraints.maxTextWidth, ctx, effectiveFont, scriptFontSize);
+      wrappedLines.push(...lineWrapped);
+    }
+
+    const lineMetrics = wrappedLines.map((line) => measureSpansWidth(ctx, line, effectiveFont, scriptFontSize));
+    const maxLineWidth = Math.max(...lineMetrics, 0);
+    const optical = computeOpticalFontMetrics(scriptFontSize, this.fontMetrics, isArabic);
+
+    const lineLayout = calculateSubtitleLineLayout({
+      lineCount: wrappedLines.length,
+      lineHeight: optical.lineHeight,
+      verticalAlign,
+      marginV: scriptMarginV,
+      canvasHeight: scriptRes.height,
+      textAscent: optical.visualAscent,
+      textDescent: optical.visualDescent,
+      outerPadTop: constraints.outerPadV,
+      outerPadBottom: constraints.outerPadV,
+      clampToFrame: true,
+    });
+
+    const box = this.state.bgBox && maxLineWidth > 0
+      ? calculateSubtitleBoxGeometry({
+          firstBaselineY: lineLayout.firstBaselineY,
+          lastBaselineY: lineLayout.lastBaselineY,
+          maxLineWidth,
+          fontSize: scriptFontSize,
+          anchorX: constraints.anchorX,
+          alignment: textAlignmentStr,
+          bgBoxRadius: this.state.bgBoxRadius,
+          scaleFactor,
+          textAscent: optical.visualAscent,
+          textDescent: optical.visualDescent,
+          outlineSize: scriptOutlineSize,
+          paddingH: constraints.paddingH,
+          paddingV: constraints.paddingV,
+          frameWidth: scriptRes.width,
+          frameHeight: scriptRes.height,
+        })
+      : null;
+
+    return {
+      wrappedLines,
+      lineMetrics,
+      maxLineWidth,
+      activeAlignment,
+      textAlignmentStr,
+      verticalAlign,
+      scriptFontSize,
+      scriptOutlineSize,
+      scriptMarginV,
+      constraints,
+      optical,
+      lineLayout,
+      box,
+    };
+  }
+
+  /**
    * Canvas-based subtitle renderer that matches libass/ASS rendering algorithm.
-   * Uses the same PlayResY=288 reference height and scaling logic as FFmpeg's
-   * subtitles filter with original_size parameter.
+   * Executes layout in the exact same high-precision script space (`ASS_PLAY_RES_Y = 1152`)
+   * as `generateAssContent` and scales cleanly onto the HiDPI preview canvas.
    */
   private renderSubtitleOnCanvas(force: boolean = false) {
     this.syncStyleControls(force);
@@ -5489,11 +5595,16 @@ export class HardsubController {
     const canvasH = canvas.height;
     if (canvasW === 0 || canvasH === 0) return;
 
+    const sourceW = this.sourceInfo?.displayWidth ?? this.directSourceGeometry?.width ?? canvasW;
+    const sourceH = this.sourceInfo?.displayHeight ?? this.directSourceGeometry?.height ?? canvasH;
+    const scriptRes = getScriptResolution(sourceW, sourceH, ASS_PLAY_RES_Y);
+
     // Dirty check: skip the expensive parse/wrap/measure pipeline when nothing
     // visible changed. This fires on every timeupdate and wheel tick.
     const renderKey = [
       this.currentSubtitleText,
       canvasW, canvasH,
+      scriptRes.width, scriptRes.height,
       this._lastUIStateKey,
       this.state.fontName, this.state.widthMargin, this.state.alignment,
       this.state.bold, this.state.italic, this.state.bgBoxOpacity, this.state.bgBoxRadius,
@@ -5502,177 +5613,107 @@ export class HardsubController {
     if (!force && this._lastRenderKey === renderKey) return;
     this._lastRenderKey = renderKey;
 
-    // Clear entire canvas
-    ctx.clearRect(0, 0, canvasW, canvasH);
-
-    const text = this.currentSubtitleText;
-    if (!text) return;
-
-    // --- ASS-matching scale factor ---
-    // PlayResY = 288 (our reference canvas height, same as original_size in FFmpeg)
-    const PLAY_RES_Y = 288;
-    const scaleFactor = canvasH / PLAY_RES_Y;
-
-    const renderedFontSize = Math.max(4, this.state.fontSize * scaleFactor);
-    const renderedOutline = this.state.outlineSize * scaleFactor;
-    const renderedMarginV = this.state.positionY * scaleFactor;
-
-    // --- Split text into lines ---
-    const lines = text.split('\n');
-    const lineHeight = renderedFontSize * 1.35; // ASS default line spacing ≈ 1.35x
-
-    // --- widthMargin is a percentage (e.g. 90 = text occupies 90% of canvas width) ---
-    // Convert to actual pixel side-margin for positioning
-    const maxTextWidth = canvasW * (this.state.widthMargin / 100);
-    const sideMarginPx = (canvasW - maxTextWidth) / 2;
-
-    // --- Parse and Wrap spans ---
-    const parsedLines = parseCueLinesToSpans(lines, this.state.primaryColor, this.state.bold, this.state.italic);
-
-    // alignmentOverride from any of the parsed lines (if present)
-    let alignmentOverride: number | null = null;
-    for (const parsed of parsedLines) {
-      if (parsed.alignmentOverride !== null) {
-        alignmentOverride = parsed.alignmentOverride;
-        break;
+    ctx.save();
+    try {
+      // Clear entire HiDPI backing store in identity coordinates
+      if (typeof ctx.setTransform === 'function') {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
       }
-    }
+      ctx.clearRect(0, 0, canvasW, canvasH);
 
-    const activeAlignment = alignmentOverride ?? this.state.alignment;
+      const text = this.currentSubtitleText;
+      if (!text) return;
 
-    const allCuesText = this.subtitleCues.length > 0
-      ? this.subtitleCues.map((c) => c.text).join(' ')
-      : text;
-    const effectiveFont = resolveEffectiveFont(this.state.fontName, allCuesText);
+      const allCuesText = this.subtitleCues.length > 0
+        ? this.subtitleCues.map((c) => c.text).join(' ')
+        : text;
+      const effectiveFont = resolveEffectiveFont(this.state.fontName, allCuesText);
+      const isArabic = hasArabicScript(allCuesText) || isArabicScriptFont(effectiveFont);
 
-    const wrappedLines: TextSpan[][] = [];
-    for (const parsed of parsedLines) {
-      const lineWrapped = wrapSpans(parsed.spans, maxTextWidth, ctx, effectiveFont, renderedFontSize);
-      wrappedLines.push(...lineWrapped);
-    }
+      // Compute layout in the exact same script coordinate space used by ASS export
+      const layout = this.computeCueLayoutForScript(text, scriptRes, effectiveFont, isArabic, ctx);
+      if (layout.wrappedLines.length === 0) return;
 
-    // --- Compute alignment-based position (ASS numpad alignment) ---
-    let anchorX: number; // horizontal anchor
+      // Map script coordinate space (`scriptRes.width × scriptRes.height`) onto the canvas backing store
+      const scaleX = canvasW / scriptRes.width;
+      const scaleY = canvasH / scriptRes.height;
+      if (typeof ctx.setTransform === 'function') {
+        ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+      } else if (typeof ctx.scale === 'function') {
+        ctx.scale(scaleX, scaleY);
+      }
 
-    const isTop = [7, 8, 9].includes(activeAlignment);
-    const isMiddle = [4, 5, 6].includes(activeAlignment);
-    const isLeft = [1, 4, 7].includes(activeAlignment);
-    const isRight = [3, 6, 9].includes(activeAlignment);
+      if (layout.box) {
+        const box = layout.box;
+        ctx.save();
+        ctx.fillStyle = this.state.bgBoxColor;
+        ctx.globalAlpha = this.state.bgBoxOpacity / 100;
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') {
+          ctx.roundRect(box.boxX, box.boxY, box.boxWidth, box.boxHeight, box.radius);
+        } else {
+          ctx.rect(box.boxX, box.boxY, box.boxWidth, box.boxHeight);
+        }
+        ctx.fill();
+        ctx.restore();
+      }
 
-    const textAlignmentStr = isLeft ? 'left' : isRight ? 'right' : 'center';
-    const verticalAlign: 'top' | 'middle' | 'bottom' = isTop ? 'top' : isMiddle ? 'middle' : 'bottom';
+      // --- Draw each line ---
+      ctx.textBaseline = 'alphabetic';
 
-    // Horizontal alignment
-    if (isLeft) {
-      anchorX = sideMarginPx;
-    } else if (isRight) {
-      anchorX = canvasW - sideMarginPx;
-    } else {
-      anchorX = canvasW / 2;
-    }
+      for (let i = 0; i < layout.wrappedLines.length; i++) {
+        const lineSpans = layout.wrappedLines[i];
+        const y = layout.lineLayout.baselineYs[i];
 
-    // --- Draw one background around the entire caption block ---
-    const lineMetrics = wrappedLines.map((line) => measureSpansWidth(ctx, line, effectiveFont, renderedFontSize));
-    const maxLineWidth = Math.max(...lineMetrics, 0);
-    const totalFontHeight = renderedFontSize / this.fontMetrics.scale;
-    const textAscent = totalFontHeight * this.fontMetrics.ascentRatio;
-    const textDescent = totalFontHeight * this.fontMetrics.descentRatio;
+        const lineWidths = measureSpanWidths(ctx, lineSpans, effectiveFont, layout.scriptFontSize);
+        const totalLineWidth = lineWidths.reduce((total, width) => total + width, 0);
+        let startX: number;
+        if (layout.textAlignmentStr === 'left') {
+          startX = layout.constraints.anchorX;
+        } else if (layout.textAlignmentStr === 'right') {
+          startX = layout.constraints.anchorX - totalLineWidth;
+        } else {
+          startX = layout.constraints.anchorX - totalLineWidth / 2;
+        }
 
-    const lineLayout = calculateSubtitleLineLayout({
-      lineCount: wrappedLines.length,
-      lineHeight,
-      verticalAlign,
-      marginV: renderedMarginV,
-      canvasHeight: canvasH,
-      textAscent,
-      textDescent,
-    });
+        const lineDirection = detectBaseDirection(lineSpans.map((span) => span.text).join(''));
+        const spanX = spanOrigins(lineWidths, startX, lineDirection);
 
-    if (this.state.bgBox && maxLineWidth > 0) {
-      const box = calculateSubtitleBoxGeometry({
-        firstBaselineY: lineLayout.firstBaselineY,
-        lastBaselineY: lineLayout.lastBaselineY,
-        maxLineWidth,
-        fontSize: renderedFontSize,
-        anchorX,
-        alignment: textAlignmentStr,
-        bgBoxRadius: this.state.bgBoxRadius,
-        scaleFactor,
-        textAscent,
-        textDescent,
-      });
+        ctx.textAlign = 'left';
 
-      ctx.save();
-      ctx.fillStyle = this.state.bgBoxColor;
-      ctx.globalAlpha = this.state.bgBoxOpacity / 100;
-      ctx.beginPath();
-      ctx.roundRect(box.boxX, box.boxY, box.boxWidth, box.boxHeight, box.radius);
-      ctx.fill();
+        for (let sIdx = 0; sIdx < lineSpans.length; sIdx++) {
+          const span = lineSpans[sIdx];
+          setSpanFont(ctx, effectiveFont, layout.scriptFontSize, span.bold, span.italic);
+
+          const spanDirection = firstStrongDirection(span.text) ?? lineDirection;
+          ctx.direction = spanDirection;
+          const formattedSpan = protectRtlPunctuation(span.text, spanDirection);
+          const spanText = spanDirection === 'rtl' ? `\u202B${formattedSpan}\u202C` : span.text;
+          const x = spanX[sIdx];
+
+          // --- Outline (matching ASS Outline with contour expansion) ---
+          if (layout.scriptOutlineSize > 0) {
+            ctx.save();
+            ctx.strokeStyle = this.state.outlineColor;
+            ctx.lineWidth = layout.scriptOutlineSize * 2; // ASS Outline expands outward; strokeText is centered
+            ctx.lineJoin = 'round';
+            ctx.miterLimit = 2;
+            ctx.strokeText(spanText, x, y);
+            ctx.restore();
+          }
+
+          // --- Fill text (primary color) ---
+          ctx.fillStyle = span.color;
+          ctx.fillText(spanText, x, y);
+
+          // --- Draw underline if requested ---
+          if (span.underline) {
+            drawUnderline(ctx, lineWidths[sIdx], layout.scriptFontSize, x, y, span.color);
+          }
+        }
+      }
+    } finally {
       ctx.restore();
-    }
-
-    // --- Draw each line ---
-    ctx.textBaseline = 'alphabetic';
-
-    for (let i = 0; i < wrappedLines.length; i++) {
-      const lineSpans = wrappedLines[i];
-      const y = lineLayout.baselineYs[i];
-
-      // Calculate startX for this line based on alignment and width
-      const lineWidths = measureSpanWidths(ctx, lineSpans, effectiveFont, renderedFontSize);
-      const totalLineWidth = lineWidths.reduce((total, width) => total + width, 0);
-      let startX: number;
-      if (textAlignmentStr === 'left') {
-        startX = anchorX;
-      } else if (textAlignmentStr === 'right') {
-        startX = anchorX - totalLineWidth;
-      } else {
-        startX = anchorX - totalLineWidth / 2;
-      }
-
-      // The line reads in the direction of its own first strong character, and its runs
-      // follow that order: a right-to-left line starts at the right edge and walks left.
-      // That is the bidi order. A run with no strong character of its own — a space, a
-      // dash — takes the line's direction, as the bidi algorithm resolves it, and the
-      // runs' edges are the same either way. assRunOrder writes the burn script in the
-      // matching order.
-      const lineDirection = detectBaseDirection(lineSpans.map((span) => span.text).join(''));
-      const spanX = spanOrigins(lineWidths, startX, lineDirection);
-
-      ctx.textAlign = 'left';
-
-      for (let sIdx = 0; sIdx < lineSpans.length; sIdx++) {
-        const span = lineSpans[sIdx];
-        setSpanFont(ctx, effectiveFont, renderedFontSize, span.bold, span.italic);
-
-        // Let the run's own content pick the base direction instead of inheriting the
-        // interface direction, then hint the same direction to the renderer.
-        const spanDirection = firstStrongDirection(span.text) ?? lineDirection;
-        ctx.direction = spanDirection;
-        const formattedSpan = protectRtlPunctuation(span.text, spanDirection);
-        const spanText = spanDirection === 'rtl' ? `\u202B${formattedSpan}\u202C` : span.text;
-        const x = spanX[sIdx];
-
-        // --- Outline (matching ASS Outline with contour expansion) ---
-        if (renderedOutline > 0) {
-          ctx.save();
-          ctx.strokeStyle = this.state.outlineColor;
-          ctx.lineWidth = renderedOutline * 2; // ASS Outline expands outward; strokeText is centered
-          ctx.lineJoin = 'round';
-          ctx.miterLimit = 2;
-          ctx.strokeText(spanText, x, y);
-          ctx.restore();
-        }
-
-        // --- Fill text (primary color) ---
-        ctx.fillStyle = span.color;
-        ctx.fillText(spanText, x, y);
-
-        // --- Draw underline if requested ---
-        if (span.underline) {
-          drawUnderline(ctx, lineWidths[sIdx], renderedFontSize, x, y, span.color);
-        }
-      }
     }
   }
 
@@ -5890,26 +5931,38 @@ export class HardsubController {
     const videoW = sourceGeometry?.width ?? this.sourceInfo?.displayWidth ?? this.directSourceGeometry?.width;
     const videoH = sourceGeometry?.height ?? this.sourceInfo?.displayHeight ?? this.directSourceGeometry?.height;
     if (!videoW || !videoH || !Number.isFinite(videoW) || !Number.isFinite(videoH)) throw new Error(t('hardsub.previewUnavailable'));
-    const videoAspect = videoW / videoH;
 
-    // Use a reference resolution of 288px (same as the canvas preview logic)
-    const PLAY_RES_Y = 288;
-    const PLAY_RES_X = Math.round(PLAY_RES_Y * videoAspect);
-
-    // All coordinates and sizing are written in the 288p script coordinate space (scaleFactor = 1)
-    const scaleFactor = 1;
+    // High-precision script coordinate space (ASS_PLAY_RES_Y = 1152 = 4× logical 288p units),
+    // identical to renderSubtitleOnCanvas so line breaks and rounded vector boxes match 1:1.
+    const scriptRes = getScriptResolution(videoW, videoH, ASS_PLAY_RES_Y);
+    const PLAY_RES_X = scriptRes.width;
+    const PLAY_RES_Y = scriptRes.height;
+    const scaleFactor = scriptRes.scaleFactor;
 
     const allCuesText = this.subtitleCues.map((c) => c.text).join(' ');
     const effectiveFont = resolveEffectiveFont(this.state.fontName, allCuesText);
+    const isArabic = hasArabicScript(allCuesText) || isArabicScriptFont(effectiveFont);
     const safeFontName = toAssFontName(effectiveFont);
     const assPrimary = hexToAssColorAndAlpha(this.state.primaryColor, 100);
     const assOutline = hexToAssColorAndAlpha(this.state.outlineColor, 100);
     const assBg = hexToAssColorAndAlpha(this.state.bgBoxColor, this.state.bgBoxOpacity);
-    const alignment = this.state.alignment;
-    const assAlignment = alignment;
-    const marginLR = Math.round(((100 - this.state.widthMargin) / 200) * PLAY_RES_X);
+    const assAlignment = this.state.alignment;
 
-    // Create temp canvas to measure text widths and perform line wrapping
+    const defaultConstraints = computeSubtitleFrameConstraints({
+      frameWidth: PLAY_RES_X,
+      frameHeight: PLAY_RES_Y,
+      fontSize: Math.max(4, this.state.fontSize * scaleFactor),
+      outlineSize: Math.max(0, this.state.outlineSize * scaleFactor),
+      bgBox: this.state.bgBox,
+      bgBoxRadius: this.state.bgBoxRadius,
+      alignment: [1, 4, 7].includes(assAlignment) ? 'left' : [3, 6, 9].includes(assAlignment) ? 'right' : 'center',
+      scaleFactor,
+    });
+    const marginLR = Math.round(defaultConstraints.safeMarginX);
+    const assMarginV = Math.round(this.state.positionY * scaleFactor);
+    const assOutlineSize = Math.round(this.state.outlineSize * scaleFactor * 100) / 100;
+
+    // Create temp canvas to measure text widths and perform balanced line wrapping
     const tempCanvas = document.createElement('canvas');
     tempCanvas.width = PLAY_RES_X;
     tempCanvas.height = PLAY_RES_Y;
@@ -5918,109 +5971,37 @@ export class HardsubController {
     // libass sizes glyphs by the font's GDI cell height (usWinAscent+usWinDescent)
     // instead of the em box, so divide the font size to make the hardsub match
     // the canvas preview (which uses CSS em semantics).
-    const assFontSize = Math.round((this.state.fontSize / this.fontMetrics.scale) * 100) / 100;
+    const assFontSize = Math.round(((this.state.fontSize * scaleFactor) / this.fontMetrics.scale) * 100) / 100;
 
-    const textStyle = `Style: TextStyle,${safeFontName},${assFontSize},${assPrimary},&H000000FF,${assOutline},&HFFFFFFFF,${this.state.bold ? -1 : 0},${this.state.italic ? -1 : 0},0,0,100,100,0,0,1,${this.state.outlineSize},0,${assAlignment},${marginLR},${marginLR},${this.state.positionY},1`;
+    const textStyle = `Style: TextStyle,${safeFontName},${assFontSize},${assPrimary},&H000000FF,${assOutline},&HFFFFFFFF,${this.state.bold ? -1 : 0},${this.state.italic ? -1 : 0},0,0,100,100,0,0,1,${assOutlineSize},0,${assAlignment},${marginLR},${marginLR},${assMarginV},1`;
     const boxStyle = `Style: BoxStyle,${safeFontName},${assFontSize},${assBg},&H000000FF,${assBg},${assBg},0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1`;
 
     let events = '';
     if (tempCtx) {
       tempCtx.textBaseline = 'alphabetic';
 
-      const maxTextWidth = PLAY_RES_X * (this.state.widthMargin / 100);
-      const lineHeight = this.state.fontSize * 1.35;
-      const totalFontHeight = this.state.fontSize / this.fontMetrics.scale;
-      const textAscent = totalFontHeight * this.fontMetrics.ascentRatio;
-      const textDescent = totalFontHeight * this.fontMetrics.descentRatio;
-
       this.subtitleCues.forEach((cue) => {
         const startStr = msToAssTime(cue.startMs);
         const endStr = msToAssTime(cue.endMs);
-        const lines = cue.text.split('\n');
+        const layout = this.computeCueLayoutForScript(cue.text, scriptRes, effectiveFont, isArabic, tempCtx);
+        if (layout.wrappedLines.length === 0) return;
 
-        // Parse lines to spans
-        const parsedLines = parseCueLinesToSpans(lines, this.state.primaryColor, this.state.bold, this.state.italic);
+        const X = layout.constraints.anchorX;
 
-        // Find active alignment override for the cue
-        let alignmentOverride: number | null = null;
-        for (const parsed of parsedLines) {
-          if (parsed.alignmentOverride !== null) {
-            alignmentOverride = parsed.alignmentOverride;
-            break;
-          }
-        }
-        const activeAlignment = alignmentOverride ?? this.state.alignment;
-
-        const cueIsTopAss = [7, 8, 9].includes(activeAlignment);
-        const cueIsMiddleAss = [4, 5, 6].includes(activeAlignment);
-        const cueIsLeftAss = [1, 4, 7].includes(activeAlignment);
-        const cueIsRightAss = [3, 6, 9].includes(activeAlignment);
-        const verticalAlign: 'top' | 'middle' | 'bottom' = cueIsTopAss ? 'top' : cueIsMiddleAss ? 'middle' : 'bottom';
-
-        // Wrap spans to fit within maxTextWidth
-        const wrappedLines: TextSpan[][] = [];
-        for (const parsed of parsedLines) {
-          const lineWrapped = wrapSpans(parsed.spans, maxTextWidth, tempCtx, effectiveFont, this.state.fontSize);
-          wrappedLines.push(...lineWrapped);
+        if (layout.box) {
+          const box = layout.box;
+          const drawingPath = generateRoundedRectASS(0, 0, box.boxWidth, box.boxHeight, box.radius);
+          events += `Dialogue: 0,${startStr},${endStr},BoxStyle,,0,0,0,,{\\an7}{\\pos(${box.boxX},${box.boxY})}{\\p1}${drawingPath}{\\p0}\n`;
         }
 
-        const lineMetrics = wrappedLines.map((line) => measureSpansWidth(tempCtx, line, effectiveFont, this.state.fontSize));
-        const maxLineWidth = Math.max(...lineMetrics, 0);
-
-        let X = 0;
-        if (cueIsLeftAss) {
-          X = marginLR;
-        } else if (cueIsRightAss) {
-          X = PLAY_RES_X - marginLR;
-        } else {
-          X = PLAY_RES_X / 2;
-        }
-
-        const lineLayout = calculateSubtitleLineLayout({
-          lineCount: wrappedLines.length,
-          lineHeight,
-          verticalAlign,
-          marginV: this.state.positionY * scaleFactor,
-          canvasHeight: PLAY_RES_Y,
-          textAscent,
-          textDescent,
-        });
-
-        if (this.state.bgBox && maxLineWidth > 0) {
-          const alignmentStr = cueIsLeftAss ? 'left' : cueIsRightAss ? 'right' : 'center';
-          const box = calculateSubtitleBoxGeometry({
-            firstBaselineY: lineLayout.firstBaselineY,
-            lastBaselineY: lineLayout.lastBaselineY,
-            maxLineWidth,
-            fontSize: this.state.fontSize,
-            anchorX: X,
-            alignment: alignmentStr,
-            bgBoxRadius: this.state.bgBoxRadius,
-            scaleFactor,
-            textAscent,
-            textDescent,
-          });
-
-          let x = 0;
-          if (cueIsLeftAss) {
-            x = -box.paddingH;
-          } else if (cueIsRightAss) {
-            x = -box.boxWidth + box.paddingH;
-          } else {
-            x = -box.boxWidth / 2;
-          }
-
-          const drawingPath = generateRoundedRectASS(x, 0, box.boxWidth, box.boxHeight, box.radius);
-          events += `Dialogue: 0,${startStr},${endStr},BoxStyle,,0,0,0,,{\\an7}{\\pos(${X},${box.boxY})}{\\p1}${drawingPath}{\\p0}\n`;
-        }
-
-        wrappedLines.forEach((lineSpans, index) => {
-          const lineBaselineY = lineLayout.baselineYs[index];
-          const lineY = lineBaselineY - textAscent;
+        layout.wrappedLines.forEach((lineSpans, index) => {
+          const lineBaselineY = layout.lineLayout.baselineYs[index];
+          // libass places top of usWinAscent (`libassAscent`) at `lineY` for \an7/\an8/\an9
+          const lineY = Math.round((lineBaselineY - layout.optical.libassAscent) * 100) / 100;
           let dialogueAlignment = 8;
-          if (cueIsLeftAss) {
+          if (layout.textAlignmentStr === 'left') {
             dialogueAlignment = 7;
-          } else if (cueIsRightAss) {
+          } else if (layout.textAlignmentStr === 'right') {
             dialogueAlignment = 9;
           }
 
@@ -6070,6 +6051,7 @@ WrapStyle: 2
 ScaledBorderAndShadow: yes
 PlayResX: ${PLAY_RES_X}
 PlayResY: ${PLAY_RES_Y}
+; Orientation: ${scriptRes.orientation}
 ; FontRenderScale: ${this.fontMetrics.scale}
 ; FontSize: ${this.state.fontSize}
 ; AssFontSize: ${assFontSize}

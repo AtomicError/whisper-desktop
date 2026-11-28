@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ASS_PLAY_RES_Y,
+  ASS_RES_MULTIPLIER,
+  LOGICAL_PLAY_RES_Y,
   spanOrigins,
   assRunOrder,
   protectRtlPunctuation,
+  classifyVideoOrientation,
+  getOrientationSafeMarginRatio,
+  getScriptResolution,
+  computeOpticalFontMetrics,
+  calculateSubtitleBoxPadding,
+  computeSubtitleFrameConstraints,
   calculateSubtitleLineLayout,
   calculateSubtitleBoxGeometry,
+  wrapSpansBalanced,
   hasArabicScript,
   isArabicScriptFont,
   resolveEffectiveFont,
@@ -65,12 +75,6 @@ describe('spanOrigins', () => {
   });
 });
 
-/**
- * `assRunOrder` decides what the burn-in script contains, and the two cases it has to
- * tell apart look identical in the DOM. The trap it guards: pre-ordering a line libass
- * would have kept as a single run mirrors a plain Persian cue that burns correctly
- * today, which is why the uniform case is pinned separately from the split one.
- */
 describe('assRunOrder', () => {
   const run = (style: string) => ({ style });
   const key = (r: { style: string }) => r.style;
@@ -143,59 +147,150 @@ describe('protectRtlPunctuation', () => {
   });
 });
 
+describe('orientation detection and script resolution', () => {
+  it('classifies portrait, square, and landscape dimensions accurately', () => {
+    expect(classifyVideoOrientation(1080, 1920)).toBe('portrait');
+    expect(classifyVideoOrientation(1080, 1350)).toBe('portrait');
+    expect(classifyVideoOrientation(1080, 1080)).toBe('square');
+    expect(classifyVideoOrientation(1920, 1080)).toBe('landscape');
+    expect(classifyVideoOrientation(2560, 1080)).toBe('landscape');
+    expect(classifyVideoOrientation(0, 0)).toBe('landscape');
+  });
+
+  it('assigns compact safe margin ratios tuned for portrait, square, and landscape frames', () => {
+    const portraitRatio = getOrientationSafeMarginRatio(1080, 1920);
+    const squareRatio = getOrientationSafeMarginRatio(1080, 1080);
+    const landscapeRatio = getOrientationSafeMarginRatio(1920, 1080);
+
+    expect(portraitRatio).toBeCloseTo(0.04, 4);
+    expect(squareRatio).toBeCloseTo(0.045, 4);
+    expect(landscapeRatio).toBeCloseTo(0.05, 4);
+    // Portrait keeps at least 83% usable text width at default fontSize=14 with bgBox enabled
+    const portraitRes = getScriptResolution(1080, 1920, ASS_PLAY_RES_Y);
+    const constraints = computeSubtitleFrameConstraints({
+      frameWidth: portraitRes.width,
+      frameHeight: portraitRes.height,
+      fontSize: 14 * portraitRes.scaleFactor,
+      outlineSize: 2 * portraitRes.scaleFactor,
+      bgBox: true,
+      bgBoxRadius: 8,
+      alignment: 'center',
+      scaleFactor: portraitRes.scaleFactor,
+    });
+    expect(constraints.maxTextWidth / portraitRes.width).toBeGreaterThanOrEqual(0.83);
+  });
+
+  it('computes exact high-precision script resolutions at 4x logical 288p scale', () => {
+    expect(ASS_PLAY_RES_Y).toBe(LOGICAL_PLAY_RES_Y * ASS_RES_MULTIPLIER);
+
+    const portrait = getScriptResolution(1080, 1920);
+    expect(portrait.width).toBe(648);
+    expect(portrait.height).toBe(1152);
+    expect(portrait.orientation).toBe('portrait');
+    expect(portrait.scaleFactor).toBe(4);
+
+    const landscape = getScriptResolution(1920, 1080);
+    expect(landscape.width).toBe(2048);
+    expect(landscape.height).toBe(1152);
+    expect(landscape.orientation).toBe('landscape');
+    expect(landscape.scaleFactor).toBe(4);
+  });
+});
+
+describe('computeSubtitleFrameConstraints & background box safe-area guarantees', () => {
+  it('keeps background boxes strictly inside orientation safe margins across all aspect ratios, alignments, font sizes, and radii', () => {
+    const videos: Array<[number, number]> = [
+      [1080, 1920], // 9:16 Reels / Shorts / TikTok
+      [1080, 1350], // 4:5 Portrait
+      [900, 2000],  // Ultra-tall 9:20
+      [1080, 1080], // 1:1 Square
+      [1920, 1080], // 16:9 Landscape
+      [2560, 1080], // 21:9 Ultrawide
+    ];
+    const alignments: Array<'left' | 'center' | 'right'> = ['left', 'center', 'right'];
+    const fontSizes = [6, 9, 11, 14, 24, 40, 64];
+    const radii = [0, 8, 16, 24];
+
+    for (const [vw, vh] of videos) {
+      const res = getScriptResolution(vw, vh, ASS_PLAY_RES_Y);
+      for (const alignment of alignments) {
+        for (const logicalFont of fontSizes) {
+          for (const radius of radii) {
+            const scriptFont = logicalFont * res.scaleFactor;
+            const scriptOutline = 2 * res.scaleFactor;
+            const constraints = computeSubtitleFrameConstraints({
+              frameWidth: res.width,
+              frameHeight: res.height,
+              fontSize: scriptFont,
+              outlineSize: scriptOutline,
+              bgBox: true,
+              bgBoxRadius: radius,
+              alignment,
+              scaleFactor: res.scaleFactor,
+            });
+
+            // Simulate worst-case line that fills 100% of maxTextWidth
+            const box = calculateSubtitleBoxGeometry({
+              firstBaselineY: res.height * 0.8,
+              lastBaselineY: res.height * 0.85,
+              maxLineWidth: constraints.maxTextWidth,
+              fontSize: scriptFont,
+              anchorX: constraints.anchorX,
+              alignment,
+              bgBoxRadius: radius,
+              scaleFactor: res.scaleFactor,
+              outlineSize: scriptOutline,
+              paddingH: constraints.paddingH,
+              paddingV: constraints.paddingV,
+              frameWidth: res.width,
+              frameHeight: res.height,
+            });
+
+            expect(box.boxX).toBeGreaterThanOrEqual(constraints.safeMarginX - 0.05);
+            expect(box.boxX + box.boxWidth).toBeLessThanOrEqual(res.width - constraints.safeMarginX + 0.05);
+            expect(box.boxWidth).toBeLessThanOrEqual(constraints.maxBoxWidth + 0.05);
+          }
+        }
+      }
+    }
+  });
+
+  it('scales box padding proportionally with fontSize and outlineSize rather than staying fixed', () => {
+    const small = calculateSubtitleBoxPadding({ fontSize: 9, bgBoxRadius: 0, outlineSize: 0 });
+    const medium = calculateSubtitleBoxPadding({ fontSize: 14, bgBoxRadius: 0, outlineSize: 2 });
+    const large = calculateSubtitleBoxPadding({ fontSize: 32, bgBoxRadius: 0, outlineSize: 6 });
+
+    expect(small.paddingH).toBeLessThan(medium.paddingH);
+    expect(medium.paddingH).toBeLessThan(large.paddingH);
+    expect(small.paddingV).toBeLessThan(medium.paddingV);
+    expect(medium.paddingV).toBeLessThan(large.paddingV);
+  });
+
+  it('dynamically increases horizontal padding when corner radius increases to clear curves', () => {
+    const rectPad = calculateSubtitleBoxPadding({ fontSize: 14, bgBoxRadius: 0, outlineSize: 0 });
+    const roundedPad = calculateSubtitleBoxPadding({ fontSize: 14, bgBoxRadius: 20, outlineSize: 0 });
+    expect(roundedPad.paddingH).toBeGreaterThan(rectPad.paddingH);
+  });
+});
+
+describe('computeOpticalFontMetrics', () => {
+  it('preserves exact libass usWinAscent while normalizing bloated OpenType headroom for optical boxes', () => {
+    // Vazirmatn has 1/scale = 1.709, winAscent = 1.075*em, winDescent = 0.634*em
+    const vazir = computeOpticalFontMetrics(40, { scale: 0.5851, ascentRatio: 0.629, descentRatio: 0.371 }, true);
+    expect(vazir.libassAscent).toBeCloseTo((40 / 0.5851) * 0.629, 2);
+    expect(vazir.visualAscent).toBeLessThan(vazir.libassAscent);
+    expect(vazir.visualDescent).toBeLessThan(vazir.libassDescent);
+    expect(vazir.lineHeight).toBeCloseTo(40 * 1.42, 2);
+
+    // Inter has 1/scale = 1.4302, winAscent = 1.108*em
+    const inter = computeOpticalFontMetrics(40, { scale: 0.6992, ascentRatio: 0.775, descentRatio: 0.225 }, false);
+    expect(inter.libassAscent).toBeCloseTo((40 / 0.6992) * 0.775, 2);
+    expect(inter.visualAscent).toBeCloseTo(40 * 0.85, 2);
+    expect(inter.lineHeight).toBeCloseTo(40 * 1.35, 2);
+  });
+});
+
 describe('calculateSubtitleBoxGeometry', () => {
-  it('computes balanced top and bottom padding around text baseline', () => {
-    const geo = calculateSubtitleBoxGeometry({
-      firstBaselineY: 200,
-      lastBaselineY: 200,
-      maxLineWidth: 250,
-      fontSize: 16,
-      anchorX: 256,
-      alignment: 'center',
-      bgBoxRadius: 0,
-      scaleFactor: 1,
-    });
-
-    // boxTop = 200 - 16 * 0.85 - 6 = 200 - 13.6 - 6 = 180.4
-    expect(geo.boxY).toBe(180.4);
-    // boxBottom = 200 + 16 * 0.35 + 6 = 200 + 5.6 + 6 = 211.6
-    // boxHeight = 211.6 - 180.4 = 31.2
-    expect(geo.boxHeight).toBe(31.2);
-    // Equal clearance for cap-height (~11.5px) and descender (~3.5px)
-    expect(200 - geo.boxY).toBeCloseTo(19.6, 1);
-    expect((geo.boxY + geo.boxHeight) - 200).toBeCloseTo(11.6, 1);
-  });
-
-  it('dynamically increases horizontal padding when corner radius increases to prevent text collisions', () => {
-    const rectGeo = calculateSubtitleBoxGeometry({
-      firstBaselineY: 100,
-      lastBaselineY: 100,
-      maxLineWidth: 300,
-      fontSize: 16,
-      anchorX: 256,
-      alignment: 'center',
-      bgBoxRadius: 0,
-    });
-    // Default base horizontal padding is 12px
-    expect(rectGeo.paddingH).toBe(12);
-    expect(rectGeo.boxWidth).toBe(324);
-
-    const roundedGeo = calculateSubtitleBoxGeometry({
-      firstBaselineY: 100,
-      lastBaselineY: 100,
-      maxLineWidth: 300,
-      fontSize: 16,
-      anchorX: 256,
-      alignment: 'center',
-      bgBoxRadius: 16,
-    });
-    // 6 + 16 * 0.5 = 14px padding to guarantee text never hits the corner curve
-    expect(roundedGeo.paddingH).toBe(14);
-    expect(roundedGeo.boxWidth).toBe(328);
-    // Clamped to half of box height (31.2 / 2 = 15.6) to prevent border distortion
-    expect(roundedGeo.radius).toBe(15.6);
-  });
-
   it('correctly aligns horizontal position for center, left, and right alignments', () => {
     const baseInput = {
       firstBaselineY: 100,
@@ -207,28 +302,13 @@ describe('calculateSubtitleBoxGeometry', () => {
     };
 
     const center = calculateSubtitleBoxGeometry({ ...baseInput, alignment: 'center' });
-    expect(center.boxX).toBe(100 - center.boxWidth / 2);
+    expect(center.boxX).toBeCloseTo(100 - center.boxWidth / 2, 2);
 
     const left = calculateSubtitleBoxGeometry({ ...baseInput, alignment: 'left' });
-    expect(left.boxX).toBe(100 - center.paddingH);
+    expect(left.boxX).toBeCloseTo(100 - center.paddingH, 2);
 
     const right = calculateSubtitleBoxGeometry({ ...baseInput, alignment: 'right' });
-    expect(right.boxX).toBe(100 - center.boxWidth + center.paddingH);
-  });
-
-  it('correctly covers multi-line captions from first baseline to last baseline', () => {
-    const geo = calculateSubtitleBoxGeometry({
-      firstBaselineY: 180,
-      lastBaselineY: 220, // 2-3 lines span 40px
-      maxLineWidth: 150,
-      fontSize: 16,
-      anchorX: 81,
-      alignment: 'center',
-      bgBoxRadius: 8,
-    });
-
-    expect(geo.boxY).toBeCloseTo(180 - 16 * 0.85 - 6, 2);
-    expect(geo.boxY + geo.boxHeight).toBeCloseTo(220 + 16 * 0.35 + 6, 2);
+    expect(right.boxX).toBeCloseTo(100 - center.boxWidth + center.paddingH, 2);
   });
 
   it('clamps corner radius so it cannot exceed half the box height or width', () => {
@@ -239,30 +319,155 @@ describe('calculateSubtitleBoxGeometry', () => {
       fontSize: 10,
       anchorX: 100,
       alignment: 'center',
-      bgBoxRadius: 50, // excessively large radius
+      bgBoxRadius: 50,
     });
 
     expect(geo.radius).toBeLessThanOrEqual(geo.boxHeight / 2);
     expect(geo.radius).toBeLessThanOrEqual(geo.boxWidth / 2);
   });
 
-  it('uses precise textAscent and textDescent when provided for symmetrical padding', () => {
+  it('clamps degenerate oversized boxes cleanly inside [0, frameWidth] and [0, frameHeight]', () => {
     const geo = calculateSubtitleBoxGeometry({
-      firstBaselineY: 100,
-      lastBaselineY: 100,
-      maxLineWidth: 200,
-      fontSize: 16,
-      anchorX: 100,
-      alignment: 'center',
-      bgBoxRadius: 0,
-      textAscent: 17.5,
-      textDescent: 8.5,
+      firstBaselineY: 10,
+      lastBaselineY: 300,
+      maxLineWidth: 500,
+      fontSize: 40,
+      anchorX: 50,
+      alignment: 'left',
+      bgBoxRadius: 8,
+      frameWidth: 200,
+      frameHeight: 288,
     });
 
-    // PaddingV is 6px by default (scaleFactor = 1)
-    expect(geo.boxY).toBe(100 - 17.5 - 6);
-    expect(geo.boxY + geo.boxHeight).toBe(100 + 8.5 + 6);
-    expect(geo.boxHeight).toBe(17.5 + 8.5 + 12);
+    expect(geo.boxX).toBeGreaterThanOrEqual(0);
+    expect(geo.boxX + geo.boxWidth).toBeLessThanOrEqual(200);
+    expect(geo.boxY).toBeGreaterThanOrEqual(0);
+    expect(geo.boxY + geo.boxHeight).toBeLessThanOrEqual(288);
+  });
+});
+
+describe('calculateSubtitleLineLayout', () => {
+  it('stacks multi-line bottom-aligned subtitles upward without overflowing bottom edge', () => {
+    const layout = calculateSubtitleLineLayout({
+      lineCount: 3,
+      lineHeight: 20,
+      verticalAlign: 'bottom',
+      marginV: 10,
+      canvasHeight: 288,
+      textAscent: 15,
+      textDescent: 5,
+    });
+
+    expect(layout.lastBaselineY + 5).toBe(278); // 288 - marginV(10)
+    expect(layout.baselineYs).toEqual([233, 253, 273]);
+    expect(layout.firstBaselineY).toBe(233);
+  });
+
+  it('keeps outer background box inside frame even when marginV is 0 or excessively large', () => {
+    const bottomAtZero = calculateSubtitleLineLayout({
+      lineCount: 2,
+      lineHeight: 20,
+      verticalAlign: 'bottom',
+      marginV: 0,
+      canvasHeight: 288,
+      textAscent: 14,
+      textDescent: 5,
+      outerPadTop: 8,
+      outerPadBottom: 8,
+    });
+    expect(bottomAtZero.lastBaselineY + 5 + 8).toBeLessThanOrEqual(288);
+
+    const topAtZero = calculateSubtitleLineLayout({
+      lineCount: 2,
+      lineHeight: 20,
+      verticalAlign: 'top',
+      marginV: 0,
+      canvasHeight: 288,
+      textAscent: 14,
+      textDescent: 5,
+      outerPadTop: 8,
+      outerPadBottom: 8,
+    });
+    expect(topAtZero.firstBaselineY - 14 - 8).toBeGreaterThanOrEqual(0);
+
+    const bottomPushedHigh = calculateSubtitleLineLayout({
+      lineCount: 4,
+      lineHeight: 24,
+      verticalAlign: 'bottom',
+      marginV: 250,
+      canvasHeight: 288,
+      textAscent: 14,
+      textDescent: 5,
+      outerPadTop: 8,
+      outerPadBottom: 8,
+    });
+    expect(bottomPushedHigh.firstBaselineY - 14 - 8).toBeGreaterThanOrEqual(0);
+    expect(bottomPushedHigh.lastBaselineY + 5 + 8).toBeLessThanOrEqual(288);
+  });
+
+  it('centers the visual text block vertically in middle alignment', () => {
+    const layout = calculateSubtitleLineLayout({
+      lineCount: 2,
+      lineHeight: 20,
+      verticalAlign: 'middle',
+      marginV: 30,
+      canvasHeight: 288,
+      textAscent: 15,
+      textDescent: 5,
+    });
+
+    const visualTop = layout.firstBaselineY - 15;
+    const visualBottom = layout.lastBaselineY + 5;
+    expect((visualTop + visualBottom) / 2).toBeCloseTo(144, 5);
+  });
+});
+
+describe('wrapSpansBalanced', () => {
+  const charMeasure = (s: { text: string }) => s.text.length * 10;
+
+  it('balances 2-line captions evenly instead of packing line 1 to max width with an orphan word', () => {
+    const text = 'and turn into acid, which makes you cry as you chop.';
+    // Total length = 52 chars = 520px; maxWidth = 360px -> minLines = 2
+    const lines = wrapSpansBalanced([{ text }], 360, charMeasure);
+    expect(lines).toHaveLength(2);
+    const l1 = lines[0].map((s) => s.text).join('');
+    const l2 = lines[1].map((s) => s.text).join('');
+    expect(l1.length * 10).toBeLessThanOrEqual(360);
+    expect(l2.length * 10).toBeLessThanOrEqual(360);
+    // Balanced split puts ~25-27 chars on each line instead of 35 + 16
+    expect(Math.abs(l1.length - l2.length)).toBeLessThanOrEqual(6);
+  });
+
+  it('keeps mid-word styled spans glued together on the same line', () => {
+    const spans = [
+      { text: 'Hello ', bold: false },
+      { text: 'wor', bold: true },
+      { text: 'ld', bold: false },
+    ];
+    // "Hello " (60) + "world" (50) = 110 > 80 -> must break before "world", NOT between "wor" and "ld"
+    const lines = wrapSpansBalanced(spans, 80, charMeasure);
+    expect(lines).toHaveLength(2);
+    expect(lines[0].map((s) => s.text).join('')).toBe('Hello');
+    expect(lines[1].map((s) => s.text).join('')).toBe('world');
+    expect(lines[1]).toEqual([
+      { text: 'wor', bold: true },
+      { text: 'ld', bold: false },
+    ]);
+  });
+
+  it('safely breaks unbreakable long URLs and space-less CJK strings so nothing overflows maxTextWidth', () => {
+    const url = 'https://example.com/very/long/path/without/spaces';
+    const urlLines = wrapSpansBalanced([{ text: url }], 150, charMeasure);
+    expect(urlLines.length).toBeGreaterThan(2);
+    for (const line of urlLines) {
+      const width = line.reduce((sum, s) => sum + charMeasure(s), 0);
+      expect(width).toBeLessThanOrEqual(150);
+    }
+    expect(urlLines.map((l) => l.map((s) => s.text).join('')).join('')).toBe(url);
+  });
+
+  it('returns empty array for whitespace-only input', () => {
+    expect(wrapSpansBalanced([{ text: '   ' }], 200, charMeasure)).toEqual([]);
   });
 });
 
@@ -323,56 +528,3 @@ describe('toAssFontName', () => {
     expect(toAssFontName("'Inter'")).toBe('Inter 24pt');
   });
 });
-
-describe('calculateSubtitleLineLayout', () => {
-  it('stacks multi-line bottom-aligned subtitles upward without overflowing bottom edge', () => {
-    const layout = calculateSubtitleLineLayout({
-      lineCount: 3,
-      lineHeight: 20,
-      verticalAlign: 'bottom',
-      marginV: 10,
-      canvasHeight: 288,
-      textAscent: 15,
-      textDescent: 5,
-    });
-
-    expect(layout.lastBaselineY + 5).toBe(278); // 288 - marginV(10)
-    expect(layout.baselineYs).toEqual([233, 253, 273]);
-    expect(layout.firstBaselineY).toBe(233);
-  });
-
-  it('keeps top-aligned subtitles inside the top edge even for tall fonts', () => {
-    const layout = calculateSubtitleLineLayout({
-      lineCount: 2,
-      lineHeight: 20,
-      verticalAlign: 'top',
-      marginV: 10,
-      canvasHeight: 288,
-      textAscent: 18,
-      textDescent: 6,
-    });
-
-    // Visual top of line 0 (baseline - textAscent) sits exactly at marginV
-    expect(layout.firstBaselineY - 18).toBe(10);
-    expect(layout.baselineYs).toEqual([28, 48]);
-  });
-
-  it('centers the visual text block vertically in middle alignment', () => {
-    const layout = calculateSubtitleLineLayout({
-      lineCount: 2,
-      lineHeight: 20,
-      verticalAlign: 'middle',
-      marginV: 30,
-      canvasHeight: 288,
-      textAscent: 15,
-      textDescent: 5,
-    });
-
-    const visualTop = layout.firstBaselineY - 15;
-    const visualBottom = layout.lastBaselineY + 5;
-    expect((visualTop + visualBottom) / 2).toBeCloseTo(144, 5);
-  });
-});
-
-
-
