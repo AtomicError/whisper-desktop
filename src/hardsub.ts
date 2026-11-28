@@ -10,7 +10,7 @@ import {
   calculateSubtitleLineLayout,
   calculateSubtitleBoxGeometry,
   wrapSpansBalanced,
-  escapeAssDialogueText,
+  formatAssSpanText,
   isBundledLatinOnlyFont,
   hasArabicScript,
   isArabicScriptFont,
@@ -770,10 +770,6 @@ function measureSpanWidths(ctx: CanvasRenderingContext2D, spans: TextSpan[], fon
     ctx.restore();
     return width;
   });
-}
-
-function measureSpansWidth(ctx: CanvasRenderingContext2D, spans: TextSpan[], fontFamily: string, baseFontSize: number): number {
-  return measureSpanWidths(ctx, spans, fontFamily, baseFontSize).reduce((total, width) => total + width, 0);
 }
 
 function drawUnderline(
@@ -1605,13 +1601,13 @@ export class HardsubController {
         }
 
         if (!this.hasCustomFontSelection) {
-          this.state.fontName = this.getSmartDefaultFont();
+          this.state.fontName = this.getDefaultFontForCurrentCues();
         }
-        let targetFont = this.state.fontName || this.getSmartDefaultFont();
+        let targetFont = this.state.fontName || this.getDefaultFontForCurrentCues();
         const availableOptions = Array.from(this.fontSelect.options ?? []);
         if (availableOptions.length > 0 && !availableOptions.some((o) => o.value === targetFont)) {
           this.hasCustomFontSelection = false;
-          targetFont = this.getSmartDefaultFont();
+          targetFont = this.getDefaultFontForCurrentCues();
         }
         this.state.fontName = targetFont;
         this.syncFontSelectUI();
@@ -1785,6 +1781,13 @@ export class HardsubController {
     }
   }
 
+  private getDefaultFontForCurrentCues(): string {
+    const smartDefault = this.getSmartDefaultFont();
+    return this.hasArabicInCues() && !isArabicScriptFont(smartDefault)
+      ? 'Vazirmatn'
+      : smartDefault;
+  }
+
   private hasArabicInCues(fallbackText = ''): boolean {
     if (this.subtitleCues && this.subtitleCues.length > 0) {
       return this.subtitleCues.some((c) => hasArabicScript(c.text));
@@ -1815,7 +1818,9 @@ export class HardsubController {
     const baseWeight = this.state.bold ? 'bold' : 'normal';
     const specs = new Set<string>([`${baseStyle} ${baseWeight} 16px '${effectiveFont}'`]);
 
-    const hasInlineStyleTags = this.subtitleCues.some((c) => /<(?:b|i)\b|\{\\[bi]/i.test(c.text));
+    const hasInlineStyleTags =
+      /<(?:b|i)\b|\{\\[bi]/i.test(this.currentSubtitleText) ||
+      this.subtitleCues.some((c) => /<(?:b|i)\b|\{\\[bi]/i.test(c.text));
     if (hasInlineStyleTags) {
       specs.add(`normal normal 16px '${effectiveFont}'`);
       specs.add(`normal bold 16px '${effectiveFont}'`);
@@ -2963,11 +2968,15 @@ export class HardsubController {
           const maxW = isPortrait ? targetH : targetW;
           const maxH = isPortrait ? targetW : targetH;
           // Mirror Rust backend: skip downscale if source is already <= target bounds
+          // and pick the limiting axis so non-16:9 ratios (4:3, 16:10, 1:1, 4:5) fit inside both bounds.
           if (sourceW > maxW || sourceH > maxH) {
+            const widthBound = isPortrait
+              ? sourceW * maxH > sourceH * maxW
+              : sourceW * maxH >= sourceH * maxW;
             vfParts.push(
-              isPortrait
-                ? `scale=-2:${maxH}:flags=bicubic`
-                : `scale=${maxW}:-2:flags=bicubic`,
+              widthBound
+                ? `scale=${maxW}:-2:flags=bicubic`
+                : `scale=-2:${maxH}:flags=bicubic`,
             );
           }
         } else {
@@ -3280,10 +3289,7 @@ export class HardsubController {
     }
 
     this.hasCustomFontSelection = false;
-    const smartDefault = this.getSmartDefaultFont();
-    this.state.fontName = this.hasArabicInCues() && !isArabicScriptFont(smartDefault)
-      ? 'Vazirmatn'
-      : smartDefault;
+    this.state.fontName = this.getDefaultFontForCurrentCues();
     this.state.fontSize = 14;
     this.state.primaryColor = '#FFFFFF';
     this.state.outlineColor = '#000000';
@@ -5475,18 +5481,14 @@ export class HardsubController {
 
     const effectiveFont = this.resolveCurrentEffectiveFont();
 
-    // Ensure font is loaded before rendering on canvas
-    const fontStyle = this.state.italic ? 'italic' : 'normal';
-    const fontWeight = this.state.bold ? 'bold' : 'normal';
-    const fontSpec = `${fontStyle} ${fontWeight} 16px '${effectiveFont}'`;
+    // Ensure all required font faces (including inline bold/italic variants) are loaded before rendering on canvas
     const generation = this.videoLoadGeneration;
     const candidate = this.candidateId;
     if (typeof document !== 'undefined' && document.fonts?.load) {
-      document.fonts.load(fontSpec).then(() => {
-        if (!this.disposed && generation === this.videoLoadGeneration && candidate === this.candidateId) this.renderSubtitleOnCanvas(true);
-      }).catch(() => {
-        // Fallback: render with whatever font is available
-        if (!this.disposed && generation === this.videoLoadGeneration && candidate === this.candidateId) this.renderSubtitleOnCanvas(true);
+      void this.ensureSubtitleFontsLoaded(effectiveFont).finally(() => {
+        if (!this.disposed && generation === this.videoLoadGeneration && candidate === this.candidateId) {
+          this.renderSubtitleOnCanvas(true);
+        }
       });
     } else {
       this.renderSubtitleOnCanvas(true);
@@ -5506,6 +5508,7 @@ export class HardsubController {
     ctx: CanvasRenderingContext2D,
   ): {
     wrappedLines: TextSpan[][];
+    lineSpanWidths: number[][];
     lineMetrics: number[];
     maxLineWidth: number;
     activeAlignment: number;
@@ -5560,7 +5563,8 @@ export class HardsubController {
       wrappedLines.push(...lineWrapped);
     }
 
-    const lineMetrics = wrappedLines.map((line) => measureSpansWidth(ctx, line, effectiveFont, scriptFontSize));
+    const lineSpanWidths = wrappedLines.map((line) => measureSpanWidths(ctx, line, effectiveFont, scriptFontSize));
+    const lineMetrics = lineSpanWidths.map((widths) => widths.reduce((total, width) => total + width, 0));
     const maxLineWidth = Math.max(...lineMetrics, 0);
     const optical = computeOpticalFontMetrics(scriptFontSize, this.fontMetrics, isArabic);
 
@@ -5599,6 +5603,7 @@ export class HardsubController {
 
     return {
       wrappedLines,
+      lineSpanWidths,
       lineMetrics,
       maxLineWidth,
       activeAlignment,
@@ -5699,8 +5704,8 @@ export class HardsubController {
         const lineSpans = layout.wrappedLines[i];
         const y = layout.lineLayout.baselineYs[i];
 
-        const lineWidths = measureSpanWidths(ctx, lineSpans, effectiveFont, layout.scriptFontSize);
-        const totalLineWidth = lineWidths.reduce((total, width) => total + width, 0);
+        const lineWidths = layout.lineSpanWidths[i];
+        const totalLineWidth = layout.lineMetrics[i];
         let startX: number;
         if (layout.textAlignmentStr === 'left') {
           startX = layout.constraints.anchorX;
@@ -6073,12 +6078,8 @@ export class HardsubController {
             const cTag = `\\c&H${assColor}&`;
 
             const spanDirection = firstStrongDirection(span.text) ?? lineDirection;
-            const formattedText = escapeAssDialogueText(protectRtlPunctuation(span.text, spanDirection));
+            const formattedText = formatAssSpanText(span.text, spanDirection);
             assLineText += `{${bTag}${iTag}${uTag}${cTag}}${formattedText}`;
-          }
-
-          if (lineDirection === 'rtl') {
-            assLineText = `\u200F${assLineText}\u200F`;
           }
 
           events += `Dialogue: 1,${startStr},${endStr},TextStyle,,0,0,0,,{\\an${dialogueAlignment}}{\\pos(${X},${lineY})}${assLineText}\n`;
@@ -6168,11 +6169,6 @@ ${events}`;
     (window as any).isHardsubRunning = true;
     this.updateEncodingUIState(true);
     try {
-      await this.refreshFontRenderScale();
-      if (aborted()) {
-        if (this.isCancelling) handlePreEncodeCancel();
-        return;
-      }
       let resolvedGeometry: { width: number; height: number } | null = this.sourceInfo
         ? { width: this.sourceInfo.displayWidth, height: this.sourceInfo.displayHeight }
         : (this.directSourceGeometry ? { ...this.directSourceGeometry } : null);
@@ -6209,6 +6205,14 @@ ${events}`;
           if (this.isCancelling) handlePreEncodeCancel();
           return;
         }
+      }
+
+      // Refresh font render metrics AFTER subtitle cues & any automatic font switch have settled
+      // so an in-flight subtitle load can never race and leave stale Latin font metrics behind.
+      await this.refreshFontRenderScale();
+      if (aborted()) {
+        if (this.isCancelling) handlePreEncodeCancel();
+        return;
       }
 
       if (this.isSubtitlesModified && this.subtitleCues.length > 0) {

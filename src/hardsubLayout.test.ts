@@ -17,6 +17,7 @@ import {
   coalesceSameStyleSpans,
   wrapSpansBalanced,
   escapeAssDialogueText,
+  formatAssSpanText,
   isBundledLatinOnlyFont,
   hasArabicScript,
   isArabicScriptFont,
@@ -525,6 +526,23 @@ describe('escapeAssDialogueText', () => {
       '\\{music\\} C:\\\u2060NewFolder\\\u2060notes\\\u2060home',
     );
     expect(escapeAssDialogueText('C:\\Users\\Alice')).toBe('C:\\Users\\Alice');
+  });
+});
+
+describe('formatAssSpanText', () => {
+  it('wraps RTL spans in RLE/PDF and anchors boundary punctuation and spaces with RLM for libass', () => {
+    expect(formatAssSpanText('نرم‌افزار Whisper Desktop عالی است.', 'rtl')).toBe(
+      '\u202Bنرم‌افزار Whisper Desktop عالی است.\u200F\u202C',
+    );
+    expect(formatAssSpanText('سلام خوب هستی ', 'rtl')).toBe('\u202Bسلام خوب هستی \u200F\u202C');
+    expect(formatAssSpanText(' من', 'rtl')).toBe('\u202B\u200F من\u202C');
+    expect(formatAssSpanText('.', 'rtl')).toBe('\u202B\u200F.\u200F\u202C');
+  });
+
+  it('escapes LTR spans without adding RTL BiDi controls and handles empty text', () => {
+    expect(formatAssSpanText('Whisper {v2} C:\\New', 'ltr')).toBe('Whisper \\{v2\\} C:\\\u2060New');
+    expect(formatAssSpanText('', 'rtl')).toBe('');
+    expect(formatAssSpanText('', 'ltr')).toBe('');
   });
 });
 

@@ -781,10 +781,22 @@ pub fn get_resolution_scale_filter(scale_choice: &str, video_width: u32, video_h
         return None;
     }
 
-    if is_portrait {
-        Some(format!("scale=-2:{}:flags=bicubic", max_h))
+    // Pick the limiting axis so both output dimensions fit within (max_w, max_h),
+    // handling non-16:9 ratios (4:3, 16:10, 1:1, 4:5) as accurately as 16:9 / 9:16.
+    let vw = u64::from(video_width);
+    let vh = u64::from(video_height);
+    let mw = u64::from(max_w);
+    let mh = u64::from(max_h);
+    let width_bound = if is_portrait {
+        vw * mh > vh * mw
     } else {
+        vw * mh >= vh * mw
+    };
+
+    if width_bound {
         Some(format!("scale={}:-2:flags=bicubic", max_w))
+    } else {
+        Some(format!("scale=-2:{}:flags=bicubic", max_h))
     }
 }
 
@@ -1583,6 +1595,28 @@ mod tests {
         // Portrait 1080x1920 downscale to 720p
         let filter_portrait = get_resolution_scale_filter("720p", 1080, 1920);
         assert_eq!(filter_portrait, Some("scale=-2:1280:flags=bicubic".to_string()));
+
+        // Non-16:9 aspect ratios pick the limiting axis so both width and height fit target bounds
+        // 16:10 (1920x1200) -> 1080p (1920x1080): height-bound (scales to 1728x1080)
+        assert_eq!(
+            get_resolution_scale_filter("1080p", 1920, 1200),
+            Some("scale=-2:1080:flags=bicubic".to_string())
+        );
+        // 4:3 (1440x1080) -> 720p (1280x720): height-bound (scales to 960x720)
+        assert_eq!(
+            get_resolution_scale_filter("720p", 1440, 1080),
+            Some("scale=-2:720:flags=bicubic".to_string())
+        );
+        // 1:1 (1440x1440) -> 1080p (1920x1080): height-bound (scales to 1080x1080)
+        assert_eq!(
+            get_resolution_scale_filter("1080p", 1440, 1440),
+            Some("scale=-2:1080:flags=bicubic".to_string())
+        );
+        // 4:5 portrait (1080x1350) -> 720p (720x1280): width-bound (scales to 720x900)
+        assert_eq!(
+            get_resolution_scale_filter("720p", 1080, 1350),
+            Some("scale=720:-2:flags=bicubic".to_string())
+        );
 
         // Upscale guard: source 1280x720 target 4k -> None (no upscaling)
         assert_eq!(get_resolution_scale_filter("4k", 1280, 720), None);

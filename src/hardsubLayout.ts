@@ -815,6 +815,31 @@ export function escapeAssDialogueText(text: string): string {
     .replace(/\\([Nnh])/g, '\\\u2060$1');
 }
 
+/**
+ * Prepares a styled span's text for an ASS Dialogue line so libass renders it
+ * identically to the Canvas preview:
+ * - Escapes ASS override braces and neutralizes `\N`, `\n`, `\h` sequences.
+ * - For RTL spans, anchors boundary punctuation and leading/trailing spaces with
+ *   RLM (`\u200F`) so libass never collapses inter-run spaces when spans are written
+ *   in visual order, and wraps the run in RLE/PDF (`\u202B...\u202C`) so FriBidi sets
+ *   RTL embedding level 1 instead of scrambling Persian+English runs under libass's
+ *   default LTR base paragraph direction.
+ */
+export function formatAssSpanText(text: string, direction: 'rtl' | 'ltr'): string {
+  if (!text) return '';
+  let formatted = protectRtlPunctuation(text, direction);
+  if (direction === 'rtl') {
+    if (/^\s/.test(formatted)) {
+      formatted = `\u200F${formatted}`;
+    }
+    if (/\s$/.test(formatted)) {
+      formatted = `${formatted}\u200F`;
+    }
+    return `\u202B${escapeAssDialogueText(formatted)}\u202C`;
+  }
+  return escapeAssDialogueText(formatted);
+}
+
 const BUNDLED_LATIN_ONLY_FONTS = new Set([
   'inter',
   'inter 24pt',

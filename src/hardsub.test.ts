@@ -3581,7 +3581,8 @@ describe('hardsub output directory management', () => {
       (internal.state as any).italic = false;
       (internal.state as any).outlineSize = 2;
 
-      // 1. Mixed-style Persian line must keep word order inside each run (not reverse words inside runs)
+      // 1. Mixed-style Persian line keeps word order inside each run, wraps RTL runs in RLE/PDF,
+      // and anchors boundary spaces with RLM so libass preserves inter-run spacing
       internal.subtitleCues = [{
         text: 'سلام خوب هستی <i>دوست عزیز</i> من',
         startMs: 0,
@@ -3589,7 +3590,21 @@ describe('hardsub output directory management', () => {
       }];
       const mixedAss = (internal as any).generateAssContent();
       const mixedDialogue = mixedAss.split('\n').find((l: string) => l.startsWith('Dialogue: 1,'))!;
-      expect(mixedDialogue).toContain('{\\b1\\i0\\u0\\c&HFFFFFF&} من{\\b1\\i1\\u0\\c&HFFFFFF&}دوست عزیز{\\b1\\i0\\u0\\c&HFFFFFF&}سلام خوب هستی ');
+      expect(mixedDialogue).toContain(
+        '{\\b1\\i0\\u0\\c&HFFFFFF&}\u202B\u200F من\u202C{\\b1\\i1\\u0\\c&HFFFFFF&}\u202Bدوست عزیز\u202C{\\b1\\i0\\u0\\c&HFFFFFF&}\u202Bسلام خوب هستی \u200F\u202C',
+      );
+
+      // Plain Persian+English line wraps in RLE/PDF so libass keeps RTL reading order around Latin words
+      internal.subtitleCues = [{
+        text: 'نرم‌افزار Whisper Desktop عالی است.',
+        startMs: 0,
+        endMs: 2500,
+      }];
+      const mixedLangAss = (internal as any).generateAssContent();
+      const mixedLangDialogue = mixedLangAss.split('\n').find((l: string) => l.startsWith('Dialogue: 1,'))!;
+      expect(mixedLangDialogue).toContain(
+        '{\\b1\\i0\\u0\\c&HFFFFFF&}\u202Bنرم‌افزار Whisper Desktop عالی است.\u200F\u202C',
+      );
 
       // 2. Neutralizes \N, \n, \h sequences and parses unquoted <font color=#ff0000> and {\b} reset tag
       internal.subtitleCues = [{
@@ -3740,6 +3755,111 @@ describe('hardsub output directory management', () => {
       (internal.state as any).resolutionScale = '4k';
       (internal as any).updateFfmpegCommandPreview();
       expect(cmdPreview.textContent).not.toContain('scale=');
+
+      // Non-16:9 aspect ratios pick the limiting axis (16:10 -> height-bound, 4:5 portrait -> width-bound)
+      (internal.state as any).resolutionScale = '1080p';
+      (internal as any).sourceInfo = { width: 1920, height: 1200, displayWidth: 1920, displayHeight: 1200, durationSec: 10, videoStreamIndex: 0, audioStreamIndex: 1, startTimeSec: 0 };
+      (internal as any).updateFfmpegCommandPreview();
+      expect(cmdPreview.textContent).toContain('scale=-2:1080:flags=bicubic');
+
+      (internal.state as any).resolutionScale = '720p';
+      (internal as any).sourceInfo = { width: 1080, height: 1350, displayWidth: 1080, displayHeight: 1350, durationSec: 10, videoStreamIndex: 0, audioStreamIndex: 1, startTimeSec: 0 };
+      (internal as any).updateFfmpegCommandPreview();
+      expect(cmdPreview.textContent).toContain('scale=720:-2:flags=bicubic');
+    });
+
+    it('awaits pending subtitle load before refreshing font metrics in startHardsub, preserves Vazirmatn in loadFontsAndHardware when Persian cues are loaded, and preloads inline style faces in live preview', async () => {
+      const { internal } = fixture();
+
+      // 1. Race condition regression: startHardsub waits for pendingSubtitleLoad BEFORE calling refreshFontRenderScale
+      let resolveSubRead!: (val: string) => void;
+      let readCallCount = 0;
+      const scaleRequests: string[] = [];
+      let capturedAssContent = '';
+      invoke.mockImplementation((command: string, args: any) => {
+        if (command === 'read_text_file_content') {
+          readCallCount++;
+          if (readCallCount === 1) {
+            return new Promise<string>((resolve) => { resolveSubRead = resolve; });
+          }
+          return Promise.resolve('1\n00:00:00,000 --> 00:00:02,000\nسلام دنیا\n');
+        }
+        if (command === 'get_font_render_scale') {
+          scaleRequests.push(args.fontName);
+          if (args.fontName === 'Vazirmatn') {
+            return Promise.resolve({ scale: 0.5851, ascentRatio: 0.629, descentRatio: 0.371 });
+          }
+          return Promise.resolve({ scale: 0.6992, ascentRatio: 0.775, descentRatio: 0.225 });
+        }
+        if (command === 'write_text_file_content') {
+          capturedAssContent = args.content;
+          return Promise.resolve(undefined);
+        }
+        if (command === 'start_hardsub_task') {
+          return Promise.resolve({ outputPath: '/race_hardsub.mp4', durationMs: 100, outputSizeMb: 1 });
+        }
+        return Promise.resolve(undefined);
+      });
+
+      (internal as any).hasCustomFontSelection = false;
+      (internal.state as any).fontName = 'Inter';
+      (internal as any).sourceInfo = { width: 1920, height: 1080, displayWidth: 1920, displayHeight: 1080, durationSec: 5, videoStreamIndex: 0, audioStreamIndex: 1, startTimeSec: 0 };
+      const subInput = new Control();
+      subInput.value = '/race-fa.srt';
+      (internal as any).subtitlePathInput = subInput;
+      internal.state.videoPath = '/race.mp4';
+      internal.state.subtitlePath = '/race-fa.srt';
+
+      // Start loading Persian subtitle, then immediately click Export while load is still pending
+      const subLoadPromise = (internal as any).loadSubtitleFile('/race-fa.srt');
+      const exportPromise = (internal as any).startHardsub();
+      await flush();
+      expect(scaleRequests).toHaveLength(0); // Must NOT prematurely query Inter metrics before subtitle load settles
+
+      resolveSubRead('1\n00:00:00,000 --> 00:00:02,000\nسلام دنیا\n');
+      await Promise.all([subLoadPromise, exportPromise]);
+      expect(scaleRequests.length).toBeGreaterThan(0);
+      expect(scaleRequests.every((font) => font === 'Vazirmatn')).toBe(true);
+      expect(capturedAssContent).toContain('; FontRenderScale: 0.5851');
+      expect(capturedAssContent).toContain('Style: TextStyle,Vazirmatn,');
+
+      // 2. loadFontsAndHardware keeps Vazirmatn selected when Persian cues are already loaded (English UI)
+      const fontSelectEl = new Control();
+      (internal as any).fontSelect = fontSelectEl;
+      (internal as any).hasCustomFontSelection = false;
+      (internal.state as any).fontName = 'Vazirmatn';
+      invoke.mockImplementation((command: string) => {
+        if (command === 'get_system_fonts') {
+          return Promise.resolve([
+            { name: 'Inter', source: 'bundled' },
+            { name: 'Vazirmatn', source: 'bundled' },
+          ]);
+        }
+        if (command === 'get_font_render_scale') {
+          return Promise.resolve({ scale: 0.5851, ascentRatio: 0.629, descentRatio: 0.371 });
+        }
+        if (command === 'check_hardware_encoders') {
+          return Promise.resolve(undefined);
+        }
+        return Promise.resolve(undefined);
+      });
+      await (internal as any).loadFontsAndHardware();
+      expect((internal.state as any).fontName).toBe('Vazirmatn');
+      expect(fontSelectEl.value).toBe('Vazirmatn');
+
+      // 3. updateLivePreview preloads inline bold/italic font variants when inline style tags exist
+      const previewFontSpecs: string[] = [];
+      (doc as any).fonts = {
+        load: vi.fn((spec: string) => {
+          previewFontSpecs.push(spec);
+          return Promise.resolve([]);
+        }),
+      };
+      (internal as any).currentSubtitleText = 'سلام <i>دوست</i>';
+      (internal as any).updateLivePreview();
+      await flush();
+      expect(previewFontSpecs).toContain("italic normal 16px 'Vazirmatn'");
+      expect(previewFontSpecs).toContain("normal bold 16px 'Vazirmatn'");
     });
   });
 });
