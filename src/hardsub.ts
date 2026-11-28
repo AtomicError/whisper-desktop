@@ -984,7 +984,6 @@ export class HardsubController {
 
   // Export Panel Elements
   private resolutionSelect: HTMLSelectElement | null = null;
-  private qualityBadge: HTMLElement | null = null;
   private qualityPresetsContainer: HTMLElement | null = null;
   private qualityPresetBtns: NodeListOf<HTMLButtonElement> | null = null;
   private qualitySliderContainer: HTMLElement | null = null;
@@ -1480,7 +1479,6 @@ export class HardsubController {
 
     // Export Tab Elements
     this.resolutionSelect = document.getElementById('hardsub-resolution') as HTMLSelectElement;
-    this.qualityBadge = document.getElementById('hardsub-quality-badge');
     this.qualityPresetsContainer = document.getElementById('hardsub-quality-presets-container');
     this.qualityPresetBtns = document.querySelectorAll('.quality-preset-btn');
     this.qualitySliderContainer = document.getElementById('hardsub-quality-slider-container');
@@ -2849,26 +2847,6 @@ export class HardsubController {
       btn.setAttribute('aria-checked', isActive ? 'true' : 'false');
       btn.tabIndex = isActive || (!hasMatchedPreset && idx === 0) ? 0 : -1;
     });
-
-    if (this.qualityBadge) {
-      const badgeNames: Record<string, string> = {
-        draft: t('hardsub.presetDraft'),
-        balanced: t('hardsub.presetBalanced'),
-        high: t('hardsub.presetHigh'),
-        lossless: t('hardsub.presetUltra'),
-      };
-      if (badgeNames[activePreset]) {
-        this.qualityBadge.textContent = badgeNames[activePreset];
-        this.qualityBadge.style.color = 'var(--color-royal-blue)';
-        this.qualityBadge.style.borderColor = 'rgba(var(--color-royal-blue-rgb), 0.3)';
-        this.qualityBadge.style.background = 'rgba(var(--color-royal-blue-rgb), 0.15)';
-      } else {
-        this.qualityBadge.textContent = t('hardsub.customQuality', { val: this.state.videoQualityValue });
-        this.qualityBadge.style.color = 'var(--color-cyan)';
-        this.qualityBadge.style.borderColor = 'rgba(var(--color-cyan-rgb), 0.3)';
-        this.qualityBadge.style.background = 'rgba(var(--color-cyan-rgb), 0.15)';
-      }
-    }
   }
 
   private updateAudioUI() {

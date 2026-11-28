@@ -703,18 +703,45 @@ body.rtl .transcribe-linear-fill,
 }
 
 .hardsub-align-badge {
-  font-size: 0.76rem;
-  color: var(--color-royal-blue);
-  font-weight: 600;
-  background: rgba(var(--color-royal-blue-rgb), 0.15);
-  border: 1px solid rgba(var(--color-royal-blue-rgb), 0.3);
-  padding: 3px 10px;
-  border-radius: 20px;
+  font-size: 0.74rem;
+  color: var(--text-secondary, #a1a1aa);
+  font-weight: 500;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  padding: 4px 10px;
+  border-radius: var(--radius-sm, 6px);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   line-height: 1.2;
   box-sizing: border-box;
+  white-space: nowrap;
+}
+
+.btn-secondary.hardsub-header-btn {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  gap: 6px;
+  border-radius: var(--radius-sm, 6px);
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: var(--color-text, #f3f4f6);
+}
+
+.btn-secondary.hardsub-header-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.btn-secondary.hardsub-header-btn:active:not(:disabled) {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.btn-secondary.hardsub-header-btn:focus-visible {
+  outline: 2px solid var(--accent-primary, #3b82f6);
+  outline-offset: 1px;
 }
 
 .range-slider {
