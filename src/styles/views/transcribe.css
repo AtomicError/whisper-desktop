@@ -1321,35 +1321,8 @@ body.is-resizing-transcribe * {
   min-width: 36px;
 }
 
-.toolbar-btn-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
 .toolbar-history-group {
   gap: 2px;
-}
-
-.btn-icon-only {
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
-  min-height: 28px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-sm, 6px);
-  cursor: pointer;
-}
-
-.toolbar-divider {
-  width: 1px;
-  height: 16px;
-  background: var(--border-subtle, rgba(255, 255, 255, 0.08));
-  margin: 0 2px;
-  flex-shrink: 0;
 }
 
 .transcript-viewer-actions button {
@@ -2869,23 +2842,6 @@ html[dir="rtl"] #transcript-search::placeholder,
 .companion-volume-slider::-moz-range-thumb:hover {
   transform: scale(1.15);
   box-shadow: 0 0 6px rgba(var(--color-royal-blue-rgb, 59, 130, 246), 0.8);
-}
-
-/* Shortcuts Toolbar Trigger */
-.btn-toolbar-shortcuts {
-  color: var(--color-text-dim, #71717a);
-  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
-}
-
-.btn-toolbar-shortcuts:hover {
-  color: var(--color-text, #fafafa);
-  background: rgba(255, 255, 255, 0.08);
-  border-color: var(--border-focus, #3f3f46);
-}
-
-.btn-toolbar-shortcuts:focus-visible {
-  outline: 2px solid var(--accent-primary, #3b82f6);
-  outline-offset: 1px;
 }
 
 /* Card Actions (Play, Split, Merge) */

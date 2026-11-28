@@ -375,11 +375,13 @@ export class TranslationStudioController {
   private sourceCountBadge: HTMLElement | null = null;
   private targetCountBadge: HTMLElement | null = null;
   private btnCopy: HTMLButtonElement | null = null;
+  private btnOpenFile: HTMLButtonElement | null = null;
   private btnOpenFolder: HTMLButtonElement | null = null;
   private btnViewSplit: HTMLButtonElement | null = null;
   private btnViewSource: HTMLButtonElement | null = null;
   private btnViewTarget: HTMLButtonElement | null = null;
   private btnSendToHardsub: HTMLButtonElement | null = null;
+  private btnShortcuts: HTMLButtonElement | null = null;
 
   private activeScrollDriver: HTMLElement | null = null;
   private isScrollingThrottled: boolean = false;
@@ -545,11 +547,13 @@ export class TranslationStudioController {
     this.sourceCountBadge = document.getElementById('translate-source-count');
     this.targetCountBadge = document.getElementById('translate-target-count');
     this.btnCopy = document.getElementById('btn-copy-translated') as HTMLButtonElement;
+    this.btnOpenFile = document.getElementById('btn-open-translated-file') as HTMLButtonElement | null;
     this.btnOpenFolder = document.getElementById('btn-open-translated-dir') as HTMLButtonElement;
     this.btnViewSplit = document.getElementById('btn-view-split') as HTMLButtonElement;
     this.btnViewSource = document.getElementById('btn-view-source') as HTMLButtonElement;
     this.btnViewTarget = document.getElementById('btn-view-target') as HTMLButtonElement;
     this.btnSendToHardsub = document.getElementById('btn-send-to-hardsub') as HTMLButtonElement;
+    this.btnShortcuts = document.getElementById('btn-translate-shortcuts') as HTMLButtonElement | null;
   }
 
   private bindListener(
@@ -860,6 +864,7 @@ export class TranslationStudioController {
     this.bindListener(this.btnCancel, 'click', () => this.cancelTranslation());
 
     this.bindListener(this.btnCopy, 'click', () => this.copyTranslatedText());
+    this.bindListener(this.btnOpenFile, 'click', () => this.openTranslatedFile());
     this.bindListener(this.btnOpenFolder, 'click', () => this.openOutputFolder());
 
     this.bindListener(this.btnViewSplit, 'click', () => this.setViewMode('split'));
@@ -899,6 +904,12 @@ export class TranslationStudioController {
     }
 
     this.bindListener(this.btnSendToHardsub, 'click', () => this.sendToHardsubStudio());
+    this.bindListener(this.btnShortcuts, 'click', () => {
+      const win = window as any;
+      if (typeof win.openShortcutsModal === 'function') {
+        win.openShortcutsModal();
+      }
+    });
 
     this.setupSynchronizedScrolling();
     this.setupSynchronizedHighlighting();
@@ -2846,6 +2857,19 @@ export class TranslationStudioController {
       this.btnCopy.title = hasTranslation ? t('translate.copyTranslation') : t('translate.emptyTargetTitle');
       this.btnCopy.setAttribute?.('data-i18n-title', hasTranslation ? 'translate.copyTranslation' : 'translate.emptyTargetTitle');
     }
+    if (this.btnOpenFile) {
+      this.btnOpenFile.disabled = !hasTranslatedFile;
+      if (hasTranslatedFile) {
+        const fileName = this.state.translatedName || this.state.translatedPath.split(/[/\\]/).pop() || '';
+        this.btnOpenFile.title = fileName
+          ? `${t('transcribe.openFile')}: ${isolateDirection(fileName)}`
+          : t('transcribe.openFile');
+        this.btnOpenFile.removeAttribute?.('data-i18n-title');
+      } else {
+        this.btnOpenFile.title = t('translate.emptyTargetTitle');
+        this.btnOpenFile.setAttribute?.('data-i18n-title', 'translate.emptyTargetTitle');
+      }
+    }
     if (this.btnOpenFolder) {
       this.btnOpenFolder.disabled = !hasTranslatedFile;
       this.btnOpenFolder.title = hasTranslatedFile ? t('translate.openOutputFolder') : t('translate.emptyTargetTitle');
@@ -3445,6 +3469,23 @@ export class TranslationStudioController {
     } catch (err: any) {
       console.error('Failed to copy to clipboard:', err);
       this.notify(err?.message || String(err), 'error');
+    }
+  }
+
+  public async openTranslatedFile() {
+    if (!this.state.translatedPath || this.state.isTranslating || this.isStartingTranslation) return;
+    const target = this.state.translatedPath;
+    try {
+      const win = window as any;
+      if (typeof win.openFileInEditor === 'function') {
+        await win.openFileInEditor(target);
+        return;
+      }
+      await openFileInEditor(target);
+    } catch (err: any) {
+      console.error('Failed to open translated file:', err);
+      const msg = (err && (err.message || err.toString())) || String(err);
+      this.notify(t('toasts.openFileError', { error: msg }) || msg, 'error');
     }
   }
 

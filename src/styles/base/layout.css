@@ -1100,6 +1100,81 @@ header {
   filter: grayscale(1);
 }
 
+/* Shared Toolbar Primitives (Transcribe & Translation Studios) */
+.toolbar-btn-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.toolbar-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--border-subtle, rgba(255, 255, 255, 0.08));
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.btn-icon-only {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm, 6px);
+  cursor: pointer;
+}
+
+.btn-icon-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  font-size: 0.76rem;
+}
+
+.btn-toolbar-shortcuts {
+  color: var(--color-text-dim, #71717a);
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-toolbar-shortcuts:hover {
+  color: var(--color-text, #fafafa);
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--border-focus, #3f3f46);
+}
+
+.btn-toolbar-shortcuts:focus-visible {
+  outline: 2px solid var(--accent-primary, #3b82f6);
+  outline-offset: 1px;
+}
+
+.btn-toolbar-hardsub:not(:disabled),
+.btn-toolbar-workflow:not(:disabled) {
+  background: linear-gradient(135deg, rgba(var(--color-royal-blue-rgb), 0.25) 0%, rgba(var(--color-cyan-rgb), 0.2) 100%);
+  color: var(--color-sky);
+  border: 1px solid rgba(var(--color-cyan-rgb), 0.45);
+  box-shadow: 0 2px 10px rgba(var(--color-cyan-rgb), 0.15);
+  font-weight: 600;
+  transition: all 0.2s ease;
+}
+
+.btn-toolbar-hardsub:not(:disabled):hover,
+.btn-toolbar-workflow:not(:disabled):hover {
+  background: linear-gradient(135deg, var(--color-royal-blue) 0%, var(--color-cyan) 100%);
+  color: #ffffff;
+  border-color: var(--color-cyan);
+  box-shadow: 0 4px 14px rgba(var(--color-cyan-rgb), 0.35);
+}
+
+.btn-toolbar-hardsub:not(:disabled):active,
+.btn-toolbar-workflow:not(:disabled):active {
+  opacity: 0.9;
+}
+
 /* 2. System Build View */
 .build-setup-row {
   display: grid;

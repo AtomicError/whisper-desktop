@@ -224,9 +224,11 @@ describe('subtitle loading', () => {
   it('updates translation action buttons data-i18n-title and disabled attributes', () => {
     const controller = new TranslationStudioController();
     const btnCopy = { disabled: true, title: '', setAttribute: vi.fn() };
+    const btnOpenFile = { disabled: true, title: '', setAttribute: vi.fn(), removeAttribute: vi.fn() };
     const btnOpen = { disabled: true, title: '', setAttribute: vi.fn() };
     const btnSend = { disabled: true, title: '', setAttribute: vi.fn() };
     (controller as any).btnCopy = btnCopy;
+    (controller as any).btnOpenFile = btnOpenFile;
     (controller as any).btnOpenFolder = btnOpen;
     (controller as any).btnSendToHardsub = btnSend;
 
@@ -236,6 +238,8 @@ describe('subtitle loading', () => {
     (controller as any).updateActionButtons();
     expect(btnCopy.disabled).toBe(true);
     expect(btnCopy.setAttribute).toHaveBeenCalledWith('data-i18n-title', 'translate.emptyTargetTitle');
+    expect(btnOpenFile.disabled).toBe(true);
+    expect(btnOpenFile.setAttribute).toHaveBeenCalledWith('data-i18n-title', 'translate.emptyTargetTitle');
     expect(btnOpen.disabled).toBe(true);
     expect(btnOpen.setAttribute).toHaveBeenCalledWith('data-i18n-title', 'translate.emptyTargetTitle');
     expect(btnSend.disabled).toBe(true);
@@ -243,10 +247,14 @@ describe('subtitle loading', () => {
 
     // With translated .srt path and cues
     controller.state.translatedPath = '/output.srt';
+    controller.state.translatedName = 'output.srt';
     controller.state.translatedCues = [{ id: 1, startMs: 0, endMs: 1000, startTimeStr: '00:00:00,000', endTimeStr: '00:00:01,000', text: 'Trans' }];
     (controller as any).updateActionButtons();
     expect(btnCopy.disabled).toBe(false);
     expect(btnCopy.setAttribute).toHaveBeenCalledWith('data-i18n-title', 'translate.copyTranslation');
+    expect(btnOpenFile.disabled).toBe(false);
+    expect(btnOpenFile.removeAttribute).toHaveBeenCalledWith('data-i18n-title');
+    expect(btnOpenFile.title).toContain('output.srt');
     expect(btnOpen.disabled).toBe(false);
     expect(btnOpen.setAttribute).toHaveBeenCalledWith('data-i18n-title', 'translate.openOutputFolder');
     expect(btnSend.disabled).toBe(false);
@@ -254,8 +262,10 @@ describe('subtitle loading', () => {
 
     // With translated .txt path: copy/open enabled, Send to Hardsub disabled with timed-sub tooltip
     controller.state.translatedPath = '/output.fa.txt';
+    controller.state.translatedName = 'output.fa.txt';
     (controller as any).updateActionButtons();
     expect(btnCopy.disabled).toBe(false);
+    expect(btnOpenFile.disabled).toBe(false);
     expect(btnOpen.disabled).toBe(false);
     expect(btnSend.disabled).toBe(true);
     expect(btnSend.setAttribute).toHaveBeenCalledWith('data-i18n-title', 'transcribe.hardsubRequiresTimedSub');
@@ -3640,6 +3650,140 @@ describe('Phase 2 Translation Setup parity controls', () => {
     expect(stackedBlock).toMatch(/\.translate-left-panel[\s\S]*?min-height:\s*min-content;[\s\S]*?overflow:\s*visible;[\s\S]*?flex:\s*none;/);
     expect(stackedBlock).toMatch(/\.translate-right-panel[\s\S]*?flex:\s*none;/);
     expect(scrollbarsCss).toContain('#panel-translate::-webkit-scrollbar');
+  });
+
+  it('aligns Translation preview toolbar structure and styling with Transcription Studio', () => {
+    const html = loadSourceFile('views/translate.html');
+    const css = loadSourceFile('styles/views/translate.css');
+    const layoutCss = loadSourceFile('styles/base/layout.css');
+
+    expect(html).toContain('id="translate-preview-card"');
+    expect(html).toContain('id="btn-copy-translated"');
+    expect(html).toContain('id="btn-open-translated-file"');
+    expect(html).toContain('id="btn-open-translated-dir"');
+    expect(html).toContain('id="btn-send-to-hardsub"');
+    expect(html).toContain('id="btn-translate-shortcuts"');
+    expect(html).toContain('class="toolbar-btn-group"');
+    expect(html).toContain('class="toolbar-divider"');
+    expect(html).toMatch(/<button[^>]*id="btn-open-translated-file"[^>]*type="button"[^>]*disabled/);
+    expect(html).toMatch(/<button[^>]*class="[^"]*btn-icon-only btn-toolbar-shortcuts[^"]*"[^>]*id="btn-translate-shortcuts"[^>]*type="button"/);
+
+    expect(layoutCss).toContain('.toolbar-btn-group');
+    expect(layoutCss).toContain('.toolbar-divider');
+    expect(layoutCss).toContain('.btn-icon-only');
+    expect(layoutCss).toContain('.btn-toolbar-shortcuts');
+    expect(layoutCss).toContain('.btn-toolbar-workflow:not(:disabled)');
+
+    expect(css).toContain('container-name: translate-preview-card');
+    expect(css).toMatch(/\.view-segment-btn[\s\S]*?border-radius:\s*var\(--radius-xs,\s*4px\);/);
+    expect(css).toMatch(/\.translate-toolbar-actions button[\s\S]*?height:\s*28px;[\s\S]*?border-radius:\s*var\(--radius-sm,\s*6px\);/);
+    expect(css).toContain('@container translate-preview-card (max-width: 960px)');
+    expect(css).toContain('@container translate-preview-card (max-width: 720px)');
+    expect(css).toContain('@container translate-preview-card (max-width: 560px)');
+    expect(css).toContain('@container translate-preview-card (max-width: 380px)');
+    expect(css).toMatch(/@container translate-preview-card \(max-width: 720px\)[\s\S]*?width:\s*28px;/);
+  });
+
+  it('openTranslatedFile, busy guards, Windows path tooltip, error handling, and shortcuts wiring behave safely', async () => {
+    invoke.mockReset();
+    invoke.mockResolvedValue(null);
+    const controller = new TranslationStudioController();
+    const notifySpy = vi.fn();
+    (controller as any).notify = notifySpy;
+
+    // No-op when no translated file is present or when starting/translating
+    controller.state.translatedPath = '';
+    await controller.openTranslatedFile();
+    expect(invoke).not.toHaveBeenCalled();
+
+    controller.state.translatedPath = '/output/movie_persian.srt';
+    controller.state.isTranslating = true;
+    await controller.openTranslatedFile();
+    expect(invoke).not.toHaveBeenCalled();
+    controller.state.isTranslating = false;
+
+    (controller as any).isStartingTranslation = true;
+    await controller.openTranslatedFile();
+    expect(invoke).not.toHaveBeenCalled();
+    (controller as any).isStartingTranslation = false;
+
+    // Invokes open_file_in_editor when idle and translatedPath is set
+    await controller.openTranslatedFile();
+    expect(invoke).toHaveBeenCalledWith('open_file_in_editor', { filePath: '/output/movie_persian.srt' });
+
+    // Uses window.openFileInEditor when available and notifies on rejection
+    const origDoc = (globalThis as any).document;
+    const origWin = (globalThis as any).window;
+    const openFileWin = vi.fn().mockResolvedValue(undefined);
+    const openShortcutsModal = vi.fn();
+    const openFileBtn = createEl('btn-open-translated-file');
+    const shortcutsBtn = createEl('btn-translate-shortcuts');
+    try {
+      (globalThis as any).document = {
+        ...origDoc,
+        readyState: 'complete',
+        getElementById: vi.fn((id: string) => {
+          if (id === 'btn-open-translated-file') return openFileBtn;
+          if (id === 'btn-translate-shortcuts') return shortcutsBtn;
+          return null;
+        }),
+        querySelector: vi.fn(() => null),
+        querySelectorAll: vi.fn(() => []),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      };
+      (globalThis as any).window = {
+        ...origWin,
+        __TAURI__: { core: { invoke } },
+        openFileInEditor: openFileWin,
+        openShortcutsModal,
+      };
+      const wired = new TranslationStudioController();
+      const wiredNotify = vi.fn();
+      (wired as any).notify = wiredNotify;
+
+      // Windows path basename extraction and busy disabling in updateActionButtons
+      wired.state.translatedPath = 'C:\\subs\\01-intro.fa.srt';
+      wired.state.translatedName = '';
+      (wired as any).updateActionButtons();
+      expect(openFileBtn.disabled).toBe(false);
+      expect(openFileBtn.title).toContain('01-intro.fa.srt');
+
+      wired.state.isTranslating = true;
+      (wired as any).updateActionButtons();
+      expect(openFileBtn.disabled).toBe(true);
+      wired.state.isTranslating = false;
+
+      (wired as any).isStartingTranslation = true;
+      (wired as any).updateActionButtons();
+      expect(openFileBtn.disabled).toBe(true);
+      (wired as any).isStartingTranslation = false;
+
+      wired.refreshLocalization();
+      expect(openFileBtn.disabled).toBe(false);
+      expect(openFileBtn.title).toContain('01-intro.fa.srt');
+
+      const openFileClick = openFileBtn.addEventListener.mock.calls.find(([evt]: [string]) => evt === 'click');
+      expect(openFileClick).toBeTruthy();
+      await openFileClick![1]({});
+      expect(openFileWin).toHaveBeenCalledWith('C:\\subs\\01-intro.fa.srt');
+
+      openFileWin.mockRejectedValueOnce(new Error('Editor missing'));
+      await wired.openTranslatedFile();
+      expect(wiredNotify).toHaveBeenCalledWith(expect.stringContaining('Editor missing'), 'error');
+
+      const shortcutClick = shortcutsBtn.addEventListener.mock.calls.find(([evt]: [string]) => evt === 'click');
+      expect(shortcutClick).toBeTruthy();
+      shortcutClick![1]({});
+      expect(openShortcutsModal).toHaveBeenCalledTimes(1);
+
+      wired.dispose();
+      expect(openFileBtn.removeEventListener).toHaveBeenCalledWith('click', openFileClick![1]);
+      expect(shortcutsBtn.removeEventListener).toHaveBeenCalledWith('click', shortcutClick![1]);
+    } finally {
+      (globalThis as any).document = origDoc;
+      (globalThis as any).window = origWin;
+    }
   });
 });
 

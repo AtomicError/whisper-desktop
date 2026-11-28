@@ -949,7 +949,7 @@
 .translate-dropzone-card .btn-clear-sub:focus-visible,
 .translate-toolbar-actions button:focus-visible {
   outline: 2px solid var(--color-royal-blue);
-  outline-offset: 2px;
+  outline-offset: 1px;
 }
 
 .translate-output-row button:focus-visible {
@@ -1067,6 +1067,8 @@
 }
 
 .translate-preview-card {
+  container-type: inline-size;
+  container-name: translate-preview-card;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -1081,29 +1083,43 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  border-bottom: 1px solid var(--border-glass);
+  padding-bottom: 10px;
   margin-bottom: 12px;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 8px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  min-width: 0;
 }
 
 .translate-view-segmented {
   display: inline-flex;
+  align-items: center;
   background: rgba(0, 0, 0, 0.3);
   border: 1px solid var(--border-glass);
-  border-radius: 8px;
-  padding: 3px;
+  border-radius: var(--radius-sm, 6px);
+  padding: 2px;
   gap: 2px;
+  height: 28px;
+  box-sizing: border-box;
+  flex-shrink: 0;
 }
 
 .view-segment-btn {
-  padding: 5px 12px;
-  font-size: 0.75rem;
+  height: 22px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.74rem;
   font-weight: 500;
+  line-height: 1.2;
   border: none;
   background: none;
   color: var(--color-text-muted);
-  border-radius: 6px;
+  border-radius: var(--radius-xs, 4px);
   cursor: pointer;
+  white-space: nowrap;
   transition-property: background-color, color;
   transition-duration: 0.15s;
 }
@@ -1120,9 +1136,26 @@
 
 .translate-toolbar-actions {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+.translate-toolbar-actions button {
+  height: 28px;
+  min-height: 28px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  border-radius: var(--radius-sm, 6px);
+  box-sizing: border-box;
+  margin: 0;
+}
+
+.translate-toolbar-actions .btn-icon-only {
+  width: 28px;
+  min-width: 28px;
+  padding: 0;
 }
 
 .translate-toolbar-actions button:disabled {
@@ -1134,35 +1167,78 @@
   filter: grayscale(1);
 }
 
-.btn-icon-text {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  font-size: 0.76rem;
+.translate-toolbar-actions .btn-icon-text {
+  justify-content: center;
+  gap: 5px;
+  padding: 0 10px;
+  font-size: 0.75rem;
 }
 
-.btn-toolbar-hardsub:not(:disabled),
-.btn-toolbar-workflow:not(:disabled) {
-  background: linear-gradient(135deg, rgba(var(--color-royal-blue-rgb), 0.25) 0%, rgba(var(--color-cyan-rgb), 0.2) 100%);
-  color: var(--color-sky);
-  border: 1px solid rgba(var(--color-cyan-rgb), 0.45);
-  box-shadow: 0 2px 10px rgba(var(--color-cyan-rgb), 0.15);
-  font-weight: 600;
-  transition: all 0.2s ease;
+.translate-toolbar-actions .btn-icon-text svg {
+  flex-shrink: 0;
 }
 
-.btn-toolbar-hardsub:not(:disabled):hover,
-.btn-toolbar-workflow:not(:disabled):hover {
-  background: linear-gradient(135deg, var(--color-royal-blue) 0%, var(--color-cyan) 100%);
-  color: #ffffff;
-  border-color: var(--color-cyan);
-  box-shadow: 0 4px 14px rgba(var(--color-cyan-rgb), 0.35);
+@container translate-preview-card (max-width: 960px) {
+  .translate-toolbar-actions .btn-icon-text:not(.btn-toolbar-workflow) span {
+    display: none;
+  }
+
+  .translate-toolbar-actions .btn-icon-text:not(.btn-toolbar-workflow) {
+    width: 28px;
+    min-width: 28px;
+    padding: 0;
+    gap: 0;
+  }
+
+  .translate-toolbar-actions {
+    gap: 4px;
+  }
+
+  .translate-toolbar-actions .toolbar-divider {
+    margin: 0 1px;
+  }
 }
 
-.btn-toolbar-hardsub:not(:disabled):active,
-.btn-toolbar-workflow:not(:disabled):active {
-  opacity: 0.9;
+@container translate-preview-card (max-width: 720px) {
+  .translate-toolbar-actions .btn-toolbar-workflow span {
+    display: none;
+  }
+
+  .translate-toolbar-actions .btn-toolbar-workflow {
+    width: 28px;
+    min-width: 28px;
+    padding: 0;
+    gap: 0;
+  }
+}
+
+@container translate-preview-card (max-width: 560px) {
+  .translate-preview-toolbar {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .translate-toolbar-actions {
+    margin-inline-start: auto;
+  }
+}
+
+@container translate-preview-card (max-width: 380px) {
+  .translate-view-segmented {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .translate-view-segmented::-webkit-scrollbar {
+    display: none;
+  }
+
+  .view-segment-btn {
+    padding: 0 8px;
+    font-size: 0.7rem;
+  }
 }
 
 
