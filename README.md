@@ -5,7 +5,7 @@
 <h1 align="center">Whisper Desktop</h1>
 
 <p align="center">
-  <strong>Turn audio and video into text and subtitles on your own computer — transcribe, translate, and burn subtitles into video, without a command line, a Python environment, or a cloud account.</strong>
+  <strong>Turn audio and video into accurate text and subtitles right on your computer — transcribe, translate, and burn subtitles into video without touching a terminal, setting up Python, or creating a cloud account.</strong>
 </p>
 
 <p align="center">
@@ -18,73 +18,67 @@
 
 ---
 
-## Index
+## Contents
 
-- [What it is](#what-it-is)
+- [Why Whisper Desktop?](#why-whisper-desktop)
 - [What you can do with it](#what-you-can-do-with-it)
 - [Screenshots](#screenshots)
-- [Requirements](#requirements)
-  - [Execution backends](#execution-backends)
-  - [Model memory guide](#model-memory-guide)
 - [Quick start](#quick-start)
 - [Installing](#installing)
   - [Linux](#linux)
   - [Arch Linux (AUR)](#arch-linux-aur)
   - [Windows](#windows)
   - [macOS](#macos)
-- [The four workspaces](#the-four-workspaces)
+- [Requirements & hardware support](#requirements--hardware-support)
+  - [Execution backends](#execution-backends)
+  - [Choosing a Whisper model](#choosing-a-whisper-model)
+- [A tour of the workspaces](#a-tour-of-the-workspaces)
   - [Transcription Studio](#transcription-studio)
   - [Batch transcription](#batch-transcription)
   - [Translation Studio](#translation-studio)
   - [Hardsub Studio](#hardsub-studio)
   - [Model Hub](#model-hub)
 - [Configuring Whisper](#configuring-whisper)
-- [Themes, interface languages and shortcuts](#themes-interface-languages-and-shortcuts)
-- [Files, folders and where your data lives](#files-folders-and-where-your-data-lives)
+- [Themes, languages & shortcuts](#themes-languages--shortcuts)
+- [Where your files & data live](#where-your-files--data-live)
 - [Privacy](#privacy)
 - [Troubleshooting](#troubleshooting)
-- [Architecture](#architecture)
-- [Project layout](#project-layout)
-- [Credits](#credits)
-- [License](#license)
-- [Support and contact](#support-and-contact)
+- [Architecture & project layout](#architecture--project-layout)
+- [Credits & license](#credits--license)
+- [Support & contact](#support--contact)
 
 ---
 
-## What it is
+## Why Whisper Desktop?
 
-Whisper Desktop is a native desktop application for **speech recognition and subtitle work that runs entirely on your machine**.
+**Whisper Desktop** is a native desktop app for speech recognition and subtitle creation that runs **entirely on your own machine**.
 
-Whisper Desktop integrates two proven engines directly, so you get their speed and quality without their command lines:
+Under the hood, it brings together two battle-tested open-source engines so you get their speed and accuracy without having to memorize command-line flags:
 
-* **whisper.cpp** (the C/C++ port of OpenAI's Whisper) does the speech recognition — the same engine the `whisper-cli` command uses.
-* **FFmpeg** handles media: decoding any audio or video file into the 16 kHz mono audio that Whisper needs, and encoding video again when you burn subtitles into it.
+* **[whisper.cpp](https://github.com/ggml-org/whisper.cpp)** handles speech recognition — the same fast C/C++ engine behind `whisper-cli`.
+* **[FFmpeg](https://ffmpeg.org/)** handles media — automatically converting any audio or video file into the 16 kHz mono audio Whisper expects, and rendering styled subtitles back onto your video.
 
-Everything above those two engines is Whisper Desktop's own work: the single-file and batch transcription workflows, the model manager, the subtitle translation engine with its provider system, the subtitle styling and frame-accurate burn-in pipeline, the hardware telemetry, and the entire interface.
+Built with **Rust and Tauri v2**, Whisper Desktop wraps those engines in a clean, responsive workspace: there's no Python environment to wrangle, no background server to start manually, and no account required. Drop in a file, pick a model, and hit start.
 
-The application itself is a **Rust + Tauri v2** desktop application with a web-technology interface. There is no Python environment to create, no model server to start, and no cloud account to sign in to. You pick a file, pick a model, and press a button; the app assembles the FFmpeg and `whisper-cli` invocations that you would otherwise have to write by hand.
+**Think of it as three studios in one window:**
 
-**It is three tools in one window:**
+1. **Transcription Studio** — Turn audio or video into readable text and subtitle files (`SRT`, `VTT`, `TXT`, `LRC`).
+2. **Translation Studio** — Translate existing subtitles into another language while keeping every timestamp intact, using your favorite AI provider or a local LLM.
+3. **Hardsub Studio** — Style and permanently burn subtitles into a video with GPU-accelerated FFmpeg and an accurate live preview.
 
-1. **Transcription** — audio/video → subtitle and text files (SRT, VTT, TXT, LRC).
-2. **Translation** — an existing subtitle file → the same subtitle in another language, via an AI provider you choose (or a local LLM).
-3. **Hardsub** — a video plus a subtitle file → a new video with the subtitles permanently burned in, styled and rendered by GPU-accelerated FFmpeg.
-
-Around those sits a **Model Hub** that downloads and verifies the Whisper GGML models, plus settings, telemetry, and logs.
-
-**What it is not:** it is not a cloud transcription service, it never depends on an online API, and it is not a replacement for the `whisper.cpp` CLI if you live in a terminal. What it adds around the engines is the workflow: every flag they need is exposed as a labelled setting with a documented default, and the engine binaries ship inside the application packages.
+Right alongside them sits the **Model Hub**, which downloads, verifies, and manages Whisper GGML and Silero VAD models for you, plus built-in hardware monitoring, themes, and activity logs.
 
 ---
 
 ## What you can do with it
 
-| You have | You want | Where |
+| If you have… | And you want… | Head to… |
 |---|---|---|
-| A recording, interview, lecture, podcast, or screen capture | Text you can read, search, or copy | [Transcription Studio](#transcription-studio) |
-| Many recordings at once | The same, queued and processed one after another | [Batch transcription](#batch-transcription) |
-| A subtitle file in a language you don't speak | The same file translated, timings intact | [Translation Studio](#translation-studio) |
-| A video and subtitles | A video with the subtitles permanently visible on any player | [Hardsub Studio](#hardsub-studio) |
-| Nothing yet | A working setup | [Model Hub](#model-hub) first — the app ships without models |
+| A podcast, lecture, interview, or screen recording | Searchable text or timed subtitles | [Transcription Studio](#transcription-studio) |
+| A whole folder of recordings | Everything queued and transcribed automatically | [Batch transcription](#batch-transcription) |
+| A subtitle file in another language | A natural translation with original timings preserved | [Translation Studio](#translation-studio) |
+| A video + a subtitle file | Subtitles permanently burned in so they play anywhere | [Hardsub Studio](#hardsub-studio) |
+| Just installed the app | Your first working setup | [Model Hub](#model-hub) (models are downloaded separately) |
 
 ---
 
@@ -100,66 +94,27 @@ Around those sits a **Model Hub** that downloads and verifies the Whisper GGML m
 
 ---
 
-## Requirements
-
-| Component | Requirement |
-|---|---|
-| **Operating system** | Linux (x86_64 or ARM64), Windows 10/11 (x64, and ARM64 via Prism), macOS (Apple Silicon and Intel, one universal build) |
-| **Disk space** | Bundled editions include the engines and FFmpeg, so package size varies by platform and edition (CUDA editions are the largest); **Lite** editions omit the engines and use system-installed FFmpeg and `whisper-cli`. **Models are not bundled**: they run from 32 MB to 3.1 GB each (see [Model Hub](#model-hub)) |
-| **Memory** | Depends on the model: ~390 MB (tiny) up to ~1.5–3.0 GB (large). 8 GB RAM is comfortable for `small`/`medium` |
-| **GPU** | Optional. CPU-only works; a GPU makes larger models usable |
-| **FFmpeg** | Bundled with standard and CUDA editions (a system installation can be used instead if you prefer). **Lite** editions require system-installed FFmpeg and `whisper-cli` |
-
-### Execution backends
-
-Whisper inference runs through the precompiled engines listed below. They ship inside the application packages and are switched at runtime — no rebuild, no separate installation, and on macOS the Metal acceleration is compiled into the standard engine.
-
-| Backend | Targets | Notes |
-|---|---|---|
-| **Standard** | Any CPU | Universal fallback, always available |
-| **Vulkan** | AMD, Intel and NVIDIA GPUs | Portable GPU acceleration |
-| **CUDA** | Dedicated NVIDIA GPUs | Published as separate "CUDA edition" packages |
-| **OpenVINO** | Intel CPUs, Arc GPUs and integrated graphics | Intel-specific acceleration |
-| **Metal** | Apple Silicon | Used automatically by the macOS build |
-
-CUDA and OpenVINO are only meaningful on the x86_64 editions, which is why the CUDA editions are published separately for Linux and Windows; the macOS package contains the CPU/Metal engines, and Linux ARM64 contains CPU (NEON) and Vulkan. The backend list in the application is not filtered by package, so if you select an engine your installation does not carry, it will tell you that its binary was not found — Standard and Vulkan always work. You can also switch between **Internal** (bundled) and **System** Whisper/FFmpeg engines in **Settings → App Preferences** (the **Lite** edition uses System engines exclusively).
-
-### Model memory guide
-
-| Family | Accuracy | Approx. RAM | Typical use |
-|---|---|---|---|
-| tiny | Lowest | ~390 MB | Real-time drafts, very old machines |
-| base | Low | ~500 MB | Quick drafts, meeting notes |
-| small | Good | ~1.0 GB | The everyday default |
-| medium | High | ~1.5 GB | Podcasts, lectures, interviews |
-| large (incl. `large-v3-turbo`) | Highest | ~1.5–3.0 GB | Difficult audio, accents, terminology |
-
-Quantized models (`q5_0`, `q5_1`, `q8_0`) compress 16-bit weights into 5- or 8-bit integers, cutting file size and RAM use by roughly 40–60% with little accuracy loss — that is how a `large` model becomes usable on a normal laptop. English-only models (`*.en`) are 10–15% more accurate than the multilingual model of the same size **for English audio**.
-
----
-
 ## Quick start
 
-The first ten minutes, in order:
+Ready to transcribe your first file? It only takes a few minutes:
 
-1. **Install the app** — see [Installing](#installing).
-2. **Open Model Hub and download a model.** This is the one step people miss: the download packages intentionally do not contain model files. `small` (or `small.en` for English-only) is a good first choice; the app shows your detected RAM, core count and GPU next to each model to help you choose. Downloads can be paused and resumed, and are verified against a pinned file size and SHA-256 checksum.
-3. **Optional: download a Silero VAD model** (885 KB) from the same screen. Voice Activity Detection strips silence before transcription — it speeds things up and reduces hallucinated text during long pauses.
-4. **Go to Transcription Studio**, drop in an audio or video file, confirm the settings in the **Transcription Setup** deck (model, backend, spoken language, and output options), and start the run. Segments appear in the live viewer as they are produced.
-5. **Save & Open.** SRT is written by default; VTT, TXT and LRC can be switched on under Settings → Outputs (or toggled directly in the Transcription Setup deck). Files land next to the source media unless you configure a different output folder, and can be opened directly from the toolbar.
-6. **Then use the result.** Send the subtitles to Translation Studio to translate them, or to Hardsub Studio to burn them into the video. Translation Studio can pass a finished translation straight to Hardsub Studio with one button.
+1. **Install the app** using the instructions in [Installing](#installing).
+2. **Download a model in Model Hub.** To keep the installer lightweight, models aren't bundled — head to **Model Hub** first and grab one. `small` (or `small.en` for English-only audio) is a great everyday starting point. The app shows your detected RAM, CPU cores, and GPU right next to each model to help you pick, and downloads support pause/resume with automatic SHA-256 verification.
+3. **Grab a Silero VAD model (optional, 885 KB).** Also in Model Hub — Voice Activity Detection trims out silence before transcription, making runs faster and preventing Whisper from inventing text during long pauses.
+4. **Transcribe!** Open **Transcription Studio**, drag in an audio or video file, double-check your settings in the **Transcription Setup** deck (model, backend, spoken language, output formats), and start. Segments will stream into the live viewer as they're recognized.
+5. **Save, edit, or keep going.** `.srt` files are saved automatically next to your media (or in a custom folder if you prefer). From there, you can tweak lines inline, send the subtitles straight to **Translation Studio**, or pass them directly into **Hardsub Studio** to burn them into video.
 
 ---
 
 ## Installing
 
-All packages are available on the [Releases](https://github.com/AtomicError/whisper-desktop/releases) page. Choose the edition that matches your hardware:
+Grab the latest build for your system from the [Releases](https://github.com/AtomicError/whisper-desktop/releases) page.
 
 > [!TIP]
-> **Which edition should you download?**
-> * **Universal edition (recommended for most users)** — CPU + Vulkan + OpenVINO. The default choice for Intel, AMD, Apple Silicon, and systems without dedicated NVIDIA GPUs.
-> * **NVIDIA CUDA edition** — Dedicated hardware acceleration for systems with NVIDIA graphics cards.
-> * **Lite edition (unbundled)** — Minimal package (`-lite`) that omits bundled FFmpeg and `whisper.cpp` binaries and uses your system-installed `ffmpeg` and `whisper-cli` instead (available for Linux and Windows).
+> **Not sure which edition to pick?**
+> * **Universal edition (recommended for most people)** — Includes CPU, Vulkan, and OpenVINO support. Ideal for Intel, AMD, Apple Silicon, and systems without a dedicated NVIDIA GPU.
+> * **NVIDIA CUDA edition** — Built specifically for systems with dedicated NVIDIA graphics cards.
+> * **Lite edition (unbundled)** — A minimal `-lite` package for Linux and Windows that uses your system-installed `ffmpeg` and `whisper-cli` instead of bundling them.
 
 ### Linux
 
@@ -167,17 +122,20 @@ All packages are available on the [Releases](https://github.com/AtomicError/whis
 |---|---|---|---|
 | **Debian / Ubuntu** | **.deb** (x86_64, ARM64) | **\*-cuda.deb** (x86_64) | **\*-lite.deb** (x86_64) |
 | **Fedora / RHEL** | **.rpm** (x86_64, ARM64) | **\*-cuda.rpm** (x86_64) | **\*-lite.rpm** (x86_64) |
+| **Arch Linux / Manjaro** | **.pkg.tar.zst** (x86_64, ARM64) | **\*-cuda-\*.pkg.tar.zst** (x86_64) | **\*-lite-\*.pkg.tar.zst** (x86_64) |
 | **Any Linux (Portable)** | **.AppImage** (x86_64, ARM64) | **\*-cuda.AppImage** (x86_64) | **\*-lite.AppImage** (x86_64) |
 
-* **AppImage:** Make the downloaded file executable before running (`chmod +x *.AppImage` or through file properties).
+* **Using AppImage?** Make sure to mark the file as executable first (`chmod +x *.AppImage` or via your file manager's properties).
 
 ### Arch Linux (AUR)
 
-Whisper Desktop is available in the Arch User Repository (AUR) as a precompiled binary package (recommended for Arch users):
+If you're on Arch, you can install the precompiled binary package directly from the AUR:
 
 ```bash
 yay -S whisper-desktop-bin
 ```
+
+Alternatively, native `.pkg.tar.zst` packages (including CUDA and Lite editions) are attached to each [Release](https://github.com/AtomicError/whisper-desktop/releases) and can be installed with `sudo pacman -U <package>.pkg.tar.zst`.
 
 ### Windows
 
@@ -187,159 +145,150 @@ yay -S whisper-desktop-bin
 | **Enterprise / System** | **.msi** Package | **\*-cuda.msi** | — |
 | **Portable (No Install)** | **.zip** Archive | **\*-cuda-portable.zip** | — |
 
-* **Installer:** Run the setup wizard. It automatically checks for and installs the **Microsoft Visual C++ 2015–2022 x64 Redistributable** if missing.
-* **Portable:** Extract the `.zip` anywhere (including a USB drive) and launch `whisper-desktop.exe` without administrator privileges.
-* Windows 11 on ARM is supported through Prism emulation.
+* **Installer:** Automatically checks for and installs the **Microsoft Visual C++ 2015–2022 x64 Redistributable** if it isn't already on your PC.
+* **Portable:** Unzip anywhere (even on a USB drive) and run `whisper-desktop.exe` — no admin rights needed.
+* **Windows 11 on ARM:** Supported via Prism emulation.
 
 ### macOS
 
-Download the universal **.dmg** from the [Releases](https://github.com/AtomicError/whisper-desktop/releases), open it, and drag **Whisper Desktop** into `Applications`.
+Download the universal **.dmg** from [Releases](https://github.com/AtomicError/whisper-desktop/releases), open it, and drag **Whisper Desktop** into `Applications`.
 
-* A single universal binary supports both **Apple Silicon** (with native Metal GPU acceleration) and **Intel** Macs.
-* If macOS Gatekeeper prevents opening on first launch (unnotarized binary), go to **System Settings → Privacy & Security** and click **Open Anyway**.
+* **One build for all Macs:** Works natively on both **Apple Silicon** (with Metal GPU acceleration) and **Intel** Macs.
+* **First-launch Gatekeeper prompt:** Because the app is unnotarized, macOS may ask for confirmation the first time you open it. Just go to **System Settings → Privacy & Security** and click **Open Anyway**.
 
 ---
 
-## The four workspaces
+## Requirements & hardware support
+
+| Component | What you need |
+|---|---|
+| **Operating system** | Linux (x86_64 or ARM64), Windows 10/11 (x64, or ARM64 via Prism), macOS (Apple Silicon & Intel universal build) |
+| **Disk space** | Varies by edition (CUDA packages are largest since they bundle CUDA engines; Lite editions are smallest). **Models are downloaded separately** and range from 32 MB to 3.1 GB each |
+| **Memory (RAM)** | ~390 MB for `tiny` up to ~1.5–3.0 GB for `large`. **8 GB RAM** is plenty for `small` and `medium` |
+| **GPU** | Optional — CPU-only works everywhere, while a GPU makes larger models much faster |
+| **FFmpeg** | Included in Universal and CUDA editions (you can also switch to a system install in Settings). **Lite** editions require system-installed `ffmpeg` and `whisper-cli` |
+
+### Execution backends
+
+Standard and CUDA packages come with precompiled engines ready to switch at runtime — no extra setup or compiling needed:
+
+| Backend | Works on | Notes |
+|---|---|---|
+| **Standard** | Any CPU | Reliable universal fallback |
+| **Vulkan** | AMD, Intel & NVIDIA GPUs | Cross-platform GPU acceleration |
+| **CUDA** | Dedicated NVIDIA GPUs | Included in the dedicated "CUDA edition" packages |
+| **OpenVINO** | Intel CPUs, Arc GPUs & iGPUs | Intel-optimized acceleration (x86_64) |
+| **Metal** | Apple Silicon | Built into the macOS universal build automatically |
+
+> [!NOTE]
+> The backend selector lists all engines regardless of which edition you installed; if you pick one that isn't bundled in your package (such as CUDA on a Universal build), the app will let you know before starting. You can also switch between **Internal** (bundled) and **System** Whisper/FFmpeg binaries anytime under **Settings → App Preferences**.
+
+### Choosing a Whisper model
+
+| Family | Accuracy | Approx. RAM | Best for |
+|---|---|---|---|
+| `tiny` | Basic | ~390 MB | Quick drafts, older hardware |
+| `base` | Fair | ~500 MB | Fast notes, clear speech |
+| `small` | Good | ~1.0 GB | Great everyday balance of speed and accuracy |
+| `medium` | High | ~1.5 GB | Podcasts, lectures, interviews |
+| `large` (incl. `large-v3-turbo`) | Highest | ~1.5–3.0 GB | Challenging audio, heavy accents, technical terms |
+
+> **Tip:** Quantized models (`q5_0`, `q5_1`, `q8_0`) shrink file size and RAM usage by roughly 40–60% with minimal accuracy loss — making `large` models comfortable even on regular laptops. If you only work with English audio, `.en` models are typically 10–15% more accurate than multilingual models of the same size.
+
+---
+
+## A tour of the workspaces
 
 ### Transcription Studio
 
-The default view. A unified setup deck with **Setup**, **Files** (batch queue), and **Player** tabs drives the same engine alongside an interactive transcript workspace.
+Your home base for turning speech into text. A unified setup deck (**Setup**, **Files**, and **Player** tabs) sits alongside an interactive transcript workspace.
 
-**Input.** Anything FFmpeg can decode, dragged onto the window or chosen with a file browser:
+* **Drop in almost anything:** Audio (`mp3`, `wav`, `m4a`, `aac`, `flac`, `ogg`, `opus`, `wma`, `amr`, `3ga`, `aiff`, `aif`, `caf`, `ape`, `alac`, `ac3`, `dts`, `oga`) and video (`mp4`, `mkv`, `avi`, `mov`, `flv`, `webm`, `m4v`, `wmv`, `ts`, `mts`, `m2ts`, `3gp`, `3g2`, `mpeg`, `mpg`, `vob`, `ogv`, `f4v`). Video audio is extracted automatically in the background.
+* **Tailor each run:** Pick your Whisper model, backend, spoken language (100 languages or auto-detect), task (transcribe or translate to English), initial prompt (great for names, jargon, and acronyms), Silero VAD toggle, output formats, line-length presets, time slicing (offset & duration), and save location.
+* **Outputs:** `.srt` (enabled by default), `.vtt`, `.txt`, and `.lrc` — saved next to your source file or in a custom folder.
 
-* Audio: `mp3`, `wav`, `m4a`, `aac`, `flac`, `ogg`, `opus`, `wma`, `amr`, `3ga`, `aiff`, `aif`, `caf`, `ape`, `alac`, `ac3`, `dts`, `oga`
-* Video: `mp4`, `mkv`, `avi`, `mov`, `flv`, `webm`, `m4v`, `wmv`, `ts`, `mts`, `m2ts`, `3gp`, `3g2`, `mpeg`, `mpg`, `vob`, `ogv`, `f4v`
-
-Video files are decoded and converted to 16 kHz mono WAV in the background; there is no need to extract audio yourself first.
-
-**What you choose per run**
-
-| Setting | What it does |
-|---|---|
-| Whisper model | Any model installed in the models folder |
-| Execution backend | Standard / Vulkan / CUDA / OpenVINO |
-| Spoken language | 100 Whisper languages, or auto-detect (auto-detect costs a little time; naming the language skips it) |
-| Whisper task | Transcribe as-is, or translate speech directly into English using Whisper's built-in task |
-| Initial prompt | Vocabulary or context passed to the model — names, jargon, acronyms |
-| Silero VAD | Silence filtering, on or off for this run |
-| Quick deck extras | Output format toggles, subtitle line-length presets, time slicing (offset & duration), and save-location pills (alongside source or custom folder) |
-
-**Output.** Written next to the source file by default, or into a folder you configure. Each format can be toggled independently; **SRT is on by default**:
-
-`.srt` · `.vtt` · `.txt` · `.lrc`
-
-Subtitle line width is configurable under Settings → Computation, and word-level confidence data is captured internally to power the interactive Confidence Review Bar.
-
-**Companion Media Player & Interactive Transcript Studio.** Transcript segments stream into the viewer while the file is being processed, alongside a built-in **Companion Media Player** with a synchronous canvas subtitle overlay (aspect-aware font sizing and automatic BiDi font selection) and bidirectional playback speed cycling. You can:
-
-* Click any segment or word to seek the player, or press `Space` / `←` / `→` to control playback.
-* Highlight and filter **low-confidence words** in the Confidence Review Bar, adjust the threshold inline, and jump between uncertain words (<kbd>Alt</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd>).
-* Edit segments inline, split at the cursor (`Enter`), merge with the previous segment (`Backspace`), delete segments, and **Undo / Redo** (`Ctrl+Z` / `Ctrl+Shift+Z`).
-* Search and filter segments, copy the whole transcript (or filtered view) or a single caption, and drag the **split-pane resizer** (with magnetic snapping) to adjust the layout.
-
-Progress, elapsed time and speed are shown while the run is active, and a desktop notification fires when it finishes. The **Activity Logs** view keeps the FFmpeg and Whisper output for the session, filterable by category and copyable.
+**Built-in Companion Media Player & Interactive Editor:**
+As segments stream in, you can review and polish everything in place:
+* Click any segment or word to jump straight to that moment in the player, with a live subtitle overlay and adjustable playback speed.
+* Spot uncertain words easily with the **Confidence Review Bar** — adjust the threshold inline and jump between low-confidence words (<kbd>Alt</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd>).
+* Edit text inline, split segments at the cursor (`Enter`), merge with the previous line (`Backspace`), delete lines, and undo/redo freely (`Ctrl+Z` / `Ctrl+Shift+Z`).
+* Search and filter segments, copy the whole transcript or a single caption, drag the split-pane resizer, and inspect **Activity Logs** anytime.
 
 ### Batch transcription
 
-The **Files** tab in the quick setup deck handles a folder's worth of work:
+Have a folder full of recordings? Switch to the **Files** tab in the setup deck:
 
-* Add many files at once (drag and drop or file browser), or queue them one by one.
-* Reorder the queue, or sort it by name or duration; total duration is shown for the queue.
-* Run the queue and watch per-item status (Pending → Converting → Transcribing → Completed / Failed / Cancelled).
-* Switch between completed items to inspect, play back, and edit their transcripts with isolated per-file undo history.
-* Processing is sequential by design, so a failed item does not take the rest of the batch down with it. Settings chosen globally apply to every item in the batch.
+* Drag and drop multiple files at once, reorder the queue, or sort by name or duration.
+* Track each file's progress (`Pending → Converting → Transcribing → Completed / Failed / Cancelled`).
+* Click any finished item to play back and edit its transcript with its own isolated undo history.
+* Items run sequentially by design, so one bad file won't derail the rest of your queue.
 
 ### Translation Studio
 
-Translates subtitle files with an AI model of your choosing, keeping the subtitle structure intact.
+Translate `.srt`, `.vtt`, `.lrc`, or `.txt` files into **122 target languages** while keeping every cue index and millisecond timestamp intact.
 
-* **Input:** `.srt`, `.vtt`, `.lrc`, `.txt` — dropped in or browsed via the toolbar (**Open File** / `Ctrl+O`). Cue count and line count are shown for the loaded file.
-* **Output:** a translated subtitle file with the original cue indices and millisecond timestamps preserved, saved next to the source or in a custom folder via the save-location footer.
-* **Target languages:** 122 selectable targets with native-script names and a searchable picker that also understands English names and ISO codes.
-* **Views & Search:** split (source and translation side by side), original only, or translation only (`1` / `2` / `3`), with **dual-pane cue search** featuring BiDi normalization, diacritic folding, and match navigation (`Enter` / `Shift+Enter`).
-* **Polish pass & checkpoints:** an optional second pass that reworks the output for natural subtitle rhythm instead of literal word-for-word phrasing, plus per-chunk progress checkpoints so interrupted or cancelled runs preserve completed cues.
-* **Where it goes next:** copy the result to the clipboard (`Ctrl+Shift+C`), open the containing folder, or send the translation directly to Hardsub Studio.
-
-**Providers, reasoning, and keys.** OpenAI, Anthropic (Claude), Google Gemini, DeepSeek, Groq, and any OpenAI-compatible endpoint — which covers local servers such as LM Studio, Ollama or vLLM. For each provider you set the base URL, API format, and API key; the app can fetch the provider's model catalogue so you can pick a model from a list instead of typing an identifier, and it marks free-tier and reasoning models. Per-provider you can also configure temperature (2-decimal precision), **reasoning effort** for reasoning models, a custom system prompt (tone, domain vocabulary), a requests-per-minute limit, and how many subtitle lines go into one request. A **Test Connection** button reports exactly what the provider answered.
-
-API keys are stored in your **operating system's keychain** (Secret Service / KWallet on Linux, Credential Manager on Windows, Keychain on macOS) — not in the settings file.
-
-Translation is also available as an automatic step after transcription: enable **Auto-Transfer to Translation Studio** and a finished transcript is transferred and translated immediately using the provider you configured there.
+* **Flexible views & search:** Switch between Split (side-by-side), Original-only, or Translation-only (`1` / `2` / `3`), and search across both columns with BiDi normalization and diacritic folding.
+* **Natural phrasing & safe checkpoints:** Enable the optional **Polish pass** to smooth out literal phrasing into natural subtitle rhythm. Progress is checkpointed per chunk, so even if you cancel partway through, completed cues are preserved.
+* **Bring your own AI or run locally:** Works with **OpenAI, Anthropic (Claude), Google Gemini, DeepSeek, Groq**, and any **OpenAI-compatible endpoint** (including **LM Studio, Ollama, and vLLM**). Fetch your provider's model list directly, fine-tune temperature, reasoning effort, custom system prompts, rate limits, and chunk size, and verify setup with **Test Connection**.
+* **Auto-translate workflow:** Turn on **Auto-Transfer to Translation Studio** to automatically translate transcripts the moment Whisper finishes.
+* **Keychain security:** API keys are stored in your OS keychain (Secret Service / KWallet on Linux, Credential Manager on Windows, Keychain on macOS) — never in plain text settings files.
 
 ### Hardsub Studio
 
-Burns subtitles permanently into a video file, with styling that matches what a subtitle renderer would produce.
+Burn subtitles permanently into your video with accurate styling and hardware-accelerated encoding.
 
-* **Input:** a video (`mp4`, `mkv`, `mov`, `webm` and other decodable formats) plus a subtitle file (`.srt`, `.vtt`, `.ass`), with output save-location controls matching the other studios.
-* **Real video preview & console:** the video streams from a local-only media server (bound to `127.0.0.1` on an ephemeral port with an access token) into a modernized player console with fullscreen support (<kbd>Esc</kbd> to exit), precision timecodes, and bidirectional speed cycling. Scrub or freeze on any frame to see subtitles rendered over the actual video — the preview matches the libass/FFmpeg burn-in output, including orientation-aware layout, balanced line wrapping, background boxes, video rotation, and `UAX #9` mixed-script BiDi spans.
-* **Redesigned cue editor:** subtitle blocks are listed next to the video with live preview sync, search caching, and full RTL layout support; clicking a cue jumps the player to it, and the active cue is highlighted during playback.
-
-**Style and typography** — font family (from the fonts bundled with the app, so rendering is identical on every OS), **Bold** and *Italic* toggles, font size, text colour, outline colour and width, and an optional background box with adjustable opacity and corner radius.
-
-**Position and alignment** — a nine-way alignment grid (top/middle/bottom × left/centre/right) with separate vertical margins for top and bottom positions and a vertical offset.
-
-**Export and encoding**
-
-| Control | Options |
-|---|---|
-| Hardware accelerator | Auto-detected: CPU, NVIDIA NVENC, Intel QSV, Linux VA-API, Apple VideoToolbox |
-| Video codec | H.264, H.265, AV1, VP9, ProRes — the list narrows to what the selected accelerator can actually encode |
-| Container | MP4, MKV, WebM, MOV |
-| Resolution / scale | Keep source or scale |
-| Speed preset | Encoder-dependent effort/compression preset |
-| Quality | Encoder-specific: CRF (CPU), CQ (NVENC), global quality (QSV), QP (VA-API), quality % (VideoToolbox), ProRes profile |
-| Audio | Audio codec and bitrate |
-| Presets | Draft, Balanced, High Quality, Ultra / Master |
-
-The app probes each hardware encoder with a one-frame test encode before offering it, and falls back to a working encoder if the selected one is not usable on your system. A **live FFmpeg command preview** shows the exact command line the app is about to run, and it can be copied to the clipboard for use elsewhere. Encoding progress, elapsed time and speed are displayed while the video is written.
+* **True-to-output video preview:** Streams locally over `127.0.0.1` (ephemeral port + access token) into a player console with fullscreen support (<kbd>Esc</kbd> to exit) and speed controls. Scrub or pause on any frame to see exactly how `libass`/FFmpeg will render your subtitles — including balanced line wrapping, background boxes, rotation, and `UAX #9` mixed-script BiDi text.
+* **Cue editor:** Click any cue in the sidebar to jump to it in the video, or search cues with full RTL support.
+* **Typography & layout:** Choose from bundled cross-platform fonts, toggle **Bold** / *Italic*, customize size, text color, outline color/width, background box opacity/corner radius, and position subtitles with a 9-way alignment grid plus vertical margins and offsets.
+* **Smart hardware encoding:** Auto-detects **CPU, NVIDIA NVENC, Intel QSV, Linux VA-API, and Apple VideoToolbox** (probing each encoder with a 1-frame test first so it never offers a broken option). Supports **H.264, H.265, AV1, VP9, and ProRes** in **MP4, MKV, WebM, and MOV**, with quick presets (*Draft, Balanced, High Quality, Ultra / Master*) and a copyable **live FFmpeg command preview**.
 
 ### Model Hub
 
-Download, inspect and manage the GGML models the transcription engine loads.
+Download, inspect, and manage your local GGML models without leaving the app:
 
-* **34 Whisper models** — tiny, base, small, medium, large-v1/v2/v3, `large-v3-turbo`, the English-only `.en` variants, and `q5_0`/`q5_1`/`q8_0` quantizations, plus `small.en-tdrz` for tiny diarization — and **3 Silero VAD** models (`v5.1.2`, `v6.2.0`, `v6.2.3`). The smallest is `tiny-q5_1` at 32 MB; the largest is `large-v3` at 3.1 GB.
-* Each entry shows disk size, expected RAM/VRAM, relative speed, accuracy, precision (16-bit / 8-bit / 5-bit) and language coverage, with a model-selection guide grouped by family.
-* The app detects your RAM, CPU core count and GPU type (`NVIDIA (CUDA)`, `AMD (Vulkan)`, `Intel (OpenVINO & Vulkan)`, or CPU-only) and recommends accordingly.
-* Search (with a global search scope banner), category filters (Tiny / Base / Small / Medium / Large / Silero VAD / Downloaded) with secondary language/precision tabs (All / Multilingual / English-only / Quantized), and sidebar state sync, plus the ability to mark a model as the default.
-* Downloads show live percentage, speed and ETA, and can be **paused, resumed or discarded**. Models are fetched from the official `ggerganov/whisper.cpp` and `ggml-org/whisper-vad` repositories on Hugging Face — plus `akashmjn/tinydiarize-whisper.cpp` for `small.en-tdrz` and `ahnad0502/ggml-silero-vad-v6.2.3` for `silero-vad-v6.2.3` — and verified against a pinned size and SHA-256 checksum. Deleting a model removes it from disk.
-
-Models live in a folder you control (see [Files, folders and where your data lives](#files-folders-and-where-your-data-lives)) and are re-scanned on startup, so models you downloaded with the `whisper.cpp` CLI are picked up too.
+* **34 Whisper models** (`tiny` through `large-v3-turbo`, `.en` variants, `q5_0`/`q5_1`/`q8_0` quantizations, plus `small.en-tdrz` for tiny diarization) and **3 Silero VAD** models (`v5.1.2`, `v6.2.0`, `v6.2.3`) — from 32 MB (`tiny-q5_1`) to 3.1 GB (`large-v3`).
+* Filter by family, language, or precision, search globally, set your default model, and pause/resume/discard downloads anytime.
+* Models are fetched from official Hugging Face repositories (`ggerganov/whisper.cpp`, `ggml-org/whisper-vad`, `akashmjn/tinydiarize-whisper.cpp`, and `ahnad0502/ggml-silero-vad-v6.2.3`) and verified against pinned file sizes and SHA-256 checksums. Already have models from `whisper.cpp`? Point the app to that folder (or place them in `~/whisper.cpp/models`) and they'll be picked up automatically.
 
 ---
 
 ## Configuring Whisper
 
-Settings are grouped and searchable, and every option has a description with its default and when you would want to change it. Changes save automatically; **Reset Transcription Settings** restores factory defaults for transcription, computation, decoding, output formats, and VAD while preserving general app preferences and AI translation providers.
+All settings are searchable, auto-save as you change them, and include plain-English descriptions of their defaults and when to tweak them. You can also hit **Reset Transcription Settings** to restore transcription defaults without losing your app preferences or AI translation providers.
 
-| Category | What is in it |
+<details>
+<summary><strong>Explore all 8 settings categories &amp; helpful tips</strong></summary>
+
+| Category | What's inside |
 |---|---|
-| **App Preferences** | Theme (including Monochrome Canvas), interface language, UI scale, confidence highlight threshold, active backend, Whisper & FFmpeg engine sources (Internal / System), models directory, silent update check, minimise-to-tray |
+| **App Preferences** | Theme (including Monochrome Canvas), interface language, UI scale, confidence highlight threshold, active backend, Whisper & FFmpeg engine sources (Internal / System), models directory, silent update check, minimize-to-tray |
 | **Core Transcription** | Spoken language, initial prompt (+ carry across chunks), translate-to-English, DTW word timestamps, CPU threads, processors |
 | **Computation** | Max token context (`-1` unlimited, `0` no previous context), max segment length, time offset, duration slice, split on word boundaries, speaker diarization, tiny diarization |
 | **Decoding Strategy** | Best-of candidates, beam search size, audio context window, word timestamp / entropy / logprob / no-speech thresholds, temperature and fallback increment, disable fallback, log decoder scores |
-| **Outputs** | Which of SRT, VTT, TXT and LRC are written; output directory mode and path |
+| **Outputs** | Toggle SRT, VTT, TXT, and LRC; output directory mode and path |
 | **GPU Execution** | GPU device index (multi-GPU systems), OpenVINO target device (GPU or CPU), flash attention |
-| **Silero VAD** | Enable/disable, VAD model, speech probability threshold, minimum speech duration, minimum silence duration, maximum speech duration, window size, overlap, speech padding |
+| **Silero VAD** | Enable/disable, VAD model, speech probability threshold, min/max speech duration, min silence duration, window size, overlap, speech padding |
 | **AI Translation** | Auto-translate after transcription, target language, polish pass, API providers, models, temperature & reasoning effort, rate limit, lines per chunk, custom prompts |
 
-A few things worth knowing, all of which the app states in the same place:
+**Good to know:**
+* **Conservative defaults:** 4 CPU threads, 1 processor, beam size 5, best-of 5, temperature 0 (deterministic greedy decoding), flash attention on, temperature fallback 0.2 → 1.0, VAD threshold 0.5, minimum silence 100 ms.
+* **DTW timestamps & flash attention:** Enabling DTW word-level timestamps automatically turns off flash attention, since the two cannot run together.
+* **Speaker diarization:** Channel-based diarization (`[SPEAKER 0]` / `[SPEAKER 1]`) requires stereo audio; tiny-diarization requires the `small.en-tdrz` model from Model Hub.
+* **Better-looking subtitles:** Lowering **Max Characters Per Line** (e.g., 35–45 characters) and **Max Segment Length** turns long paragraphs into clean, readable video captions.
+* **Stopping repetition loops:** If Whisper repeats a phrase, try lowering the max token context, lowering the entropy threshold, or disabling previous-segment context.
 
-* **Defaults are conservative:** 4 CPU threads, 1 processor, beam size 5, best-of 5, temperature 0 (deterministic greedy decoding), flash attention on, temperature fallback 0.2 → 1.0, VAD threshold 0.5, minimum silence 100 ms.
-* **DTW timestamps disable flash attention** automatically — word-level alignment and that acceleration cannot both be on.
-* **Diarization has two flavours:** channel-based (`[SPEAKER 0]` / `[SPEAKER 1]`, requires stereo audio) and tiny-diarization, which only works with a `tdrz`-enabled model — that is `small.en-tdrz`, available in [Model Hub](#model-hub).
-* **Line length is the subtitle lever people miss:** the maximum characters per line and maximum segment length are what turn a wall of text into readable captions (35–45 characters is a good target for video).
-* If the model loops or repeats itself, the usual fixes are a smaller token context, a lower entropy threshold, or disabling previous-segment context.
+</details>
 
 ---
 
-## Themes, interface languages and shortcuts
+## Themes, languages & shortcuts
 
-**Themes:** Royal Blue (default), Ruby Red, Fiery Orange, Emerald, plus an optional **Monochrome Canvas (Tint-Free)** mode. Switching is instant with a smooth transition across the entire interface.
+* **Themes:** Royal Blue (default), Ruby Red, Fiery Orange, Emerald, plus **Monochrome Canvas (Tint-Free)** — all switchable with an instant smooth transition.
+* **13 Interface Languages:** English, فارسی (Persian), Español, Français, Deutsch, 简体中文, 日本語, Русский, العربية (Arabic), Português, Italiano, Türkçe, 한국어 — with full right-to-left (RTL) layout mirroring for Persian and Arabic.
+* **Desktop polish:** Custom titlebar with native controls, theme-aware right-click context menu, optional minimize-to-tray, silent update checks, native **Show in Folder**, completion notifications, and quick clipboard copy.
 
-**Interface languages (13):** English, فارسی (Persian), Español, Français, Deutsch, 简体中文, 日本語, Русский, العربية (Arabic), Português, Italiano, Türkçe, 한국어. Persian and Arabic switch the entire layout to right-to-left, including the sidebar, modals and subtitle positioning in Hardsub Studio.
-
-**Shortcuts** (press <kbd>?</kbd> anytime in the app to open the interactive reference)
+<details>
+<summary><strong>Keyboard shortcuts reference</strong> (or press <kbd>?</kbd> anytime inside the app)</summary>
 
 | Scope | Keys | Action |
 |---|---|---|
@@ -356,61 +305,66 @@ A few things worth knowing, all of which the app states in the same place:
 | **Translation Studio** | <kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> · <kbd>↑</kbd>/<kbd>↓</kbd> · <kbd>←</kbd>/<kbd>→</kbd> | Switch view mode (Split/Original/Translated), navigate cues, switch source/target column |
 | **Translation Studio** | <kbd>Enter</kbd> / <kbd>Shift</kbd> + <kbd>Enter</kbd> | Next / previous search match |
 
-Other desktop-integration touches: a custom titlebar with native window controls, a theme-aware right-click context menu, an optional **minimise to system tray** on close, silent startup update checks with a sidebar badge, native **Show in Folder** and completion notifications, and clipboard integration for transcripts and translated subtitles. **About** shows the version and can check GitHub for a newer release on request.
+</details>
 
 ---
 
-## Files, folders and where your data lives
+## Where your files & data live
 
 | What | Where |
 |---|---|
-| **Models** | `~/whisper-desktop/models` (Linux/macOS) or `%USERPROFILE%\whisper-desktop\models` (Windows). Configurable in Settings; an existing `~/whisper.cpp/models` folder is adopted automatically |
+| **Models** | `~/whisper-desktop/models` (Linux/macOS) or `%USERPROFILE%\whisper-desktop\models` (Windows). Configurable in Settings; an existing `~/whisper.cpp/models` folder is picked up automatically |
 | **Settings** | `$XDG_CONFIG_HOME/whisper-desktop/settings.json` (or `~/.config/...`) · `%APPDATA%\whisper-desktop\settings.json` · `~/Library/Application Support/whisper-desktop/settings.json` |
-| **API keys** | Your operating system's keychain — never in the settings file |
-| **Transcripts and subtitles** | Next to the source media file by default, or a custom folder. If the source folder is read-only, the app falls back to `~/Documents/WhisperOutputs` or the system temp directory |
-| **Hardsub video output** | Next to the source video unless you choose otherwise |
-| **Activity logs** | Kept in memory for the current session (filter, search, copy, clear). Copy them out if you need to keep them |
+| **API keys** | Your operating system's keychain — never stored in settings files |
+| **Transcripts & subtitles** | Next to your source media by default, or in a custom folder (falls back to `~/Documents/WhisperOutputs` or temp if the source folder is read-only) |
+| **Hardsub video output** | Next to your source video unless you choose another folder |
+| **Activity logs** | Kept in memory for the current session (filter, search, copy, or clear anytime) |
 
 ---
 
 ## Privacy
 
-Speech recognition, media decoding and video encoding happen **locally**. Your audio, video and transcripts do not leave your computer.
+Your audio, video, and transcripts stay on your machine. Speech recognition, media decoding, and video encoding all happen **100% locally**.
 
-The application makes network requests in exactly three situations, all of them user-initiated:
+Whisper Desktop only reaches out to the network in three user-initiated cases:
 
-1. **Downloading a model** from Hugging Face (when you press Download in Model Hub).
-2. **AI translation**, if you configure a provider — subtitle text (and optional **Fetch Models** / **Test Connection** requests) is sent only to the endpoint *you* configured, using *your* API key. This is entirely optional; transcription never uses it.
-3. **Checking for updates**, when enabled for startup checks or when you press the button in the About dialog (it queries the GitHub releases API).
+1. **Downloading a model** from Hugging Face when you click Download in Model Hub.
+2. **AI translation** (optional) — if you configure a provider, only the subtitle text (plus **Fetch Models** / **Test Connection** requests) is sent to the endpoint *you* chose with *your* API key.
+3. **Checking for updates** via the GitHub releases API when startup checks are enabled or when you click check in **About**.
 
-There is no telemetry service, no analytics, and no account.
+No telemetry, no analytics, no accounts.
 
 ---
 
 ## Troubleshooting
 
-Before starting a job, the application checks that the engine binary for the selected backend is present and is a genuine executable for your platform (`ELF`, `PE` or Mach-O header, plus a plausible file size). That is why a package built without the engine binaries reports the problem up front rather than failing halfway through a transcription.
+Before every job, Whisper Desktop verifies that your selected engine binary is present and valid for your OS, catching missing components up front instead of failing mid-run.
 
-| Symptom | Cause and fix |
+| If you see… | Here's how to fix it |
 |---|---|
-| "No model file found" | No GGML model in the models folder. Open **Model Hub** and download one; the transcriber needs it before it can start |
-| VAD shows "No Model" | Voice Activity Detection needs its own file. Download **Silero VAD** (885 KB) in Model Hub |
-| "Selected engine binary for *X* was not found" | Your package does not contain that backend (common for CUDA/OpenVINO on ARM64 and macOS builds). Switch to Standard or Vulkan |
-| "FFmpeg was not found" | Switch **FFmpeg Engine** between Internal (bundled) and System in Settings, depending on what your installation provides |
-| Hardsub encoder fails or silently falls back | The app test-encodes one frame per encoder before offering it, and switches to a working one. If only CPU is available, check your GPU drivers |
-| Large model is very slow or runs out of memory | Use a quantized version (`q5_0`/`q8_0`) or a smaller family. `large-v3-turbo` is roughly 4× faster than `large-v3` for most work |
-| Output is repeated or hallucinated during pauses | Enable **Silero VAD**, lower the max token context, or lower the entropy threshold. Whisper hallucinating over silence or music is a known model behaviour, which is what the no-speech threshold and VAD exist for |
-| Wrong language detected | Set the spoken language explicitly instead of leaving it on auto-detect; it is also faster |
-| Subtitles are too long to read | Lower **Max Characters Per Line** and **Max Segment Length** in Settings |
-| Transcription is slower than expected | Match **CPU Threads** to your physical core count, name the language instead of auto-detecting, enable VAD, and check that you are on the best backend for your GPU |
-| The window scaled oddly on a high-DPI display | Adjust **UI Scale & Zoom**, or use <kbd>Ctrl</kbd>+<kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd> |
-| An operation seems stuck | **Activity Logs** shows the live FFmpeg/Whisper output; cancelling a running job is supported from the same view. Closing the window while a job runs asks for confirmation first |
+| **"No model file found"** | Open **Model Hub** and download a GGML model first |
+| **VAD shows "No Model"** | Download **Silero VAD** (885 KB) from **Model Hub** |
+| **"Selected engine binary for *X* was not found"** | Your package doesn't bundle that backend (e.g., CUDA on Universal/ARM64/macOS builds) — switch to **Standard** or **Vulkan** |
+| **"FFmpeg was not found"** | Switch **FFmpeg Engine** between Internal (bundled) and System in **Settings**, depending on your edition |
+| **Hardsub encoder fails or falls back** | The app tests encoders with a 1-frame encode first; if only CPU is offered, double-check your GPU drivers |
+| **Large model is slow or runs out of memory** | Try a quantized variant (`q5_0`/`q8_0`) or a smaller family. `large-v3-turbo` is roughly 4× faster than `large-v3` |
+| **Repeated or hallucinated text during pauses** | Enable **Silero VAD**, lower max token context, or lower the entropy threshold |
+| **Wrong language detected** | Select the spoken language explicitly instead of auto-detect (it's faster too) |
+| **Subtitles are too long to read** | Lower **Max Characters Per Line** and **Max Segment Length** in **Settings** |
+| **Slower transcription than expected** | Match **CPU Threads** to your physical cores, set the spoken language explicitly, turn on VAD, and use your best GPU backend |
+| **Window scaling looks off on HiDPI** | Adjust **UI Scale & Zoom** in Settings, or press <kbd>Ctrl</kbd>+<kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd> |
+| **A job seems stuck** | Check **Activity Logs** for live FFmpeg/Whisper output, or cancel cleanly from the same view |
 
-If you hit something not listed here, [open an issue](https://github.com/AtomicError/whisper-desktop/issues) with the relevant part of the activity log.
+Still stuck? Feel free to [open an issue](https://github.com/AtomicError/whisper-desktop/issues) and attach the relevant snippet from **Activity Logs**.
 
 ---
 
-## Architecture
+## Architecture & project layout
+
+For contributors and curious minds, here's how Whisper Desktop is put together under the hood:
+
+<details>
+<summary><strong>Architecture diagram &amp; backend overview</strong></summary>
 
 ```mermaid
 graph TD
@@ -426,11 +380,12 @@ graph TD
     L[Telemetry: sysinfo + DRM fdinfo] -->|CPU, RAM, GPU| B
 ```
 
-The interface never talks to an engine directly: every action goes through Rust commands, which build the argument lists, spawn `ffmpeg`/`whisper-cli`, stream their output back to the UI, and keep the state (settings, downloads, job progress) in one place. Hardware telemetry reads CPU and memory through `sysinfo`, and on Linux reads GPU busy percentage from `/sys/class/drm/*/device/gpu_busy_percent` and per-client engine utilisation from the kernel DRM interface under `/proc/*/fdinfo` — the same source tools like `nvtop` read.
+The UI never invokes engines directly: every action passes through Rust commands, which assemble argument lists, spawn `ffmpeg`/`whisper-cli`, stream output back to the frontend, and manage global state. Hardware telemetry reads CPU and memory via `sysinfo`, and on Linux reads GPU utilization from `/sys/class/drm/*/device/gpu_busy_percent` and per-client DRM engine usage from `/proc/*/fdinfo`.
 
----
+</details>
 
-## Project layout
+<details>
+<summary><strong>Project folder layout</strong></summary>
 
 ```
 whisper-desktop/
@@ -477,38 +432,33 @@ whisper-desktop/
 └── README.md
 ```
 
----
-
-## Credits
-
-Whisper Desktop is a complete application built on these excellent open-source projects:
-
-* **[whisper.cpp](https://github.com/ggml-org/whisper.cpp)** (MIT) by Georgi Gerganov and contributors — the speech recognition engine, compiled per platform and backend by this project's release workflow.
-* **[FFmpeg](https://ffmpeg.org/)** — media decoding, audio extraction and video encoding. The application bundles static builds (GPL); Linux (x86_64 and ARM64) binaries from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), Windows from [gyan.dev](https://www.gyan.dev/ffmpeg/builds/), and macOS from [eugeneware/ffmpeg-static](https://github.com/eugeneware/ffmpeg-static).
-* **Bundled fonts:** Inter, Roboto, Outfit, JetBrains Mono, Lora, Montserrat, Vazirmatn, Shabnam, Samim and Sahel, redistributed under their respective upstream licenses.
-
-Thanks also to everyone maintaining the model hosting on [Hugging Face](https://huggingface.co/ggerganov/whisper.cpp) that makes in-app model downloads possible.
+</details>
 
 ---
 
-## License
+## Credits & license
 
-Whisper Desktop is licensed under the [GNU General Public License v3.0 or later](LICENSE).
+Whisper Desktop stands on the shoulders of these fantastic open-source projects:
 
-Note that the bundled FFmpeg builds are themselves GPL, which is compatible with this project's license; if you redistribute the application, keep that in mind for the binaries in `src-tauri/resources/`.
+* **[whisper.cpp](https://github.com/ggml-org/whisper.cpp)** (MIT) by Georgi Gerganov and contributors — the speech recognition engine powering transcription.
+* **[FFmpeg](https://ffmpeg.org/)** — media decoding, audio extraction, and video encoding. Bundled static builds (GPL) come from [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds) (Linux), [gyan.dev](https://www.gyan.dev/ffmpeg/builds/) (Windows), and [eugeneware/ffmpeg-static](https://github.com/eugeneware/ffmpeg-static) (macOS).
+* **Bundled fonts:** Inter, Roboto, Outfit, JetBrains Mono, Lora, Montserrat, Vazirmatn, Shabnam, Samim, and Sahel, redistributed under their respective upstream licenses.
+* **Model hosting:** Thanks to everyone maintaining the models on [Hugging Face](https://huggingface.co/ggerganov/whisper.cpp) that make one-click in-app downloads possible.
+
+Licensed under the **[GNU General Public License v3.0 or later](LICENSE)** (note that the bundled FFmpeg builds in `src-tauri/resources/` are also GPL, which aligns with this license if you redistribute the app).
 
 ---
 
-## Support and contact
+## Support & contact
 
-If Whisper Desktop is useful to you, donations help fund development and maintenance:
+If Whisper Desktop saves you time or you'd like to support ongoing development and maintenance, contributions are always appreciated:
 
 * **TRON (TRX / TRC20):**
   ```text
   TDXH4vErrWunXfd6nHJX5mTNr4uHuPD1im
   ```
 
-Questions, feedback, bug reports and contributions:
+Have a question, idea, or bug report? Reach out anytime:
 
 * **Telegram:** [@AtomicError](https://t.me/AtomicError)
-* **Bug reports and feature requests:** [GitHub Issues](https://github.com/AtomicError/whisper-desktop/issues)
+* **GitHub Issues:** [Report a bug or request a feature](https://github.com/AtomicError/whisper-desktop/issues)
