@@ -704,6 +704,7 @@ body.rtl .transcribe-linear-fill,
     height: auto !important;
     overflow: visible !important;
   }
+  .hardsub-subtitle-viewport,
   #hardsub-subtitle-list {
     max-height: 480px !important;
   }
@@ -938,9 +939,13 @@ body.rtl .transcribe-linear-fill,
 .subtitle-cue-actions {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
   margin-inline-start: auto;
   flex-shrink: 0;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .subtitle-cue-time {
@@ -951,7 +956,7 @@ body.rtl .transcribe-linear-fill,
   font-size: 0.73rem;
   font-family: var(--font-mono);
   letter-spacing: -0.1px;
-  direction: ltr !important;
+  direction: ltr;
   unicode-bidi: isolate;
 }
 

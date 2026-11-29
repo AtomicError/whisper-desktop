@@ -1172,6 +1172,8 @@ export class HardsubController {
       if (this.pendingLocalizationRefresh) {
         this.pendingLocalizationRefresh = false;
         this.refreshLocalization();
+      } else if (this.currentStudioTab === 'editor') {
+        this.resizeAllCueTextareas();
       }
       if (this.phase === 'ready') {
         this.updateVideoPreviewOverlayBounds();
@@ -1411,39 +1413,40 @@ export class HardsubController {
       this.updateVolumeIcons(1.0, false);
 
       let lastSubtitleContainerWidth = 0;
+      const syncCueTextareaWidths = () => {
+        if (!this.subtitleListContainer) return;
+        const curW = this.subtitleListContainer.clientWidth;
+        if (curW === 0) {
+          // Reset cached width while hidden so re-showing at the same width re-measures cues loaded offscreen.
+          lastSubtitleContainerWidth = 0;
+        } else if (Math.abs(curW - lastSubtitleContainerWidth) > 1) {
+          lastSubtitleContainerWidth = curW;
+          this.resizeAllCueTextareas();
+        }
+      };
       const container = document.getElementById('hardsub-player-container');
-      if (container) {
+      if (container || this.subtitleListContainer) {
         this.resizeObserver = new ResizeObserver(() => {
           if (this.resizeFrame !== null) cancelAnimationFrame(this.resizeFrame);
           this.resizeFrame = requestAnimationFrame(() => {
             this.resizeFrame = null;
             if (!this.disposed) {
               this.updateVideoPreviewOverlayBounds(false);
-              if (this.subtitleListContainer) {
-                const curW = this.subtitleListContainer.clientWidth;
-                if (curW > 0 && Math.abs(curW - lastSubtitleContainerWidth) > 1) {
-                  lastSubtitleContainerWidth = curW;
-                  this.resizeAllCueTextareas();
-                }
-              }
+              syncCueTextareaWidths();
               if (this.resizeDebounceTimer !== null) clearTimeout(this.resizeDebounceTimer);
               this.resizeDebounceTimer = setTimeout(() => {
                 this.resizeDebounceTimer = null;
                 if (!this.disposed) {
                   this.updateVideoPreviewOverlayBounds(true);
-                  if (this.subtitleListContainer) {
-                    const curW = this.subtitleListContainer.clientWidth;
-                    if (curW > 0 && Math.abs(curW - lastSubtitleContainerWidth) > 1) {
-                      lastSubtitleContainerWidth = curW;
-                      this.resizeAllCueTextareas();
-                    }
-                  }
+                  syncCueTextareaWidths();
                 }
               }, 60);
             }
           });
         });
-        this.resizeObserver.observe(container);
+        if (container) {
+          this.resizeObserver.observe(container);
+        }
         if (this.videoElement) {
           this.resizeObserver.observe(this.videoElement);
         }

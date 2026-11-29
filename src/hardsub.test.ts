@@ -4385,6 +4385,119 @@ describe('hardsub output directory management', () => {
       expect(noticeContainer.children[1].tagName).toBe('BR');
       expect(noticeContainer.children[2].textContent).toBe('Line two');
     });
+
+    it('resizes cue textareas on setPageActive(true), covers ResizeObserver width reset and 60ms debounce, and avoids duplicate reflow on pendingLocalizationRefresh', async () => {
+      let observerCallback: (() => void) | null = null;
+      const observedTargets: unknown[] = [];
+      const prevResizeObserver = (globalThis as any).ResizeObserver;
+
+      vi.stubGlobal('ResizeObserver', class {
+        constructor(cb: () => void) {
+          observerCallback = cb;
+        }
+        observe(target: unknown) {
+          observedTargets.push(target);
+        }
+        unobserve() {}
+        disconnect() {}
+      });
+
+      try {
+        doc.readyState = 'complete';
+        const list = new Control();
+        let listWidth = 420;
+        Object.defineProperty(list, 'clientWidth', { get: () => listWidth, configurable: true });
+        doc.elements.set('hardsub-subtitle-list', list);
+
+        // Even without #hardsub-player-container, ResizeObserver still observes #hardsub-subtitle-list
+        const { controller, internal } = fixture();
+        doc.elements.delete('hardsub-player-container');
+        controller.dispose();
+        observedTargets.length = 0;
+        observerCallback = null;
+
+        const isolated = new Controller();
+        controllers.push(isolated);
+        const isolatedInternal = isolated as unknown as typeof internal & {
+          currentStudioTab: 'editor' | 'style' | 'export';
+          pendingLocalizationRefresh: boolean;
+          refreshLocalization: () => void;
+          resizeAllCueTextareas: () => void;
+        };
+        expect(observedTargets).toContain(list);
+        expect(observerCallback).not.toBeNull();
+
+        const resizeSpy = vi.fn();
+        isolatedInternal.resizeAllCueTextareas = resizeSpy;
+
+        // 1. Initial visible measurement at 420px (rAF runs at 16ms; settled 60ms debounce does not double-resize)
+        observerCallback!();
+        vi.advanceTimersByTime(16);
+        expect(resizeSpy).toHaveBeenCalledTimes(1);
+        vi.advanceTimersByTime(60);
+        expect(resizeSpy).toHaveBeenCalledTimes(1);
+
+        // 2. Hiding the panel sets clientWidth to 0 -> resets cached width without resizing
+        listWidth = 0;
+        observerCallback!();
+        vi.advanceTimersByTime(76);
+        expect(resizeSpy).toHaveBeenCalledTimes(1);
+
+        // 3. Re-showing the panel at the exact same 420px width re-triggers textarea sizing;
+        //    mid-debounce width change (420 -> 500 before 60ms fires) is caught by the 60ms timer
+        listWidth = 420;
+        observerCallback!();
+        vi.advanceTimersByTime(16);
+        expect(resizeSpy).toHaveBeenCalledTimes(2);
+        listWidth = 500;
+        vi.advanceTimersByTime(60);
+        expect(resizeSpy).toHaveBeenCalledTimes(3);
+
+        // 4. dispose() cancels a pending 60ms debounce timer
+        listWidth = 560;
+        observerCallback!();
+        vi.advanceTimersByTime(16);
+        expect(resizeSpy).toHaveBeenCalledTimes(4);
+        listWidth = 620;
+        isolated.dispose();
+        vi.advanceTimersByTime(60);
+        expect(resizeSpy).toHaveBeenCalledTimes(4);
+
+        // 5. setPageActive(true) resizes only on editor tab and skips extra call when pendingLocalizationRefresh runs
+        doc.elements.set('hardsub-player-container', new Control());
+        const { controller: tabController, internal: tabInternal } = fixture();
+        const tabResizeSpy = vi.fn();
+        (tabInternal as any).resizeAllCueTextareas = tabResizeSpy;
+
+        (tabInternal as any).currentStudioTab = 'style';
+        tabController.setPageActive(true);
+        expect(tabResizeSpy).not.toHaveBeenCalled();
+
+        tabController.setPageActive(false);
+        (tabInternal as any).currentStudioTab = 'export';
+        tabController.setPageActive(true);
+        expect(tabResizeSpy).not.toHaveBeenCalled();
+
+        tabController.setPageActive(false);
+        (tabInternal as any).currentStudioTab = 'editor';
+        (tabInternal as any).pendingLocalizationRefresh = false;
+        tabController.setPageActive(true);
+        expect(tabResizeSpy).toHaveBeenCalledTimes(1);
+
+        tabController.setPageActive(false);
+        tabResizeSpy.mockClear();
+        const refreshSpy = vi.fn();
+        (tabInternal as any).refreshLocalization = refreshSpy;
+        (tabInternal as any).pendingLocalizationRefresh = true;
+        tabController.setPageActive(true);
+        expect(refreshSpy).toHaveBeenCalledTimes(1);
+        expect(tabResizeSpy).not.toHaveBeenCalled();
+      } finally {
+        doc.readyState = 'loading';
+        if (prevResizeObserver === undefined) delete (globalThis as any).ResizeObserver;
+        else vi.stubGlobal('ResizeObserver', prevResizeObserver);
+      }
+    });
   });
 });
 
