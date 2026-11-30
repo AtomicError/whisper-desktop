@@ -290,6 +290,146 @@ pub struct ModelScanResult {
 
 const MAX_SCAN_DEPTH: usize = 8;
 
+/// Extracts numeric version components (e.g. `[6, 2, 3]` from `ggml-silero-vad-v6.2.3.bin`)
+/// so Silero VAD models can be compared by semantic version rather than raw filename order.
+fn extract_vad_version_parts(model_path: &str) -> Vec<u64> {
+    let basename = model_path.rsplit(['/', '\\']).next().unwrap_or(model_path);
+    let lower = basename.to_ascii_lowercase();
+    let stem = lower
+        .strip_suffix(".bin")
+        .or_else(|| lower.strip_suffix(".gguf"))
+        .unwrap_or(&lower);
+    let bytes = stem.as_bytes();
+
+    let parse_dotted_nums = |start: usize| -> Option<(Vec<u64>, usize)> {
+        if start >= bytes.len() || !bytes[start].is_ascii_digit() {
+            return None;
+        }
+        let mut parts = Vec::new();
+        let mut idx = start;
+        loop {
+            let num_start = idx;
+            while idx < bytes.len() && bytes[idx].is_ascii_digit() {
+                idx += 1;
+            }
+            if idx == num_start {
+                return None;
+            }
+            let num = std::str::from_utf8(&bytes[num_start..idx])
+                .ok()
+                .and_then(|s| s.parse::<u64>().ok())?;
+            parts.push(num);
+            if idx + 1 < bytes.len() && bytes[idx] == b'.' && bytes[idx + 1].is_ascii_digit() {
+                idx += 1;
+            } else {
+                break;
+            }
+        }
+        Some((parts, idx))
+    };
+
+    let mut last_v_match: Option<Vec<u64>> = None;
+    for i in 0..bytes.len() {
+        let is_boundary = i == 0 || matches!(bytes[i - 1], b'-' | b'_' | b'.');
+        if is_boundary && bytes[i] == b'v' {
+            if let Some((parts, end_idx)) = parse_dotted_nums(i + 1) {
+                let end_ok = end_idx == bytes.len() || matches!(bytes[end_idx], b'-' | b'_' | b'.');
+                if end_ok {
+                    last_v_match = Some(parts);
+                }
+            }
+        }
+    }
+    if let Some(parts) = last_v_match {
+        return parts;
+    }
+
+    // Fallback: match dotted version numbers without a `v` prefix (e.g. `silero-vad-6.2.3.bin`)
+    let mut last_dotted: Option<Vec<u64>> = None;
+    let mut i = 0;
+    while i < bytes.len() {
+        let is_boundary = i == 0 || !bytes[i - 1].is_ascii_alphanumeric();
+        if is_boundary && bytes[i].is_ascii_digit() {
+            if let Some((parts, end_idx)) = parse_dotted_nums(i) {
+                let end_ok = end_idx == bytes.len() || !bytes[end_idx].is_ascii_alphanumeric();
+                if parts.len() >= 2 && end_ok {
+                    last_dotted = Some(parts);
+                }
+                i = end_idx;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    last_dotted.unwrap_or_default()
+}
+
+fn compare_vad_models_desc(a: &str, b: &str) -> std::cmp::Ordering {
+    let ver_a = extract_vad_version_parts(a);
+    let ver_b = extract_vad_version_parts(b);
+
+    match (!ver_a.is_empty(), !ver_b.is_empty()) {
+        (true, false) => return std::cmp::Ordering::Less,
+        (false, true) => return std::cmp::Ordering::Greater,
+        (true, true) => {
+            let max_len = ver_a.len().max(ver_b.len());
+            for i in 0..max_len {
+                let pa = *ver_a.get(i).unwrap_or(&0);
+                let pb = *ver_b.get(i).unwrap_or(&0);
+                if pa != pb {
+                    return pb.cmp(&pa);
+                }
+            }
+        }
+        (false, false) => {}
+    }
+
+    let base_a = a.rsplit(['/', '\\']).next().unwrap_or(a).to_ascii_lowercase();
+    let base_b = b.rsplit(['/', '\\']).next().unwrap_or(b).to_ascii_lowercase();
+    base_a.cmp(&base_b).then_with(|| a.cmp(b))
+}
+
+pub(crate) fn sort_vad_models_desc(vad_models: &mut [String]) {
+    vad_models.sort_by(|a, b| compare_vad_models_desc(a, b));
+}
+
+pub(crate) fn find_highest_vad_model(root: &Path) -> Option<String> {
+    if !root.exists() || !root.is_dir() {
+        return None;
+    }
+    let mut trans_models = Vec::new();
+    let mut vad_models = Vec::new();
+    let mut visited = std::collections::HashSet::new();
+    walk_models_dir(root, root, "Standard", 0, &mut visited, &mut trans_models, &mut vad_models);
+    sort_vad_models_desc(&mut vad_models);
+    vad_models.into_iter().next()
+}
+
+fn has_openvino_encoder(parent: &Path, base_name: &str) -> bool {
+    let expected_name = format!("{}-encoder-openvino.bin", base_name);
+    if parent.join(&expected_name).is_file() {
+        return true;
+    }
+
+    let expected_lower = expected_name.to_ascii_lowercase();
+    let Ok(entries) = std::fs::read_dir(parent) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let entry_path = entry.path();
+        let is_file = entry
+            .file_type()
+            .map(|ft| ft.is_file() || (ft.is_symlink() && entry_path.is_file()))
+            .unwrap_or(false);
+        is_file
+            && entry
+                .file_name()
+                .to_string_lossy()
+                .to_ascii_lowercase()
+                == expected_lower
+    })
+}
+
 fn walk_models_dir(
     dir: &Path,
     root: &Path,
@@ -329,29 +469,27 @@ fn walk_models_dir(
                 }
             } else if is_file {
                 let filename = path.file_name().unwrap_or_default().to_string_lossy();
-                let is_bin = filename.ends_with(".bin");
-                let is_gguf = filename.ends_with(".gguf");
+                let filename_lower = filename.to_ascii_lowercase();
+                let is_bin = filename_lower.ends_with(".bin");
+                let is_gguf = filename_lower.ends_with(".gguf");
                 if is_bin || is_gguf {
                     let rel_path = path.strip_prefix(root)
                         .unwrap_or(&path)
                         .to_string_lossy()
                         .replace('\\', "/");
                         
-                    if filename.contains("silero") {
+                    if filename_lower.contains("silero") {
                         vad_models.push(rel_path);
-                    } else if !filename.contains("-openvino.bin") {
+                    } else if !filename_lower.contains("-openvino.bin") {
                         if backend == "OpenVINO" {
-                            let base_name = if is_bin {
-                                filename.strip_suffix(".bin").unwrap_or(&filename)
+                            let base_len = if is_bin {
+                                filename.len().saturating_sub(4)
                             } else {
-                                filename.strip_suffix(".gguf").unwrap_or(&filename)
+                                filename.len().saturating_sub(5)
                             };
-                            let ov_encoder_name = format!("{}-encoder-openvino.bin", base_name);
-                            if let Some(parent) = path.parent() {
-                                let ov_encoder_path = parent.join(ov_encoder_name);
-                                if ov_encoder_path.exists() {
-                                    trans_models.push(rel_path);
-                                }
+                            let base_name = &filename[..base_len];
+                            if path.parent().is_some_and(|parent| has_openvino_encoder(parent, base_name)) {
+                                trans_models.push(rel_path);
                             }
                         } else {
                             trans_models.push(rel_path);
@@ -379,7 +517,7 @@ async fn scan_models(models_dir: String, backend: String) -> Result<ModelScanRes
         }
 
         trans_models.sort();
-        vad_models.sort();
+        sort_vad_models_desc(&mut vad_models);
 
         ModelScanResult { trans_models, vad_models }
     })
@@ -1876,6 +2014,91 @@ mod main_tests {
         // Non-video extensions are never matched even if present
         let non_video_candidates = vec![temp_dir.join("notes.txt").to_string_lossy().to_string()];
         assert_eq!(find_existing_video_file_sync(&non_video_candidates), None);
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_sort_vad_models_desc_orders_highest_semantic_version_first() {
+        let mut models = vec![
+            "ggml-silero-v5.1.2.bin".to_string(),
+            "ggml-silero-vad.bin".to_string(),
+            "ggml-silero-v6.2.0.bin".to_string(),
+            "ggml-silero-v6.10.0.bin".to_string(),
+            "ggml-silero-vad-v6.2.3.bin".to_string(),
+            "ggml-silero-v7.0.0.bin".to_string(),
+        ];
+        sort_vad_models_desc(&mut models);
+        assert_eq!(
+            models,
+            vec![
+                "ggml-silero-v7.0.0.bin".to_string(),
+                "ggml-silero-v6.10.0.bin".to_string(),
+                "ggml-silero-vad-v6.2.3.bin".to_string(),
+                "ggml-silero-v6.2.0.bin".to_string(),
+                "ggml-silero-v5.1.2.bin".to_string(),
+                "ggml-silero-vad.bin".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn test_find_highest_vad_model_picks_highest_version_in_dir() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let temp_dir = std::env::temp_dir().join(format!("whisper_vad_highest_{}_{}", std::process::id(), nonce));
+        std::fs::create_dir_all(&temp_dir).unwrap();
+
+        for f in [
+            "ggml-silero-v5.1.2.bin",
+            "ggml-silero-v6.2.0.bin",
+            "ggml-silero-vad-v6.2.3.bin",
+        ] {
+            std::fs::write(temp_dir.join(f), b"test").unwrap();
+        }
+
+        let highest = find_highest_vad_model(&temp_dir);
+        assert_eq!(highest.as_deref(), Some("ggml-silero-vad-v6.2.3.bin"));
+
+        // Case-insensitive discovery for manually placed Silero files
+        std::fs::write(temp_dir.join("Silero-VAD-v7.1.0.BIN"), b"test").unwrap();
+        let highest_case = find_highest_vad_model(&temp_dir);
+        assert_eq!(highest_case.as_deref(), Some("Silero-VAD-v7.1.0.BIN"));
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_walk_models_dir_matches_openvino_encoders_case_insensitively() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let temp_dir = std::env::temp_dir().join(format!("whisper_ov_case_{}_{}", std::process::id(), nonce));
+        std::fs::create_dir_all(&temp_dir).unwrap();
+
+        std::fs::write(temp_dir.join("ggml-base.BIN"), b"model").unwrap();
+        std::fs::write(temp_dir.join("ggml-base-encoder-OPENVINO.BIN"), b"encoder").unwrap();
+        std::fs::write(temp_dir.join("ggml-small.bin"), b"model_without_encoder").unwrap();
+
+        let mut visited = std::collections::HashSet::new();
+        let mut trans_models = Vec::new();
+        let mut vad_models = Vec::new();
+
+        walk_models_dir(
+            &temp_dir,
+            &temp_dir,
+            "OpenVINO",
+            0,
+            &mut visited,
+            &mut trans_models,
+            &mut vad_models,
+        );
+
+        assert_eq!(trans_models, vec!["ggml-base.BIN".to_string()]);
+        assert!(vad_models.is_empty());
 
         let _ = std::fs::remove_dir_all(&temp_dir);
     }

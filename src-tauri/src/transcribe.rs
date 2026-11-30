@@ -369,6 +369,29 @@ pub(crate) fn resolve_model_subpath(root: &Path, rel_or_abs: &str) -> PathBuf {
     resolved
 }
 
+/// Resolves and validates the active Silero VAD model binary path, falling back to
+/// the highest available semantic version in `root` when no explicit model is configured.
+pub(crate) fn resolve_vad_model_path(root: &Path, configured_vad_model: &str) -> Result<PathBuf, String> {
+    let trimmed = configured_vad_model.trim();
+    let vad_model_name = if !trimmed.is_empty() {
+        trimmed.to_string()
+    } else {
+        crate::find_highest_vad_model(root).ok_or_else(|| {
+            "No Silero VAD model found in models directory. Please download a Silero VAD model from the Model Hub.".to_string()
+        })?
+    };
+
+    let vad_full_path = resolve_model_subpath(root, &vad_model_name);
+    if !vad_full_path.is_file() {
+        return Err(format!(
+            "VAD model file not found: '{}'. Please ensure the VAD model is downloaded.",
+            vad_model_name
+        ));
+    }
+
+    Ok(vad_full_path)
+}
+
 pub(crate) fn compute_bin_candidate_rel_paths(backend: &str, exe_ext: &str) -> Vec<PathBuf> {
     let backend_name = backend.to_lowercase();
     let bin_name = format!("whisper-cli-{}{}", backend_name, exe_ext);
@@ -725,15 +748,11 @@ pub async fn run_transcription(
         ));
     }
 
-    if settings.vad && !settings.vad_model.is_empty() {
-        let vad_full_path = resolve_model_subpath(root, &settings.vad_model);
-        if !vad_full_path.is_file() {
-            return Err(format!(
-                "VAD model file not found: '{}'. Please ensure the VAD model is downloaded.",
-                settings.vad_model
-            ));
-        }
-    }
+    let resolved_vad_path = if settings.vad {
+        Some(resolve_vad_model_path(root, &settings.vad_model)?)
+    } else {
+        None
+    };
 
     // Create an isolated staging directory so intermediate files and the internal detailed JSON
     // never touch or pollute the user's destination folder.
@@ -840,20 +859,8 @@ pub async fn run_transcription(
         args.push(settings.ov_device.clone());
     }
     
-    if settings.vad {
+    if let Some(vad_full_path) = resolved_vad_path.as_ref() {
         args.push("--vad".to_string());
-        let vad_model_name = if !settings.vad_model.is_empty() {
-            settings.vad_model.clone()
-        } else {
-            "ggml-silero-v6.2.0.bin".to_string()
-        };
-        let vad_full_path = resolve_model_subpath(root, &vad_model_name);
-        if !vad_full_path.is_file() {
-            return Err(format!(
-                "VAD is enabled, but VAD model file not found: '{}'. Please ensure the Silero VAD model is downloaded from Model Hub.",
-                vad_full_path.display()
-            ));
-        }
         args.push("-vm".to_string());
         args.push(vad_full_path.to_string_lossy().to_string());
         args.push("-vt".to_string()); args.push(format!("{:.2}", settings.vad_thold));
@@ -1877,6 +1884,40 @@ mod tests {
         assert_eq!(resolve_whisper_language_arg("   "), "auto");
         assert_eq!(resolve_whisper_language_arg("fa"), "fa");
         assert_eq!(resolve_whisper_language_arg(" en "), "en");
+    }
+
+    #[test]
+    fn test_resolve_vad_model_path_handles_explicit_fallback_and_errors() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let temp_dir = std::env::temp_dir().join(format!("whisper_vad_resolve_{}_{}", std::process::id(), nonce));
+        std::fs::create_dir_all(&temp_dir).unwrap();
+
+        // Empty models dir with empty config -> clear missing-VAD error
+        let empty_err = resolve_vad_model_path(&temp_dir, "").unwrap_err();
+        assert!(empty_err.contains("No Silero VAD model found"));
+
+        // Populate multiple versions
+        std::fs::write(temp_dir.join("ggml-silero-v5.1.2.bin"), b"test").unwrap();
+        std::fs::write(temp_dir.join("ggml-silero-vad-v6.2.3.bin"), b"test").unwrap();
+
+        // Empty / whitespace config -> picks highest semantic version
+        let auto_resolved = resolve_vad_model_path(&temp_dir, "   ").unwrap();
+        assert_eq!(auto_resolved, temp_dir.join("ggml-silero-vad-v6.2.3.bin"));
+
+        // Explicit existing selection -> preserved even if lower version (including surrounding whitespace)
+        let explicit_resolved = resolve_vad_model_path(&temp_dir, "ggml-silero-v5.1.2.bin").unwrap();
+        assert_eq!(explicit_resolved, temp_dir.join("ggml-silero-v5.1.2.bin"));
+        let trimmed_explicit_resolved = resolve_vad_model_path(&temp_dir, "  ggml-silero-v5.1.2.bin  ").unwrap();
+        assert_eq!(trimmed_explicit_resolved, temp_dir.join("ggml-silero-v5.1.2.bin"));
+
+        // Explicit missing file -> reports missing file name
+        let missing_err = resolve_vad_model_path(&temp_dir, "ggml-silero-v9.9.9.bin").unwrap_err();
+        assert!(missing_err.contains("ggml-silero-v9.9.9.bin"));
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
     }
 }
 

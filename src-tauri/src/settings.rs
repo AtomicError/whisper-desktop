@@ -284,7 +284,7 @@ impl WhisperSettings {
             log_score: false,
             device_id: 0,
             vad: false,
-            vad_model: "ggml-silero-v6.2.0.bin".to_string(),
+            vad_model: "".to_string(),
             vad_thold: 0.50,
             vad_min_speech: 250,
             vad_min_sil: 100,

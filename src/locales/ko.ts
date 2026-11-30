@@ -1216,7 +1216,7 @@ export const ko: Translations = {
     gpuDevicePoints: '<span class="setting-desc-point"><strong>기본값:</strong> <code>0</code> (기본 그래픽 카드)</span><span class="setting-desc-point"><strong>다중 GPU:</strong> 보조 GPU를 사용하려면 <code>1</code> 또는 <code>2</code>로 설정하세요.</span>',
     openvinoDevicePoints: '<span class="setting-desc-point"><strong>GPU:</strong> Intel Arc 외장 GPU 또는 내장 그래픽 (iGPU)</span><span class="setting-desc-point"><strong>CPU:</strong> AVX 최적화된 Intel CPU 추론</span>',
     vadEnablePoints: '<span class="setting-desc-point"><strong>이점:</strong> 처리 속도를 최대 3배 가속하고 묵음 구간의 환각을 방지합니다.</span><span class="setting-desc-point"><strong>권장:</strong> 팟캐스트, 인터뷰, 쉼이 많은 긴 영상에 활성화를 권장합니다.</span>',
-    vadModelPoints: '<span class="setting-desc-point"><strong>기본값:</strong> <code>ggml-silero-v6.2.0.bin</code> (모델 폴더에서 자동 로드)</span>',
+    vadModelPoints: '<span class="setting-desc-point"><strong>기본값:</strong> 사용 가능한 최신 Silero VAD 버전 (모델 폴더에서 자동 선택)</span>',
     vadThresholdPoints: '<span class="setting-desc-point"><strong>기본값:</strong> <code>0.5</code></span><span class="setting-desc-point"><strong>소음/숨소리 많음:</strong> <code>0.65–0.75</code> (엄격한 필터링)</span><span class="setting-desc-point"><strong>작은 속삭임/먼 마이크:</strong> <code>0.35–0.45</code> (더 민감함)</span>',
     vadMinSpeechPoints: '<span class="setting-desc-point"><strong>기본값:</strong> <code>250</code> ms</span><span class="setting-desc-point"><strong>목적:</strong> 이 시간보다 짧은 클릭 소리, 기침, 키보드 타건음을 무시합니다.</span>',
     vadMinSilencePoints: '<span class="setting-desc-point"><strong>기본값:</strong> <code>100</code> ms</span><span class="setting-desc-point"><strong>자막 권장:</strong> 자연스러운 대화 호흡을 위해 <code>300–500</code> ms로 늘리세요.</span>',

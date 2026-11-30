@@ -177,7 +177,7 @@ export const invoke = async function(cmd: string, args: any = {}): Promise<any> 
       deviceId: 0,
       ovDevice: 'CPU',
       vad: false,
-      vadModel: 'ggml-silero-v6.2.0.bin',
+      vadModel: '',
       vadThold: 0.50,
       vadMinSpeech: 250,
       vadMinSil: 100,
@@ -196,7 +196,7 @@ export const invoke = async function(cmd: string, args: any = {}): Promise<any> 
   if (cmd === 'scan_models') {
     return {
       transModels: ['ggml-base.en.bin', 'ggml-small.bin'],
-      vadModels: ['ggml-silero-v6.2.0.bin']
+      vadModels: ['ggml-silero-vad-v6.2.3.bin', 'ggml-silero-v6.2.0.bin']
     };
   }
 

@@ -1214,7 +1214,7 @@ export const ja: Translations = {
     gpuDevicePoints: '<span class="setting-desc-point"><strong>デフォルト:</strong> <code>0</code> (プライマリ GPU)</span><span class="setting-desc-point"><strong>複数 GPU:</strong> サブ GPU を使用する場合は <code>1</code> または <code>2</code> を指定します。</span>',
     openvinoDevicePoints: '<span class="setting-desc-point"><strong>GPU:</strong> Intel Arc 独立グラフィックスまたは内蔵グラフィックス (iGPU)</span><span class="setting-desc-point"><strong>CPU:</strong> AVX 最適化された Intel プロセッサでの高速推論</span>',
     vadEnablePoints: '<span class="setting-desc-point"><strong>効果:</strong> 処理が最大 3 倍高速化し、無音時の幻覚を強力に防止します。</span><span class="setting-desc-point"><strong>推奨:</strong> ポッドキャストやインタビューなど間のある音声では常に有効を推奨します。</span>',
-    vadModelPoints: '<span class="setting-desc-point"><strong>デフォルト:</strong> <code>ggml-silero-v6.2.0.bin</code> (モデルフォルダから自動読込)</span>',
+    vadModelPoints: '<span class="setting-desc-point"><strong>デフォルト:</strong> 利用可能な最新バージョンの Silero VAD (モデルフォルダから自動選択)</span>',
     vadThresholdPoints: '<span class="setting-desc-point"><strong>デフォルト:</strong> <code>0.5</code></span><span class="setting-desc-point"><strong>騒音・激しい呼吸音:</strong> <code>0.65〜0.75</code> に設定 (より厳格に遮断)</span><span class="setting-desc-point"><strong>ささやき声・遠いマイク:</strong> <code>0.35〜0.45</code> に設定 (高感度に検出)</span>',
     vadMinSpeechPoints: '<span class="setting-desc-point"><strong>デフォルト:</strong> <code>250</code> ms</span><span class="setting-desc-point"><strong>目的:</strong> この長さに満たない咳や打鍵音などの突発ノイズを無視します。</span>',
     vadMinSilencePoints: '<span class="setting-desc-point"><strong>デフォルト:</strong> <code>100</code> ms</span><span class="setting-desc-point"><strong>字幕向け推奨:</strong> 自然な息継ぎで区切るため <code>300〜500</code> ms への延長を推奨します。</span>',

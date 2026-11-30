@@ -535,6 +535,62 @@ export async function browseModelsDirectory(): Promise<void> {
 
 let _scanModelsSeq = 0;
 
+/**
+ * Extracts numeric version segments (e.g. [6, 2, 3] from "ggml-silero-vad-v6.2.3.bin")
+ * so Silero VAD models can be compared semantically regardless of filename prefixes.
+ */
+export function extractVadVersionParts(modelPath: string): number[] {
+  const stem = getBasename(modelPath || '')
+    .toLowerCase()
+    .replace(/\.(bin|gguf)$/i, '');
+
+  const vMatches = [...stem.matchAll(/(?:^|[-_.])v(\d+(?:\.\d+)*)(?=$|[-_.])/g)];
+  if (vMatches.length > 0) {
+    const raw = vMatches[vMatches.length - 1][1];
+    return raw
+      .split('.')
+      .map(part => Number.parseInt(part, 10))
+      .filter(n => Number.isFinite(n));
+  }
+
+  const dottedMatches = [...stem.matchAll(/(?:^|[^a-z0-9])(\d+(?:\.\d+)+)(?=$|[^a-z0-9])/g)];
+  if (dottedMatches.length > 0) {
+    const raw = dottedMatches[dottedMatches.length - 1][1];
+    return raw
+      .split('.')
+      .map(part => Number.parseInt(part, 10))
+      .filter(n => Number.isFinite(n));
+  }
+
+  return [];
+}
+
+/**
+ * Sorts Silero VAD model paths in descending version order (highest version first).
+ */
+export function compareVadModelsByVersionDesc(a: string, b: string): number {
+  const verA = extractVadVersionParts(a);
+  const verB = extractVadVersionParts(b);
+
+  if (verA.length > 0 && verB.length === 0) return -1;
+  if (verA.length === 0 && verB.length > 0) return 1;
+
+  if (verA.length > 0 && verB.length > 0) {
+    const maxLen = Math.max(verA.length, verB.length);
+    for (let i = 0; i < maxLen; i += 1) {
+      const pa = verA[i] ?? 0;
+      const pb = verB[i] ?? 0;
+      if (pa !== pb) return pb - pa;
+    }
+  }
+
+  const nameA = getBasename(a);
+  const nameB = getBasename(b);
+  const nameCmp = nameA.localeCompare(nameB, undefined, { numeric: true, sensitivity: 'base' });
+  if (nameCmp !== 0) return nameCmp;
+  return a.localeCompare(b);
+}
+
 export async function scanAndPopulateModels(): Promise<void> {
   const win = getGlobal();
   if (win) {
@@ -651,14 +707,12 @@ export async function scanAndPopulateModels(): Promise<void> {
     // 2. Populate VAD Selection
     const vadSelect = document.getElementById('opt-vadModel') as HTMLSelectElement | null;
     const validVadModels = (res.vadModels || []).filter((m: string) => m !== 'No VAD models found');
-    validVadModels.sort((a: string, b: string) => {
-      const nameA = getBasename(a);
-      const nameB = getBasename(b);
-      return nameA.localeCompare(nameB, undefined, { numeric: true, sensitivity: 'base' });
-    });
+    validVadModels.sort(compareVadModelsByVersionDesc);
     localScannedVadModels = validVadModels;
     setLocalScannedVadModels(localScannedVadModels);
-    let vadMatched = false;
+
+    const prevVadModel = current.vadModel || '';
+    const vadMatched = Boolean(prevVadModel && validVadModels.includes(prevVadModel));
 
     if (vadSelect) {
       vadSelect.innerHTML = '';
@@ -673,9 +727,8 @@ export async function scanAndPopulateModels(): Promise<void> {
           const opt = document.createElement('option');
           opt.value = m;
           opt.textContent = getBasename(m);
-          if (m === current.vadModel) {
+          if (vadMatched && m === prevVadModel) {
             opt.selected = true;
-            vadMatched = true;
           }
           vadSelect.appendChild(opt);
         });
@@ -690,18 +743,16 @@ export async function scanAndPopulateModels(): Promise<void> {
         saveCurrentSettings();
         updateTranscribeUIConfigs();
       };
-    } else {
-      if (!vadMatched && validVadModels.length > 0) {
-        if (!current.vadModel || !validVadModels.includes(current.vadModel)) {
-          current.vadModel = validVadModels[0];
-        }
-      } else if (validVadModels.length === 0) {
-        current.vadModel = '';
-      }
+    } else if (validVadModels.length === 0) {
+      current.vadModel = '';
+    } else if (!vadMatched) {
+      current.vadModel = validVadModels[0];
     }
 
+    const vadChanged = (current.vadModel || '') !== prevVadModel;
+
     // Save state if auto-selected or cleared
-    if ((!modelMatched && transSelect && transSelect.options.length > 0 && transSelect.value) || (!vadMatched && validVadModels.length > 0) || (validModels.length === 0 && !modelMatched)) {
+    if ((!modelMatched && transSelect && transSelect.options.length > 0 && transSelect.value) || (!vadMatched && validVadModels.length > 0) || vadChanged || (validModels.length === 0 && !modelMatched)) {
       await saveCurrentSettings();
     }
 
@@ -2719,6 +2770,8 @@ export const settingsManager = {
   refreshBuildStatuses,
   openModelsDirectory,
   browseModelsDirectory,
+  extractVadVersionParts,
+  compareVadModelsByVersionDesc,
   scanAndPopulateModels,
   switchSettingsCategory,
   clearSettingsSearch,

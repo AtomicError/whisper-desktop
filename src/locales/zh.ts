@@ -1209,7 +1209,7 @@ export const zh: Translations = {
     gpuDevicePoints: '<span class="setting-desc-point"><strong>默认设备：</strong> <code>0</code> (主显卡)</span><span class="setting-desc-point"><strong>多卡环境：</strong> 设为 <code>1</code> 或 <code>2</code> 即可调度指定副卡跑计算。</span>',
     openvinoDevicePoints: '<span class="setting-desc-point"><strong>GPU：</strong> Intel 锐炫 Arc 独立显卡或 Iris Xe 核心显卡</span><span class="setting-desc-point"><strong>CPU：</strong> Intel 处理器 AVX-512 / AVX2 指令集全速优化</span>',
     vadEnablePoints: '<span class="setting-desc-point"><strong>显著收益：</strong> 提速高达 3 倍，并且从物理上消灭无声段落的胡说幻觉。</span><span class="setting-desc-point"><strong>首选推荐：</strong> 强烈建议所有播客、会议记录和带停顿的视频保持开启。</span>',
-    vadModelPoints: '<span class="setting-desc-point"><strong>默认模型：</strong> <code>ggml-silero-v6.2.0.bin</code> (从模型目录自动加载)</span>',
+    vadModelPoints: '<span class="setting-desc-point"><strong>默认模型：</strong> 当前可用的最高版本 Silero VAD (从模型目录自动选择)</span>',
     vadThresholdPoints: '<span class="setting-desc-point"><strong>默认数值：</strong> <code>0.5</code></span><span class="setting-desc-point"><strong>嘈杂环境/重喘息：</strong> 提高至 <code>0.65–0.75</code> (更严格剔除杂音)</span><span class="setting-desc-point"><strong>轻声耳语/微弱人声：</strong> 降低至 <code>0.35–0.45</code> (更灵敏捕捉微音)</span>',
     vadMinSpeechPoints: '<span class="setting-desc-point"><strong>默认数值：</strong> <code>250</code> 毫秒</span><span class="setting-desc-point"><strong>作用：</strong> 过滤掉短于此时间的敲键盘声、喷麦声与咳嗽。</span>',
     vadMinSilencePoints: '<span class="setting-desc-point"><strong>默认数值：</strong> <code>100</code> 毫秒</span><span class="setting-desc-point"><strong>字幕建议：</strong> 调大至 <code>300–500</code> 毫秒可带来极为舒适的自然口语断句。</span>',

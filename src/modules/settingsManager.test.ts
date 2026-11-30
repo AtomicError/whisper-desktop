@@ -35,6 +35,8 @@ import {
   setLocalScannedVadModels,
   incrementNumber,
   decrementNumber,
+  extractVadVersionParts,
+  compareVadModelsByVersionDesc,
   safeApplyDynamicDirection,
   syncJsonConfidenceDependency,
   toggleOutputDirCustomField,
@@ -3301,6 +3303,142 @@ describe('settingsManager module', () => {
       expect(fallbackCleaned.translateAiTemperature).toBe(0);
       expect(fallbackCleaned.translateAiBatchSize).toBe(30);
       expect(fallbackCleaned.translateOutputDirMode).toBe('input_dir');
+    });
+
+    it('extracts Silero VAD versions and sorts highest version first regardless of -vad- prefix', () => {
+      expect(extractVadVersionParts('ggml-silero-v5.1.2.bin')).toEqual([5, 1, 2]);
+      expect(extractVadVersionParts('ggml-silero-v6.2.0.bin')).toEqual([6, 2, 0]);
+      expect(extractVadVersionParts('nested/ggml-silero-vad-v6.2.3.bin')).toEqual([6, 2, 3]);
+      expect(extractVadVersionParts('ggml-silero-v6.10.0.bin')).toEqual([6, 10, 0]);
+      expect(extractVadVersionParts('silero-vad-6.2.4.bin')).toEqual([6, 2, 4]);
+      expect(extractVadVersionParts('ggml-silero-vad.bin')).toEqual([]);
+
+      const sorted = [
+        'ggml-silero-v5.1.2.bin',
+        'ggml-silero-vad.bin',
+        'ggml-silero-v6.2.0.bin',
+        'ggml-silero-v6.10.0.bin',
+        'ggml-silero-vad-v6.2.3.bin',
+        'ggml-silero-v7.0.0.bin',
+      ].sort(compareVadModelsByVersionDesc);
+
+      expect(sorted).toEqual([
+        'ggml-silero-v7.0.0.bin',
+        'ggml-silero-v6.10.0.bin',
+        'ggml-silero-vad-v6.2.3.bin',
+        'ggml-silero-v6.2.0.bin',
+        'ggml-silero-v5.1.2.bin',
+        'ggml-silero-vad.bin',
+      ]);
+    });
+
+    it('auto-selects highest Silero VAD version (v6.2.3) after models dir disappears and returns', async () => {
+      vi.useFakeTimers();
+      const prevSettings = getSettingsState();
+      const invokeSpy = vi.fn().mockImplementation((cmd: string) => {
+        if (cmd === 'scan_models') {
+          return Promise.resolve({
+            transModels: ['ggml-base.bin'],
+            vadModels: ['ggml-silero-v5.1.2.bin', 'ggml-silero-v6.2.0.bin', 'ggml-silero-vad-v6.2.3.bin'],
+          });
+        }
+        return Promise.resolve(undefined);
+      });
+      (globalThis as any).__TAURI__.core.invoke = invokeSpy;
+
+      const transSelect = new MockElement('SELECT');
+      transSelect.id = 'opt-modelPath';
+      const vadSelect = new MockElement('SELECT');
+      vadSelect.id = 'opt-vadModel';
+      elementRegistry.set('opt-modelPath', transSelect);
+      elementRegistry.set('opt-vadModel', vadSelect);
+
+      try {
+        // Simulate state after models folder was temporarily renamed (vadModel cleared) and then restored
+        setSettingsState({
+          selectedBackend: 'Standard',
+          modelsDir: '/models',
+          modelPath: 'ggml-base.bin',
+          vadModel: '',
+        });
+
+        await settingsManager.scanAndPopulateModels();
+        await vi.advanceTimersByTimeAsync(300);
+
+        expect(getSettingsState().vadModel).toBe('ggml-silero-vad-v6.2.3.bin');
+        expect(vadSelect.value).toBe('ggml-silero-vad-v6.2.3.bin');
+        expect(vadSelect.options.map(o => o.value)).toEqual([
+          'ggml-silero-vad-v6.2.3.bin',
+          'ggml-silero-v6.2.0.bin',
+          'ggml-silero-v5.1.2.bin',
+        ]);
+        expect(invokeSpy).toHaveBeenCalledWith(
+          'save_settings',
+          expect.objectContaining({
+            settings: expect.objectContaining({ vadModel: 'ggml-silero-vad-v6.2.3.bin' }),
+          })
+        );
+      } finally {
+        vi.useRealTimers();
+        setSettingsState(prevSettings);
+      }
+    });
+
+    it('preserves explicit user VAD selection when still present and avoids redundant save when opt-vadModel is absent', async () => {
+      vi.useFakeTimers();
+      const prevSettings = getSettingsState();
+      const invokeSpy = vi.fn().mockImplementation((cmd: string) => {
+        if (cmd === 'scan_models') {
+          return Promise.resolve({
+            transModels: ['ggml-base.bin'],
+            vadModels: ['ggml-silero-v5.1.2.bin', 'ggml-silero-v6.2.0.bin', 'ggml-silero-vad-v6.2.3.bin'],
+          });
+        }
+        return Promise.resolve(undefined);
+      });
+      (globalThis as any).__TAURI__.core.invoke = invokeSpy;
+
+      const transSelect = new MockElement('SELECT');
+      transSelect.id = 'opt-modelPath';
+      elementRegistry.set('opt-modelPath', transSelect);
+
+      try {
+        // Explicit user selection with #opt-vadModel not mounted in DOM
+        setSettingsState({
+          selectedBackend: 'Standard',
+          modelsDir: '/models',
+          modelPath: 'ggml-base.bin',
+          vadModel: 'ggml-silero-v5.1.2.bin',
+        });
+
+        await settingsManager.scanAndPopulateModels();
+        await vi.advanceTimersByTimeAsync(300);
+
+        expect(getSettingsState().vadModel).toBe('ggml-silero-v5.1.2.bin');
+        expect(invokeSpy).not.toHaveBeenCalledWith('save_settings', expect.anything());
+
+        // Now simulate missing/empty vadModel without #opt-vadModel mounted -> selects highest version
+        setSettingsState({
+          selectedBackend: 'Standard',
+          modelsDir: '/models',
+          modelPath: 'ggml-base.bin',
+          vadModel: '',
+        });
+
+        await settingsManager.scanAndPopulateModels();
+        await vi.advanceTimersByTimeAsync(300);
+
+        expect(getSettingsState().vadModel).toBe('ggml-silero-vad-v6.2.3.bin');
+        expect(invokeSpy).toHaveBeenCalledWith(
+          'save_settings',
+          expect.objectContaining({
+            settings: expect.objectContaining({ vadModel: 'ggml-silero-vad-v6.2.3.bin' }),
+          })
+        );
+      } finally {
+        vi.useRealTimers();
+        setSettingsState(prevSettings);
+      }
     });
   });
 });
