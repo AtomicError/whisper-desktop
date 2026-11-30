@@ -34,7 +34,6 @@
   - [Choosing a Whisper model](#choosing-a-whisper-model)
 - [A tour of the workspaces](#a-tour-of-the-workspaces)
   - [Transcription Studio](#transcription-studio)
-  - [Batch transcription](#batch-transcription)
   - [Translation Studio](#translation-studio)
   - [Hardsub Studio](#hardsub-studio)
   - [Model Hub](#model-hub)
@@ -66,7 +65,7 @@ Built with **Rust and Tauri v2**, Whisper Desktop wraps those engines in a clean
 2. **Translation Studio** — Translate existing subtitles into another language while keeping every timestamp intact, using your favorite AI provider or a local LLM.
 3. **Hardsub Studio** — Style and permanently burn subtitles into a video with GPU-accelerated FFmpeg and an accurate live preview.
 
-Right alongside them sits the **Model Hub**, which downloads, verifies, and manages Whisper GGML and Silero VAD models for you, plus built-in hardware monitoring, themes, and activity logs.
+Right alongside them sits the **Model Hub**, which downloads, verifies, and manages Whisper GGML and Silero VAD models for you, plus built-in hardware detection, themes, and activity logs.
 
 ---
 
@@ -167,7 +166,7 @@ Download the universal **.dmg** from [Releases](https://github.com/AtomicError/w
 | Component | What you need |
 |---|---|
 | **Operating system** | Linux (x86_64 or ARM64), Windows 10/11 (x64, or ARM64 via Prism), macOS (Apple Silicon & Intel universal build) |
-| **Disk space** | Varies by edition (CUDA packages are largest since they bundle CUDA engines; Lite editions are smallest). **Models are downloaded separately** and range from 32 MB to 3.1 GB each |
+| **Disk space** | Varies by edition (CUDA packages are the largest since they bundle CUDA engines; Lite editions are the smallest). **Models are downloaded separately** and range from 32 MB to 3.1 GB each |
 | **Memory (RAM)** | ~390 MB for `tiny` up to ~1.5–3.0 GB for `large`. **8 GB RAM** is plenty for `small` and `medium` |
 | **GPU** | Optional — CPU-only works everywhere, while a GPU makes larger models much faster |
 | **FFmpeg** | Included in Universal and CUDA editions (you can also switch to a system install in Settings). **Lite** editions require system-installed `ffmpeg` and `whisper-cli` |
@@ -185,7 +184,7 @@ Standard and CUDA packages come with precompiled engines ready to switch at runt
 | **Metal** | Apple Silicon | Built into the macOS universal build automatically |
 
 > [!NOTE]
-> **Platform coverage:** **CUDA** and **OpenVINO** apply to `x86_64` editions (with CUDA published as separate CUDA packages for Linux and Windows); **macOS** bundles CPU + Metal, and **Linux ARM64** bundles CPU (NEON) + Vulkan. The backend selector lists every engine regardless of edition and warns you before starting if a selected binary isn't bundled. You can also switch between **Internal** (bundled) and **System** Whisper/FFmpeg binaries anytime under **Settings → App Preferences**.
+> **Platform coverage:** **CUDA** and **OpenVINO** apply to `x86_64` editions (with CUDA published in dedicated packages for Linux and Windows); **macOS** bundles CPU + Metal, and **Linux ARM64** bundles CPU (NEON) + Vulkan. The backend selector lists every engine regardless of edition and warns you before starting if a selected binary isn't bundled. You can also switch between **Internal** (bundled) and **System** Whisper/FFmpeg binaries anytime under **Settings → App Preferences**.
 
 ### Choosing a Whisper model
 
@@ -218,7 +217,7 @@ As segments stream in (with live progress, elapsed time, and speed), you can rev
 * Edit text inline, split segments at the cursor (`Enter`), merge with the previous line (`Backspace`), delete lines, and undo/redo freely (`Ctrl+Z` / `Ctrl+Shift+Z`).
 * Search and filter segments, copy the whole transcript (or filtered view) or a single caption, drag the split-pane resizer (with magnetic snapping), and inspect filterable **Activity Logs** anytime.
 
-### Batch transcription
+#### Batch transcription
 
 Have a folder full of recordings? Switch to the **Files** tab in the setup deck:
 
@@ -235,17 +234,17 @@ Translate `.srt`, `.vtt`, `.lrc`, or `.txt` files into **122 target languages** 
 * **Natural phrasing & safe checkpoints:** Enable the optional **Polish pass** to smooth out literal phrasing into natural subtitle rhythm. Progress is checkpointed per chunk, so even if you cancel partway through, completed cues are preserved.
 * **Bring your own AI or run locally:** Works with **OpenAI, Anthropic (Claude), Google Gemini, DeepSeek, Groq**, and any **OpenAI-compatible endpoint** (including **LM Studio, Ollama, and vLLM**). Fetch your provider's model list directly (with free-tier and reasoning models flagged), fine-tune temperature, reasoning effort, custom system prompts, rate limits, and chunk size, and verify setup with **Test Connection**.
 * **Seamless handoff & auto-translate:** Turn on **Auto-Transfer to Translation Studio** to automatically translate transcripts when Whisper finishes, then copy the result (`Ctrl+Shift+C`), open the output folder, or send it straight to **Hardsub Studio** with one button.
-* **Keychain security:** API keys are stored in your OS keychain (Secret Service / KWallet on Linux, Credential Manager on Windows, Keychain on macOS) — never in plain text settings files.
+* **Keychain security:** By default, API keys are stored in your OS keychain (Secret Service / KWallet on Linux, Credential Manager on Windows, Keychain on macOS) rather than plain text settings files, with an option to disable keyring storage per provider.
 
 ### Hardsub Studio
 
 Burn subtitles permanently into your video with accurate styling and hardware-accelerated encoding.
 
-* **Supported inputs & output:** Pair any decodable video (`mp4`, `mkv`, `mov`, `webm`, etc.) with `.srt`, `.vtt`, or `.ass` subtitles, using the same save-location controls as the other studios.
+* **Supported inputs & output:** Pair any decodable video (`mp4`, `mkv`, `mov`, `webm`, etc.) with `.srt`, `.vtt`, `.ass`, `.ssa`, `.sub`, or `.lrc` subtitles, using the same save-location controls as the other studios.
 * **True-to-output video preview:** Streams locally over `127.0.0.1` (ephemeral port + access token) into a player console with fullscreen support (<kbd>Esc</kbd> to exit), precision timecodes, and bidirectional speed cycling. Scrub or pause on any frame to see exactly how `libass`/FFmpeg will render your subtitles — including orientation-aware layout, balanced line wrapping, background boxes, video rotation, and `UAX #9` mixed-script BiDi text.
 * **Cue editor:** Browse cues next to the video with active-cue playback highlighting and RTL-aware search; click any cue to jump straight to that moment.
-* **Typography & layout:** Choose from bundled cross-platform fonts, toggle **Bold** / *Italic*, customize size, text color, outline color/width, background box opacity/corner radius, and position subtitles with a 9-way alignment grid plus vertical margins and offsets.
-* **Smart hardware encoding & export controls:** Auto-detects **CPU, NVIDIA NVENC, Intel QSV, Linux VA-API, and Apple VideoToolbox** (probing each encoder with a 1-frame test and automatically falling back if one isn't usable). Configure **H.264, H.265, AV1, VP9, or ProRes** across **MP4, MKV, WebM, and MOV**, adjust resolution scaling, speed presets, encoder-native quality (`CRF`, `CQ`, `QSV`, `VA-API QP`, `VideoToolbox %`, `ProRes profile`), and audio codec/bitrate — or pick a quick preset (*Draft, Balanced, High Quality, Ultra / Master*) with a copyable **live FFmpeg command preview** and live encoding progress, speed, and elapsed time.
+* **Typography & layout:** Choose from bundled cross-platform fonts, toggle **Bold** / *Italic*, customize size, text color, outline color/width, background box opacity/corner radius, and position subtitles with a 9-way alignment grid and a vertical margin offset.
+* **Smart hardware encoding & export controls:** Auto-detects **CPU, NVIDIA NVENC, Intel QSV, Linux VA-API, and Apple VideoToolbox** (probing each encoder with a 1-frame test and automatically falling back if one isn't usable). Configure **H.264, H.265, AV1, VP9, or ProRes** across **MP4, MKV, WebM, and MOV**, adjust resolution scaling, speed presets, encoder-native quality (`CRF`, `CQ`, `QSV`, `VA-API QP`, `VideoToolbox %`, `ProRes profile`), and audio codec/bitrate — or pick a quick preset (*Draft, Balanced, High Quality, Ultra / Master*) with a copyable **live FFmpeg command preview** alongside real-time encoding progress, speed, and elapsed time.
 
 ### Model Hub
 
@@ -254,13 +253,13 @@ Download, inspect, and manage your local GGML models without leaving the app:
 * **34 Whisper models** (`tiny` through `large-v3-turbo`, `.en` variants, `q5_0`/`q5_1`/`q8_0` quantizations, plus `small.en-tdrz` for tiny diarization) and **3 Silero VAD** models (`v5.1.2`, `v6.2.0`, `v6.2.3`) — from 32 MB (`tiny-q5_1`) to 3.1 GB (`large-v3`).
 * **Smart hardware recommendations:** Every model card lists disk size, expected RAM/VRAM, speed, accuracy, precision, and language coverage, while the app inspects your RAM, CPU cores, and GPU (`NVIDIA CUDA`, `AMD Vulkan`, `Intel OpenVINO & Vulkan`, or CPU-only) to highlight suitable options.
 * **Fast search & download control:** Filter by family, language, or precision, search globally, set your default model, track live download percentage, speed, and ETA, and pause, resume, discard, or delete models from disk anytime.
-* **Verified & BYO-models:** Models are fetched from official Hugging Face repositories (`ggerganov/whisper.cpp`, `ggml-org/whisper-vad`, `akashmjn/tinydiarize-whisper.cpp`, and `ahnad0502/ggml-silero-vad-v6.2.3`) and verified against pinned file sizes and SHA-256 checksums. Already have models from `whisper.cpp`? Point the app to that folder (or place them in `~/whisper.cpp/models`) and they'll be picked up automatically.
+* **Verified & existing models:** Models are fetched from official Hugging Face repositories (`ggerganov/whisper.cpp`, `ggml-org/whisper-vad`, `akashmjn/tinydiarize-whisper.cpp`, and `ahnad0502/ggml-silero-vad-v6.2.3`) and verified against pinned file sizes and SHA-256 checksums. Already have models from `whisper.cpp`? Point the app to that folder (or place them in `~/whisper.cpp/models`) and they'll be picked up automatically.
 
 ---
 
 ## Configuring Whisper
 
-All settings are searchable, auto-save as you change them, and include plain-English descriptions of their defaults and when to tweak them. You can also hit **Reset Transcription Settings** to restore transcription defaults without losing your app preferences or AI translation providers.
+All settings are searchable, auto-save as you change them, and include plain-language descriptions of their defaults and when to tweak them. You can also hit **Reset Transcription Settings** to restore transcription defaults without losing your app preferences or AI translation providers.
 
 <details>
 <summary><strong>Explore all 8 settings categories &amp; helpful tips</strong></summary>
@@ -321,7 +320,7 @@ All settings are searchable, auto-save as you change them, and include plain-Eng
 |---|---|
 | **Models** | `~/whisper-desktop/models` (Linux/macOS) or `%USERPROFILE%\whisper-desktop\models` (Windows). Configurable in Settings; an existing `~/whisper.cpp/models` folder is picked up automatically |
 | **Settings** | `$XDG_CONFIG_HOME/whisper-desktop/settings.json` (or `~/.config/...`) · `%APPDATA%\whisper-desktop\settings.json` · `~/Library/Application Support/whisper-desktop/settings.json` |
-| **API keys** | Your operating system's keychain — never stored in settings files |
+| **API keys** | Your operating system's keychain by default (Secret Service / KWallet, Credential Manager, or macOS Keychain; optional per provider) |
 | **Transcripts & subtitles** | Next to your source media by default, or in a custom folder (falls back to `~/Documents/WhisperOutputs` or temp if the source folder is read-only) |
 | **Hardsub video output** | Next to your source video unless you choose another folder |
 | **Activity logs** | Kept in memory for the current session (filter, search, copy, or clear anytime) |
@@ -344,7 +343,7 @@ No telemetry, no analytics, no accounts.
 
 ## Troubleshooting
 
-Before every job, Whisper Desktop verifies that your selected engine binary is present and a genuine executable for your OS (`ELF`, `PE`, or `Mach-O` header plus plausible file size), catching missing components up front instead of failing mid-run.
+Before every job, Whisper Desktop verifies that your selected engine binary is present and is a genuine executable for your OS (`ELF`, `PE`, or `Mach-O` header plus plausible file size), catching missing components up front instead of failing mid-run.
 
 | If you see… | Here's how to fix it |
 |---|---|
@@ -383,10 +382,10 @@ graph TD
     D[(SHA-256 verified downloads)] -->|Hugging Face| F
     I[(OS keychain)] -.->|API keys| B
     J[OpenAI / Claude / Gemini / DeepSeek / Groq / local LLM] -.->|Optional subtitle translation| B
-    L[Telemetry: sysinfo + DRM fdinfo] -->|CPU, RAM, GPU| B
+    L[Hardware detection: sysinfo + GPU probes] -->|RAM, CPU cores, GPU| B
 ```
 
-The UI never invokes engines directly: every action passes through Rust commands, which assemble argument lists, spawn `ffmpeg`/`whisper-cli`, stream output back to the frontend, and manage global state. Hardware telemetry reads CPU and memory via `sysinfo`, and on Linux reads GPU utilization from `/sys/class/drm/*/device/gpu_busy_percent` and per-client DRM engine usage from `/proc/*/fdinfo`.
+The UI never invokes engines directly: every action passes through Rust commands, which assemble argument lists, spawn `ffmpeg`/`whisper-cli`, stream output back to the frontend, and manage global state. Hardware detection reads total RAM and CPU cores via `sysinfo` and identifies your GPU (`nvidia-smi`, `lspci`/DRM sysfs checks on Linux, `Win32_VideoController` on Windows, or Apple Silicon on macOS) to power Model Hub recommendations.
 
 </details>
 
@@ -407,6 +406,7 @@ whisper-desktop/
 │   ├── hardsub.ts                         # Hardsub preview renderer and cue editor controller
 │   ├── hardsubLayout.ts                   # Bidi-aware run layout shared by preview and burn-in
 │   ├── translationStudio.ts               # Subtitle parsing, chunking, dual-pane search, and translation UI
+│   ├── modelRecommender.ts                # Hardware-aware Whisper model recommendations for Model Hub
 │   ├── languages.ts, languageSelect.ts    # 100 Whisper languages, 122 translation targets, searchable dropdown
 │   ├── i18n/, locales/                    # Interface language registry, text direction, and 13 translations
 │   └── fonts/                             # Bundled offline fonts (Inter, Vazirmatn, etc.)
@@ -423,7 +423,7 @@ whisper-desktop/
 │   │   ├── ffmpeg_resolver.rs             # Bundled vs system FFmpeg resolution
 │   │   ├── downloader.rs                  # Streaming model downloads with size + SHA-256 pinning
 │   │   ├── settings.rs                    # settings.json persistence, defaults, migration
-│   │   ├── hardware.rs                    # CPU/RAM/GPU telemetry
+│   │   ├── hardware.rs                    # System specs (RAM, CPU) and GPU hardware detection
 │   │   ├── logger.rs                      # In-memory activity log ring buffer
 │   │   ├── builder.rs                     # Validates bundled engine binaries at startup
 │   │   └── translation/                   # Provider clients, chunking, checkpoints, and formatting
