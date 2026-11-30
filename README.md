@@ -26,7 +26,7 @@
 - [Quick start](#quick-start)
 - [Installing](#installing)
   - [Linux](#linux)
-  - [Arch Linux (AUR)](#arch-linux-aur)
+  - [Arch Linux (AUR & Pacman)](#arch-linux-aur--pacman)
   - [Windows](#windows)
   - [macOS](#macos)
 - [Requirements & hardware support](#requirements--hardware-support)
@@ -101,8 +101,8 @@ Ready to transcribe your first file? It only takes a few minutes:
 1. **Install the app** using the instructions in [Installing](#installing).
 2. **Download a model in Model Hub.** To keep the installer lightweight, models aren't bundled — head to **Model Hub** first and grab one. `small` (or `small.en` for English-only audio) is a great everyday starting point. The app shows your detected RAM, CPU cores, and GPU right next to each model to help you pick, and downloads support pause/resume with automatic SHA-256 verification.
 3. **Grab a Silero VAD model (optional, 885 KB).** Also in Model Hub — Voice Activity Detection trims out silence before transcription, making runs faster and preventing Whisper from inventing text during long pauses.
-4. **Transcribe!** Open **Transcription Studio**, drag in an audio or video file, double-check your settings in the **Transcription Setup** deck (model, backend, spoken language, output formats), and start. Segments will stream into the live viewer as they're recognized.
-5. **Save, edit, or keep going.** `.srt` files are saved automatically next to your media (or in a custom folder if you prefer). From there, you can tweak lines inline, send the subtitles straight to **Translation Studio**, or pass them directly into **Hardsub Studio** to burn them into video.
+4. **Transcribe!** Open **Transcription Studio**, drag in an audio or video file, double-check your settings in the **Transcription Setup** deck (model, backend, spoken language, output formats — `.srt` is on by default, and `.vtt`, `.txt`, or `.lrc` can be toggled right there), and start. Segments will stream into the live viewer as they're recognized.
+5. **Save, edit, or keep going.** Files are saved automatically next to your media (or in a custom folder) and can be opened straight from the toolbar. Tweak lines inline, send subtitles to **Translation Studio**, or pass a finished transcription or translation straight into **Hardsub Studio** with one click to burn them into video.
 
 ---
 
@@ -127,22 +127,26 @@ Grab the latest build for your system from the [Releases](https://github.com/Ato
 
 * **Using AppImage?** Make sure to mark the file as executable first (`chmod +x *.AppImage` or via your file manager's properties).
 
-### Arch Linux (AUR)
+### Arch Linux (AUR & Pacman)
 
-If you're on Arch, you can install the precompiled binary package directly from the AUR:
+If you're on Arch, you can install the precompiled **Universal** edition directly from the AUR:
 
 ```bash
 yay -S whisper-desktop-bin
 ```
 
-Alternatively, native `.pkg.tar.zst` packages (including CUDA and Lite editions) are attached to each [Release](https://github.com/AtomicError/whisper-desktop/releases) and can be installed with `sudo pacman -U <package>.pkg.tar.zst`.
+If you prefer native Pacman packages — or need the **CUDA** or **Lite** editions — download the `.pkg.tar.zst` package from [Releases](https://github.com/AtomicError/whisper-desktop/releases) and install it with:
+
+```bash
+sudo pacman -U <package>.pkg.tar.zst
+```
 
 ### Windows
 
 | Package Type | Universal (Default) | NVIDIA CUDA | Lite (System Engines) |
 |---|---|---|---|
 | **Installer (Recommended)** | **.exe** Setup | **\*-cuda-setup.exe** | **\*-lite-setup.exe** |
-| **Enterprise / System** | **.msi** Package | **\*-cuda.msi** | — |
+| **Enterprise / System** | **.msi** Package | **\*_cuda_en-US.msi** | — |
 | **Portable (No Install)** | **.zip** Archive | **\*-cuda-portable.zip** | — |
 
 * **Installer:** Automatically checks for and installs the **Microsoft Visual C++ 2015–2022 x64 Redistributable** if it isn't already on your PC.
@@ -181,7 +185,7 @@ Standard and CUDA packages come with precompiled engines ready to switch at runt
 | **Metal** | Apple Silicon | Built into the macOS universal build automatically |
 
 > [!NOTE]
-> The backend selector lists all engines regardless of which edition you installed; if you pick one that isn't bundled in your package (such as CUDA on a Universal build), the app will let you know before starting. You can also switch between **Internal** (bundled) and **System** Whisper/FFmpeg binaries anytime under **Settings → App Preferences**.
+> **Platform coverage:** **CUDA** and **OpenVINO** apply to `x86_64` editions (with CUDA published as separate CUDA packages for Linux and Windows); **macOS** bundles CPU + Metal, and **Linux ARM64** bundles CPU (NEON) + Vulkan. The backend selector lists every engine regardless of edition and warns you before starting if a selected binary isn't bundled. You can also switch between **Internal** (bundled) and **System** Whisper/FFmpeg binaries anytime under **Settings → App Preferences**.
 
 ### Choosing a Whisper model
 
@@ -208,47 +212,49 @@ Your home base for turning speech into text. A unified setup deck (**Setup**, **
 * **Outputs:** `.srt` (enabled by default), `.vtt`, `.txt`, and `.lrc` — saved next to your source file or in a custom folder.
 
 **Built-in Companion Media Player & Interactive Editor:**
-As segments stream in, you can review and polish everything in place:
-* Click any segment or word to jump straight to that moment in the player, with a live subtitle overlay and adjustable playback speed.
+As segments stream in (with live progress, elapsed time, and speed), you can review and polish everything in place:
+* Click any segment or word to jump straight to that moment in the player, featuring an aspect-aware live subtitle overlay with automatic BiDi font selection and bidirectional playback speed cycling.
 * Spot uncertain words easily with the **Confidence Review Bar** — adjust the threshold inline and jump between low-confidence words (<kbd>Alt</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd>).
 * Edit text inline, split segments at the cursor (`Enter`), merge with the previous line (`Backspace`), delete lines, and undo/redo freely (`Ctrl+Z` / `Ctrl+Shift+Z`).
-* Search and filter segments, copy the whole transcript or a single caption, drag the split-pane resizer, and inspect **Activity Logs** anytime.
+* Search and filter segments, copy the whole transcript (or filtered view) or a single caption, drag the split-pane resizer (with magnetic snapping), and inspect filterable **Activity Logs** anytime.
 
 ### Batch transcription
 
 Have a folder full of recordings? Switch to the **Files** tab in the setup deck:
 
-* Drag and drop multiple files at once, reorder the queue, or sort by name or duration.
+* Drag and drop multiple files at once, reorder the queue, or sort by name or duration (with total queue duration shown).
 * Track each file's progress (`Pending → Converting → Transcribing → Completed / Failed / Cancelled`).
 * Click any finished item to play back and edit its transcript with its own isolated undo history.
-* Items run sequentially by design, so one bad file won't derail the rest of your queue.
+* Global transcription settings apply to every item, and jobs run sequentially by design so one bad file won't derail the rest of your queue.
 
 ### Translation Studio
 
-Translate `.srt`, `.vtt`, `.lrc`, or `.txt` files into **122 target languages** while keeping every cue index and millisecond timestamp intact.
+Translate `.srt`, `.vtt`, `.lrc`, or `.txt` files into **122 target languages** (searchable by native-script name, English name, or ISO code) while keeping every cue index and millisecond timestamp intact.
 
 * **Flexible views & search:** Switch between Split (side-by-side), Original-only, or Translation-only (`1` / `2` / `3`), and search across both columns with BiDi normalization and diacritic folding.
 * **Natural phrasing & safe checkpoints:** Enable the optional **Polish pass** to smooth out literal phrasing into natural subtitle rhythm. Progress is checkpointed per chunk, so even if you cancel partway through, completed cues are preserved.
-* **Bring your own AI or run locally:** Works with **OpenAI, Anthropic (Claude), Google Gemini, DeepSeek, Groq**, and any **OpenAI-compatible endpoint** (including **LM Studio, Ollama, and vLLM**). Fetch your provider's model list directly, fine-tune temperature, reasoning effort, custom system prompts, rate limits, and chunk size, and verify setup with **Test Connection**.
-* **Auto-translate workflow:** Turn on **Auto-Transfer to Translation Studio** to automatically translate transcripts the moment Whisper finishes.
+* **Bring your own AI or run locally:** Works with **OpenAI, Anthropic (Claude), Google Gemini, DeepSeek, Groq**, and any **OpenAI-compatible endpoint** (including **LM Studio, Ollama, and vLLM**). Fetch your provider's model list directly (with free-tier and reasoning models flagged), fine-tune temperature, reasoning effort, custom system prompts, rate limits, and chunk size, and verify setup with **Test Connection**.
+* **Seamless handoff & auto-translate:** Turn on **Auto-Transfer to Translation Studio** to automatically translate transcripts when Whisper finishes, then copy the result (`Ctrl+Shift+C`), open the output folder, or send it straight to **Hardsub Studio** with one button.
 * **Keychain security:** API keys are stored in your OS keychain (Secret Service / KWallet on Linux, Credential Manager on Windows, Keychain on macOS) — never in plain text settings files.
 
 ### Hardsub Studio
 
 Burn subtitles permanently into your video with accurate styling and hardware-accelerated encoding.
 
-* **True-to-output video preview:** Streams locally over `127.0.0.1` (ephemeral port + access token) into a player console with fullscreen support (<kbd>Esc</kbd> to exit) and speed controls. Scrub or pause on any frame to see exactly how `libass`/FFmpeg will render your subtitles — including balanced line wrapping, background boxes, rotation, and `UAX #9` mixed-script BiDi text.
-* **Cue editor:** Click any cue in the sidebar to jump to it in the video, or search cues with full RTL support.
+* **Supported inputs & output:** Pair any decodable video (`mp4`, `mkv`, `mov`, `webm`, etc.) with `.srt`, `.vtt`, or `.ass` subtitles, using the same save-location controls as the other studios.
+* **True-to-output video preview:** Streams locally over `127.0.0.1` (ephemeral port + access token) into a player console with fullscreen support (<kbd>Esc</kbd> to exit), precision timecodes, and bidirectional speed cycling. Scrub or pause on any frame to see exactly how `libass`/FFmpeg will render your subtitles — including orientation-aware layout, balanced line wrapping, background boxes, video rotation, and `UAX #9` mixed-script BiDi text.
+* **Cue editor:** Browse cues next to the video with active-cue playback highlighting and RTL-aware search; click any cue to jump straight to that moment.
 * **Typography & layout:** Choose from bundled cross-platform fonts, toggle **Bold** / *Italic*, customize size, text color, outline color/width, background box opacity/corner radius, and position subtitles with a 9-way alignment grid plus vertical margins and offsets.
-* **Smart hardware encoding:** Auto-detects **CPU, NVIDIA NVENC, Intel QSV, Linux VA-API, and Apple VideoToolbox** (probing each encoder with a 1-frame test first so it never offers a broken option). Supports **H.264, H.265, AV1, VP9, and ProRes** in **MP4, MKV, WebM, and MOV**, with quick presets (*Draft, Balanced, High Quality, Ultra / Master*) and a copyable **live FFmpeg command preview**.
+* **Smart hardware encoding & export controls:** Auto-detects **CPU, NVIDIA NVENC, Intel QSV, Linux VA-API, and Apple VideoToolbox** (probing each encoder with a 1-frame test and automatically falling back if one isn't usable). Configure **H.264, H.265, AV1, VP9, or ProRes** across **MP4, MKV, WebM, and MOV**, adjust resolution scaling, speed presets, encoder-native quality (`CRF`, `CQ`, `QSV`, `VA-API QP`, `VideoToolbox %`, `ProRes profile`), and audio codec/bitrate — or pick a quick preset (*Draft, Balanced, High Quality, Ultra / Master*) with a copyable **live FFmpeg command preview** and live encoding progress, speed, and elapsed time.
 
 ### Model Hub
 
 Download, inspect, and manage your local GGML models without leaving the app:
 
 * **34 Whisper models** (`tiny` through `large-v3-turbo`, `.en` variants, `q5_0`/`q5_1`/`q8_0` quantizations, plus `small.en-tdrz` for tiny diarization) and **3 Silero VAD** models (`v5.1.2`, `v6.2.0`, `v6.2.3`) — from 32 MB (`tiny-q5_1`) to 3.1 GB (`large-v3`).
-* Filter by family, language, or precision, search globally, set your default model, and pause/resume/discard downloads anytime.
-* Models are fetched from official Hugging Face repositories (`ggerganov/whisper.cpp`, `ggml-org/whisper-vad`, `akashmjn/tinydiarize-whisper.cpp`, and `ahnad0502/ggml-silero-vad-v6.2.3`) and verified against pinned file sizes and SHA-256 checksums. Already have models from `whisper.cpp`? Point the app to that folder (or place them in `~/whisper.cpp/models`) and they'll be picked up automatically.
+* **Smart hardware recommendations:** Every model card lists disk size, expected RAM/VRAM, speed, accuracy, precision, and language coverage, while the app inspects your RAM, CPU cores, and GPU (`NVIDIA CUDA`, `AMD Vulkan`, `Intel OpenVINO & Vulkan`, or CPU-only) to highlight suitable options.
+* **Fast search & download control:** Filter by family, language, or precision, search globally, set your default model, track live download percentage, speed, and ETA, and pause, resume, discard, or delete models from disk anytime.
+* **Verified & BYO-models:** Models are fetched from official Hugging Face repositories (`ggerganov/whisper.cpp`, `ggml-org/whisper-vad`, `akashmjn/tinydiarize-whisper.cpp`, and `ahnad0502/ggml-silero-vad-v6.2.3`) and verified against pinned file sizes and SHA-256 checksums. Already have models from `whisper.cpp`? Point the app to that folder (or place them in `~/whisper.cpp/models`) and they'll be picked up automatically.
 
 ---
 
@@ -284,8 +290,8 @@ All settings are searchable, auto-save as you change them, and include plain-Eng
 ## Themes, languages & shortcuts
 
 * **Themes:** Royal Blue (default), Ruby Red, Fiery Orange, Emerald, plus **Monochrome Canvas (Tint-Free)** — all switchable with an instant smooth transition.
-* **13 Interface Languages:** English, فارسی (Persian), Español, Français, Deutsch, 简体中文, 日本語, Русский, العربية (Arabic), Português, Italiano, Türkçe, 한국어 — with full right-to-left (RTL) layout mirroring for Persian and Arabic.
-* **Desktop polish:** Custom titlebar with native controls, theme-aware right-click context menu, optional minimize-to-tray, silent update checks, native **Show in Folder**, completion notifications, and quick clipboard copy.
+* **13 Interface Languages:** English, فارسی (Persian), Español, Français, Deutsch, 简体中文, 日本語, Русский, العربية (Arabic), Português, Italiano, Türkçe, 한국어 — Persian and Arabic switch the entire layout to right-to-left (including the sidebar, modals, and Hardsub Studio subtitle positioning).
+* **Desktop polish:** Custom titlebar with native controls, theme-aware right-click context menu, optional minimize-to-tray, silent update checks with a sidebar badge (plus manual checks in **About**), native **Show in Folder**, completion notifications, active-job close confirmation, and quick clipboard copy.
 
 <details>
 <summary><strong>Keyboard shortcuts reference</strong> (or press <kbd>?</kbd> anytime inside the app)</summary>
@@ -338,7 +344,7 @@ No telemetry, no analytics, no accounts.
 
 ## Troubleshooting
 
-Before every job, Whisper Desktop verifies that your selected engine binary is present and valid for your OS, catching missing components up front instead of failing mid-run.
+Before every job, Whisper Desktop verifies that your selected engine binary is present and a genuine executable for your OS (`ELF`, `PE`, or `Mach-O` header plus plausible file size), catching missing components up front instead of failing mid-run.
 
 | If you see… | Here's how to fix it |
 |---|---|
