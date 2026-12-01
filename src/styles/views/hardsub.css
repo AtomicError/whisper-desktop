@@ -1130,9 +1130,36 @@ body.rtl .transcribe-linear-fill,
   box-shadow: 0 0 8px rgba(255, 255, 255, 0.15);
 }
 
+.color-picker-wrapper input[type="color"] {
+  outline: none !important;
+}
+
 .color-picker-wrapper:has(:focus-visible) {
   outline: 2px solid var(--accent-primary, #3b82f6);
   outline-offset: 2px;
+}
+
+:root[data-contrast="high"] .color-picker-wrapper:has(:focus-visible) {
+  outline: 2px solid var(--color-sky);
+  outline-offset: 2px;
+  border-color: var(--color-sky);
+}
+
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="high"]) .color-picker-wrapper:has(:focus-visible) {
+    outline: 2px solid var(--color-sky);
+    outline-offset: 2px;
+    border-color: var(--color-sky);
+  }
+}
+
+@media (forced-colors: active) {
+  :root .color-picker-wrapper:has(:focus-visible),
+  :root[data-contrast="high"] .color-picker-wrapper:has(:focus-visible),
+  :root:not([data-contrast="high"]) .color-picker-wrapper:has(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
 }
 
 .control-disabled {

@@ -240,6 +240,38 @@
   cursor: pointer;
   height: 0;
   width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none !important;
+}
+
+.checkbox-container input:focus-visible ~ .custom-checkmark {
+  outline: 2px solid var(--accent-primary, var(--color-royal-blue, #3b82f6));
+  outline-offset: 2px;
+}
+
+:root[data-contrast="high"] .checkbox-container input:focus-visible ~ .custom-checkmark {
+  outline: 2px solid var(--color-sky);
+  outline-offset: 2px;
+  border-color: var(--color-sky);
+}
+
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="high"]) .checkbox-container input:focus-visible ~ .custom-checkmark {
+    outline: 2px solid var(--color-sky);
+    outline-offset: 2px;
+    border-color: var(--color-sky);
+  }
+}
+
+@media (forced-colors: active) {
+  :root .checkbox-container input:focus-visible ~ .custom-checkmark,
+  :root[data-contrast="high"] .checkbox-container input:focus-visible ~ .custom-checkmark,
+  :root:not([data-contrast="high"]) .checkbox-container input:focus-visible ~ .custom-checkmark {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
 }
 
 .custom-checkmark {

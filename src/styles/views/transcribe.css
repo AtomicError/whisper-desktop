@@ -37,6 +37,10 @@
   outline-offset: -1px;
 }
 
+:root .transcribe-layout-resizer:focus-visible {
+  outline-offset: -1px;
+}
+
 .transcribe-resizer-line {
   position: absolute;
   top: 0;
@@ -3232,7 +3236,9 @@ select.confidence-threshold-select {
 }
 
 @media (forced-colors: active) {
-  #custom-select-confidence-threshold-quick .custom-select-trigger:focus-visible {
+  :root #custom-select-confidence-threshold-quick .custom-select-trigger:focus-visible,
+  :root[data-contrast="high"] #custom-select-confidence-threshold-quick .custom-select-trigger:focus-visible,
+  :root:not([data-contrast="high"]) #custom-select-confidence-threshold-quick .custom-select-trigger:focus-visible {
     outline: 2px solid Highlight !important;
     outline-offset: 2px;
   }
@@ -3390,6 +3396,10 @@ select.confidence-threshold-select {
 
 .confidence-jump-btn:focus-visible {
   outline: 2px solid var(--color-accent, #3b82f6);
+  outline-offset: -2px;
+}
+
+:root .confidence-jump-btn:focus-visible {
   outline-offset: -2px;
 }
 
@@ -3565,11 +3575,6 @@ select.confidence-threshold-select {
   top: 2px;
   width: 4px;
   height: 8px;
-}
-
-.transcribe-inline-checkbox input:focus-visible ~ .custom-checkmark {
-  outline: 2px solid var(--accent-primary, #3b82f6);
-  outline-offset: 2px;
 }
 
 /* Time Range Slice Panel & Dual-Handle Trim Slider (Always Visible) */

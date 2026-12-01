@@ -1637,6 +1637,34 @@ describe('Enhanced Transcribe Studio Controls & Locale Coverage', () => {
     const transcribeCss = readFileSync(resolve(process.cwd(), 'src/styles/views/transcribe.css'), 'utf8');
     expect(transcribeCss).toContain('.badge-skipped');
     expect(transcribeCss).toContain(':root[data-contrast="high"] #custom-select-confidence-threshold-quick .custom-select-trigger:focus-visible');
+    expect(transcribeCss).toMatch(/@media \(forced-colors: active\)\s*\{[\s\S]*?:root\[data-contrast="high"\] #custom-select-confidence-threshold-quick \.custom-select-trigger:focus-visible[\s\S]*?outline:\s*2px solid Highlight !important;/);
+    expect(transcribeCss).toContain(':root .transcribe-layout-resizer:focus-visible');
+    expect(transcribeCss).toContain(':root .confidence-jump-btn:focus-visible');
+
+    // Hidden checkbox & color inputs never draw 0x0 outlines; focus rings render cleanly on wrappers/checkmarks
+    const modalsCss = readFileSync(resolve(process.cwd(), 'src/styles/components/modals.css'), 'utf8');
+    expect(modalsCss).toMatch(/\.checkbox-container input\s*\{[^}]*outline:\s*none !important;/);
+    expect(modalsCss).toContain(':root[data-contrast="high"] .checkbox-container input:focus-visible ~ .custom-checkmark');
+    expect(modalsCss).toMatch(/@media \(forced-colors: active\)\s*\{[\s\S]*?:root\[data-contrast="high"\] \.checkbox-container input:focus-visible ~ \.custom-checkmark[\s\S]*?outline:\s*2px solid Highlight;/);
+
+    const hardsubCss = readFileSync(resolve(process.cwd(), 'src/styles/views/hardsub.css'), 'utf8');
+    expect(hardsubCss).toMatch(/\.color-picker-wrapper input\[type="color"\]\s*\{[^}]*outline:\s*none !important;/);
+    expect(hardsubCss).toContain(':root[data-contrast="high"] .color-picker-wrapper:has(:focus-visible)');
+
+    const logsCss = readFileSync(resolve(process.cwd(), 'src/styles/views/logs.css'), 'utf8');
+    expect(logsCss).toContain(':root .log-viewport:focus-visible');
+    expect(logsCss).not.toContain('.logs-actions .checkbox-container input:focus-visible ~ .custom-checkmark');
+
+    const translateCss = readFileSync(resolve(process.cwd(), 'src/styles/views/translate.css'), 'utf8');
+    expect(translateCss).toContain(':root .view-segment-btn:focus-visible');
+    expect(translateCss).toContain(':root .translate-cue-item:focus-visible');
+    expect(translateCss).toContain(':root[data-contrast="high"] .translate-cue-item.search-active:focus-visible');
+
+    // forced-colors: active focus rules match :root[data-contrast="high"] specificity
+    expect(tokensCss).toMatch(/@media \(forced-colors: active\)\s*\{[\s\S]*?:root\[data-contrast="high"\] :focus-visible:where\(:not\(\.confidence-word-focused\)\)[\s\S]*?outline:\s*2px solid Highlight;/);
+    expect(settingsCss).toMatch(/@media \(forced-colors: active\)\s*\{[\s\S]*?:root\[data-contrast="high"\] \.switch:has\(input:focus-visible\)[\s\S]*?outline:\s*2px solid Highlight;/);
+    expect(settingsCss).toContain(':root .settings-cat-btn:focus-visible');
+    expect(settingsCss).toContain(':root .btn-settings-reset-engine:focus-visible');
 
     // Boot inline themeMetaMapHighContrast parity with themeManager
     const indexHtml = readFileSync(resolve(process.cwd(), 'src/index.html'), 'utf8');

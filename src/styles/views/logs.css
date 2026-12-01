@@ -195,6 +195,10 @@
   outline-offset: -2px;
 }
 
+:root .log-viewport:focus-visible {
+  outline-offset: -2px;
+}
+
 .log-empty-state {
   display: flex;
   flex-direction: column;
@@ -270,11 +274,6 @@
 .log-nav-btn:focus-visible,
 .log-jump-bottom-pill:focus-visible,
 .logs-actions .btn-secondary:focus-visible {
-  outline: 2px solid var(--color-royal-blue);
-  outline-offset: 2px;
-}
-
-.logs-actions .checkbox-container input:focus-visible ~ .custom-checkmark {
   outline: 2px solid var(--color-royal-blue);
   outline-offset: 2px;
 }

@@ -60,6 +60,10 @@
   outline-offset: -2px;
 }
 
+:root .settings-cat-btn:focus-visible {
+  outline-offset: -2px;
+}
+
 .settings-cat-btn::before {
   content: "";
   position: absolute;
@@ -139,6 +143,10 @@
 
 .btn-settings-reset-engine:focus-visible {
   outline: 2px solid var(--color-royal-blue);
+  outline-offset: -1px;
+}
+
+:root .btn-settings-reset-engine:focus-visible {
   outline-offset: -1px;
 }
 
@@ -908,7 +916,9 @@
 }
 
 @media (forced-colors: active) {
-  .switch:has(input:focus-visible) {
+  :root .switch:has(input:focus-visible),
+  :root[data-contrast="high"] .switch:has(input:focus-visible),
+  :root:not([data-contrast="high"]) .switch:has(input:focus-visible) {
     outline: 2px solid Highlight;
     outline-offset: 2px;
   }

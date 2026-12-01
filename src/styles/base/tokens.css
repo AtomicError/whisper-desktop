@@ -657,9 +657,6 @@ html {
 :root[data-contrast="high"],
 :root[data-contrast="high"][data-theme="royal-blue"],
 :root[data-contrast="high"][data-theme="cyber-blue"],
-[data-contrast="high"],
-[data-contrast="high"][data-theme="royal-blue"],
-[data-contrast="high"][data-theme="cyber-blue"],
 #theme-wipe-overlay[data-contrast="high"],
 #theme-wipe-overlay[data-contrast="high"][data-theme="royal-blue"],
 #theme-wipe-overlay[data-contrast="high"][data-theme="cyber-blue"] {
@@ -706,8 +703,6 @@ html {
 
 :root[data-contrast="high"][data-theme="fire-orange"],
 :root[data-contrast="high"][data-theme="fire"],
-[data-contrast="high"][data-theme="fire-orange"],
-[data-contrast="high"][data-theme="fire"],
 #theme-wipe-overlay[data-contrast="high"][data-theme="fire-orange"],
 #theme-wipe-overlay[data-contrast="high"][data-theme="fire"] {
   --bg-space: #1a110a;
@@ -737,9 +732,6 @@ html {
 :root[data-contrast="high"][data-theme="ruby-red"],
 :root[data-contrast="high"][data-theme="ruby"],
 :root[data-contrast="high"][data-theme="carbon"],
-[data-contrast="high"][data-theme="ruby-red"],
-[data-contrast="high"][data-theme="ruby"],
-[data-contrast="high"][data-theme="carbon"],
 #theme-wipe-overlay[data-contrast="high"][data-theme="ruby-red"],
 #theme-wipe-overlay[data-contrast="high"][data-theme="ruby"],
 #theme-wipe-overlay[data-contrast="high"][data-theme="carbon"] {
@@ -768,7 +760,6 @@ html {
 }
 
 :root[data-contrast="high"][data-theme="emerald"],
-[data-contrast="high"][data-theme="emerald"],
 #theme-wipe-overlay[data-contrast="high"][data-theme="emerald"] {
   --bg-space: #0e1a14;
   --bg-deep: #13231b;
@@ -796,8 +787,6 @@ html {
 
 :root[data-contrast="high"][data-canvas="monochrome"],
 :root[data-contrast="high"][data-canvas="monochrome"][data-theme],
-[data-contrast="high"][data-canvas="monochrome"],
-[data-contrast="high"][data-canvas="monochrome"][data-theme],
 #theme-wipe-overlay[data-contrast="high"][data-canvas="monochrome"],
 #theme-wipe-overlay[data-contrast="high"][data-canvas="monochrome"][data-theme] {
   --bg-space: #141418;
@@ -834,7 +823,9 @@ html {
 }
 
 @media (forced-colors: active) {
-  :focus-visible:where(:not(.confidence-word-focused)) {
+  :root :focus-visible:where(:not(.confidence-word-focused)),
+  :root[data-contrast="high"] :focus-visible:where(:not(.confidence-word-focused)),
+  :root:not([data-contrast="high"]) :focus-visible:where(:not(.confidence-word-focused)) {
     outline: 2px solid Highlight;
     outline-offset: 2px;
   }
