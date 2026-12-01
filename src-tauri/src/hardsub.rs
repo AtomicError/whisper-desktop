@@ -359,14 +359,15 @@ fn escape_fc_pattern(family: &str) -> String {
 }
 
 /// Evaluates `fc-match -f "%{file}\t%{family}\t%{weight}\t%{slant}\t%{embolden}\t%{matrix}"`
-/// output, rejecting synthetic fontconfig oblique/embolden matrices when a bundled regular
-/// font already exists (matching libass's `:fontsdir` selection).
-fn parse_fc_match_output(
+/// output, rejecting synthetic fontconfig oblique/embolden matrices when a bundled font
+/// already exists (matching libass's `:fontsdir` selection).
+fn parse_fc_match_output_with_bundled(
     stdout: &str,
     expected_family: &str,
     bold: bool,
     italic: bool,
     has_bundled_regular: bool,
+    has_bundled_bold: bool,
 ) -> Option<std::path::PathBuf> {
     let mut parts = stdout.trim_end_matches(['\r', '\n']).split('\t');
     let file = parts.next()?.trim();
@@ -386,9 +387,15 @@ fn parse_fc_match_output(
         return None;
     }
 
-    if has_bundled_regular {
-        let has_real_bold = weight >= 180 && !embolden;
-        let has_real_italic = slant >= 100 && !has_synthetic_matrix;
+    let has_real_bold = weight >= 180 && !embolden;
+    let has_real_italic = slant >= 100 && !has_synthetic_matrix;
+    if has_bundled_bold && bold && italic {
+        // Bundled Bold already exists: only let a system font override it if it
+        // provides a genuine (non-synthesized) Bold+Italic face.
+        if !(has_real_bold && has_real_italic) {
+            return None;
+        }
+    } else if has_bundled_regular {
         let improves_requested_style = (bold && has_real_bold) || (italic && has_real_italic);
         if !improves_requested_style {
             return None;
@@ -396,6 +403,122 @@ fn parse_fc_match_output(
     }
 
     Some(std::path::PathBuf::from(file))
+}
+
+#[cfg(test)]
+fn parse_fc_match_output(
+    stdout: &str,
+    expected_family: &str,
+    bold: bool,
+    italic: bool,
+    has_bundled_regular: bool,
+) -> Option<std::path::PathBuf> {
+    parse_fc_match_output_with_bundled(
+        stdout,
+        expected_family,
+        bold,
+        italic,
+        has_bundled_regular,
+        false,
+    )
+}
+
+fn find_font_variant_in_dir(
+    dir: &Path,
+    trimmed: &str,
+    clean_name: &str,
+    suffixes: &[&str],
+    exts: &[&str],
+) -> Option<std::path::PathBuf> {
+    if suffixes.is_empty() || !dir.is_dir() {
+        return None;
+    }
+
+    for suffix in suffixes {
+        for ext in exts {
+            for base in [trimmed, clean_name] {
+                let candidate = dir.join(format!("{}{}.{}", base, suffix, ext));
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+
+    let entries = std::fs::read_dir(dir).ok()?;
+    let candidates: Vec<(std::path::PathBuf, String, String)> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            let is_font = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| exts.iter().any(|allowed| e.eq_ignore_ascii_case(allowed)));
+            if !is_font {
+                return None;
+            }
+            let stem = path.file_stem().and_then(|s| s.to_str())?.to_string();
+            let normalized_stem = stem.replace(' ', "");
+            Some((path, stem, normalized_stem))
+        })
+        .collect();
+
+    for suffix in suffixes {
+        let target_with_space = format!("{}{}", trimmed, suffix);
+        let target_compact = format!("{}{}", clean_name, suffix.replace(' ', ""));
+        for (path, stem, normalized_stem) in &candidates {
+            if stem.eq_ignore_ascii_case(&target_with_space)
+                || normalized_stem.eq_ignore_ascii_case(&target_compact)
+            {
+                return Some(path.clone());
+            }
+        }
+    }
+
+    None
+}
+
+fn style_suffixes_for(bold: bool, italic: bool) -> &'static [&'static str] {
+    match (bold, italic) {
+        (true, true) => &["-BoldItalic", "BoldItalic", "-BoldOblique", " Bold Italic"],
+        (true, false) => &["-Bold", "Bold", " Bold"],
+        (false, true) => &["-Italic", "Italic", "-Oblique", " Italic"],
+        (false, false) => &[],
+    }
+}
+
+/// Resolves exact, bold-fallback (when Bold+Italic is requested without a BoldItalic file),
+/// and regular-fallback font paths inside the bundled fonts directory.
+fn resolve_bundled_font_in_dir(
+    dir: &Path,
+    font_name: &str,
+    bold: bool,
+    italic: bool,
+) -> (Option<std::path::PathBuf>, Option<std::path::PathBuf>, Option<std::path::PathBuf>) {
+    let trimmed = font_name.trim();
+    if trimmed.is_empty() || !dir.is_dir() {
+        return (None, None, None);
+    }
+    let clean_name = trimmed.replace(' ', "");
+    let exts = ["ttf", "otf"];
+
+    if !bold && !italic {
+        let regular = find_font_variant_in_dir(dir, trimmed, &clean_name, &[""], &exts);
+        return (regular.clone(), None, regular);
+    }
+
+    let exact = find_font_variant_in_dir(dir, trimmed, &clean_name, style_suffixes_for(bold, italic), &exts);
+    if exact.is_some() {
+        return (exact, None, None);
+    }
+
+    let bold_fallback = if bold && italic {
+        find_font_variant_in_dir(dir, trimmed, &clean_name, &["-Bold", "Bold"], &exts)
+    } else {
+        None
+    };
+    let regular_fallback = find_font_variant_in_dir(dir, trimmed, &clean_name, &[""], &exts);
+    (None, bold_fallback, regular_fallback)
 }
 
 fn find_font_in_dirs(
@@ -409,81 +532,32 @@ fn find_font_in_dirs(
         return None;
     }
     let clean_name = trimmed.replace(' ', "");
-    let style_suffixes: &[&str] = match (bold, italic) {
-        (true, true) => &["-BoldItalic", "BoldItalic", "-BoldOblique", " Bold Italic"],
-        (true, false) => &["-Bold", "Bold", " Bold"],
-        (false, true) => &["-Italic", "Italic", "-Oblique", " Italic"],
-        (false, false) => &[],
-    };
+    let exts = ["ttf", "otf", "ttc"];
+    let style_suffixes = style_suffixes_for(bold, italic);
 
+    let mut bold_fallback: Option<std::path::PathBuf> = None;
     let mut regular_fallback: Option<std::path::PathBuf> = None;
     for dir in dirs {
         if !dir.is_dir() {
             continue;
         }
-        for suffix in style_suffixes {
-            for ext in ["ttf", "otf", "ttc"] {
-                for base in [trimmed, clean_name.as_str()] {
-                    let candidate = dir.join(format!("{}{}.{}", base, suffix, ext));
-                    if candidate.is_file() {
-                        return Some(candidate);
-                    }
-                }
+        if !style_suffixes.is_empty() {
+            if let Some(exact) = find_font_variant_in_dir(dir, trimmed, &clean_name, style_suffixes, &exts) {
+                return Some(exact);
             }
         }
-        if regular_fallback.is_none() {
-            for ext in ["ttf", "otf", "ttc"] {
-                for base in [trimmed, clean_name.as_str()] {
-                    let candidate = dir.join(format!("{}.{}", base, ext));
-                    if candidate.is_file() {
-                        regular_fallback = Some(candidate);
-                        break;
-                    }
-                }
-                if regular_fallback.is_some() {
-                    break;
-                }
-            }
+        if bold && italic && bold_fallback.is_none() {
+            bold_fallback = find_font_variant_in_dir(dir, trimmed, &clean_name, &["-Bold", "Bold", " Bold"], &exts);
         }
         if regular_fallback.is_none() {
-            if let Ok(entries) = std::fs::read_dir(dir) {
-                for entry in entries.flatten() {
-                    let path = entry.path();
-                    let is_font = path
-                        .extension()
-                        .and_then(|e| e.to_str())
-                        .is_some_and(|e| {
-                            e.eq_ignore_ascii_case("ttf")
-                                || e.eq_ignore_ascii_case("otf")
-                                || e.eq_ignore_ascii_case("ttc")
-                        });
-                    if !is_font {
-                        continue;
-                    }
-                    if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
-                        let normalized_stem = stem.replace(' ', "");
-                        for suffix in style_suffixes {
-                            let target_with_space = format!("{}{}", trimmed, suffix);
-                            let target_compact = format!("{}{}", clean_name, suffix.replace(' ', ""));
-                            if stem.eq_ignore_ascii_case(&target_with_space)
-                                || normalized_stem.eq_ignore_ascii_case(&target_compact)
-                            {
-                                return Some(path);
-                            }
-                        }
-                        if regular_fallback.is_none()
-                            && (stem.eq_ignore_ascii_case(trimmed)
-                                || normalized_stem.eq_ignore_ascii_case(&clean_name))
-                        {
-                            regular_fallback = Some(path);
-                        }
-                    }
-                }
+            regular_fallback = find_font_variant_in_dir(dir, trimmed, &clean_name, &[""], &exts);
+            if !bold && !italic && regular_fallback.is_some() {
+                return regular_fallback;
             }
         }
     }
 
-    regular_fallback
+    bold_fallback.or(regular_fallback)
 }
 
 fn default_os_font_dirs() -> Vec<std::path::PathBuf> {
@@ -514,67 +588,27 @@ fn default_os_font_dirs() -> Vec<std::path::PathBuf> {
 /// Resolves the font file libass would use: checks styled bundled variants first,
 /// then fontconfig for genuine bold/italic matches (using the ASS family name and
 /// ignoring synthetic oblique/embolden transforms), then OS font directories for
-/// non-bundled system fonts (Windows/macOS), falling back to the bundled regular font.
+/// non-bundled system fonts (Windows/macOS), falling back to the bundled Bold (for
+/// Bold+Italic when no BoldItalic file is bundled) or bundled regular font.
 fn resolve_font_file<R: tauri::Runtime>(font_name: &str, bold: bool, italic: bool, app: &tauri::AppHandle<R>) -> Option<std::path::PathBuf> {
     let bundled_dir = get_bundled_fonts_dir(app);
-    let clean_name = font_name.replace(' ', "");
 
     // 1. Check bundled fonts for an explicit style variant (e.g. Vazirmatn-Bold.ttf)
-    //    and remember the regular bundled path as fallback.
+    //    and remember bundled Bold/Regular fallbacks.
+    let mut bundled_bold: Option<std::path::PathBuf> = None;
     let mut bundled_regular: Option<std::path::PathBuf> = None;
     if let Some(ref dir) = bundled_dir {
-        let style_suffixes: &[&str] = match (bold, italic) {
-            (true, true) => &["-BoldItalic", "BoldItalic", "-BoldOblique"],
-            (true, false) => &["-Bold", "Bold"],
-            (false, true) => &["-Italic", "Italic", "-Oblique"],
-            (false, false) => &[],
-        };
-        for suffix in style_suffixes {
-            for ext in ["ttf", "otf"] {
-                for base in [font_name, clean_name.as_str()] {
-                    let candidate = dir.join(format!("{}{}.{}", base, suffix, ext));
-                    if candidate.exists() {
-                        return Some(candidate);
-                    }
-                }
-            }
+        let (exact, bold_fb, reg_fb) = resolve_bundled_font_in_dir(dir, font_name, bold, italic);
+        if let Some(path) = exact {
+            return Some(path);
         }
-        for ext in ["ttf", "otf"] {
-            let p1 = dir.join(format!("{}.{}", font_name, ext));
-            if p1.exists() {
-                bundled_regular = Some(p1);
-                break;
-            }
-            let p2 = dir.join(format!("{}.{}", clean_name, ext));
-            if p2.exists() {
-                bundled_regular = Some(p2);
-                break;
-            }
-        }
-        if bundled_regular.is_none() {
-            if let Ok(entries) = std::fs::read_dir(dir) {
-                for entry in entries.flatten() {
-                    let path = entry.path();
-                    if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
-                        if stem.eq_ignore_ascii_case(font_name) || stem.eq_ignore_ascii_case(&clean_name) {
-                            bundled_regular = Some(path);
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-        // Regular non-italic bundled font always takes precedence (matching :fontsdir)
-        if !bold && !italic {
-            if let Some(path) = bundled_regular {
-                return Some(path);
-            }
-        }
+        bundled_bold = bold_fb;
+        bundled_regular = reg_fb;
     }
 
     // 2. Query fontconfig via fc-match using the exact ASS family name (e.g. "Inter 24pt").
-    //    When a bundled regular font exists and bold/italic is requested, only prefer a
-    //    system font if it is a genuine (non-synthesized) Bold or Italic face.
+    //    When a bundled font exists and bold/italic is requested, only prefer a system font
+    //    if it adds a genuine (non-synthesized) requested face over what is already bundled.
     let ass_family = ass_font_family_name(font_name);
     let mut pattern = escape_fc_pattern(&ass_family);
     if bold {
@@ -594,12 +628,13 @@ fn resolve_font_file<R: tauri::Runtime>(font_name: &str, bold: bool, italic: boo
     if let Ok(out) = fc_match_cmd.output() {
         if out.status.success() {
             let stdout = String::from_utf8_lossy(&out.stdout);
-            if let Some(path) = parse_fc_match_output(
+            if let Some(path) = parse_fc_match_output_with_bundled(
                 &stdout,
                 &ass_family,
                 bold,
                 italic,
                 bundled_regular.is_some(),
+                bundled_bold.is_some(),
             ) {
                 if path.exists() {
                     return Some(path);
@@ -608,8 +643,8 @@ fn resolve_font_file<R: tauri::Runtime>(font_name: &str, bold: bool, italic: boo
         }
     }
 
-    if bundled_regular.is_some() {
-        return bundled_regular;
+    if let Some(path) = bundled_bold.or(bundled_regular) {
+        return Some(path);
     }
 
     // 3. Fallback for platforms without fontconfig (Windows / macOS): scan standard OS font folders.
@@ -1641,13 +1676,40 @@ mod tests {
 
     #[test]
     fn reads_new_bundled_fonts_metrics() {
-        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-        for font_file in &["JetBrainsMono.ttf", "Lora.ttf", "Montserrat.ttf"] {
-            let path = manifest_dir.join("resources/fonts").join(font_file);
-            assert!(path.exists(), "font file {} must exist in resources/fonts", font_file);
-            let (upem, ascent, descent) = read_font_metrics(&path).expect(&format!("bundled {} should parse", font_file));
-            assert!(upem > 0, "upem must be positive for {}", font_file);
-            assert!(ascent + descent > 0, "total height must be positive for {}", font_file);
+        let fonts_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/fonts");
+        let full_families = ["Inter", "JetBrainsMono", "Lora", "Montserrat", "Roboto"];
+        let bold_only_families = ["Outfit", "Sahel", "Samim", "Shabnam", "Vazirmatn"];
+
+        let assert_family_metrics = |base: &str, suffixes: &[&str]| {
+            let mut baseline: Option<(u16, u32)> = None;
+            for suffix in suffixes {
+                let file_name = format!("{}{}.ttf", base, suffix);
+                let path = fonts_dir.join(&file_name);
+                assert!(path.exists(), "font file {} must exist in resources/fonts", file_name);
+                let (upem, ascent, descent) =
+                    read_font_metrics(&path).unwrap_or_else(|| panic!("bundled {} should parse", file_name));
+                assert!(upem > 0, "upem must be positive for {}", file_name);
+                let total_height = ascent + descent;
+                assert!(total_height > 0, "total height must be positive for {}", file_name);
+                match baseline {
+                    None => baseline = Some((upem, total_height)),
+                    Some((exp_upem, exp_height)) => {
+                        assert_eq!(upem, exp_upem, "upem mismatch for {}", file_name);
+                        assert_eq!(
+                            total_height, exp_height,
+                            "cell height mismatch for {} (breaks Canvas/libass scale parity)",
+                            file_name
+                        );
+                    }
+                }
+            }
+        };
+
+        for family in full_families {
+            assert_family_metrics(family, &["", "-Bold", "-Italic", "-BoldItalic"]);
+        }
+        for family in bold_only_families {
+            assert_family_metrics(family, &["", "-Bold"]);
         }
     }
 
@@ -2445,11 +2507,58 @@ mod tests {
         std::fs::write(&reg, b"reg").unwrap();
         std::fs::write(&bold, b"bold").unwrap();
 
-        assert_eq!(find_font_in_dirs("MySystemFont", true, false, &[temp_dir.clone()]), Some(bold));
+        assert_eq!(find_font_in_dirs("MySystemFont", true, false, &[temp_dir.clone()]), Some(bold.clone()));
+        assert_eq!(find_font_in_dirs("MySystemFont", true, true, &[temp_dir.clone()]), Some(bold));
         assert_eq!(find_font_in_dirs("MySystemFont", false, false, &[temp_dir.clone()]), Some(reg.clone()));
         assert_eq!(find_font_in_dirs("MySystemFont", false, true, &[temp_dir.clone()]), Some(reg));
 
         let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_resolve_bundled_font_and_fc_match_bold_italic_fallback() {
+        let fonts_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/fonts");
+
+        // Latin family with full static styles resolves exact BoldItalic / Italic / Bold
+        let (exact_bi, bold_fb_bi, reg_fb_bi) = resolve_bundled_font_in_dir(&fonts_dir, "Inter", true, true);
+        assert_eq!(exact_bi.as_deref(), Some(fonts_dir.join("Inter-BoldItalic.ttf").as_path()));
+        assert!(bold_fb_bi.is_none());
+        assert!(reg_fb_bi.is_none());
+
+        let (exact_i, _, _) = resolve_bundled_font_in_dir(&fonts_dir, "JetBrains Mono", false, true);
+        assert_eq!(exact_i.as_deref(), Some(fonts_dir.join("JetBrainsMono-Italic.ttf").as_path()));
+
+        // Persian / Outfit families without -BoldItalic fall back to bundled -Bold instead of Regular
+        let (exact_v_bi, bold_fb_v, reg_fb_v) = resolve_bundled_font_in_dir(&fonts_dir, "Vazirmatn", true, true);
+        assert!(exact_v_bi.is_none());
+        assert_eq!(bold_fb_v.as_deref(), Some(fonts_dir.join("Vazirmatn-Bold.ttf").as_path()));
+        assert_eq!(reg_fb_v.as_deref(), Some(fonts_dir.join("Vazirmatn.ttf").as_path()));
+
+        // When bundled Bold already exists, synthetic-oblique system Bold must NOT override it
+        assert_eq!(
+            parse_fc_match_output_with_bundled(
+                "/usr/share/fonts/Vazirmatn-Bold.ttf\tVazirmatn\t200\t110\t\t1 0.2 0 1\n",
+                "Vazirmatn",
+                true,
+                true,
+                true,
+                true,
+            ),
+            None
+        );
+
+        // Genuine system BoldItalic DOES override bundled Bold when present
+        assert_eq!(
+            parse_fc_match_output_with_bundled(
+                "/usr/share/fonts/Vazirmatn-BoldItalic.ttf\tVazirmatn\t200\t100\t\t\n",
+                "Vazirmatn",
+                true,
+                true,
+                true,
+                true,
+            ),
+            Some(std::path::PathBuf::from("/usr/share/fonts/Vazirmatn-BoldItalic.ttf"))
+        );
     }
 }
 
