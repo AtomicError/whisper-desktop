@@ -11,6 +11,7 @@ import {
   transcriptViewer
 } from './modules/transcriptViewer';
 import { formatDuration } from './modules/batchProcessor';
+import { HIGH_CONTRAST_META_COLORS, HIGH_CONTRAST_NEUTRAL_CANVAS_COLOR } from './modules/themeManager';
 import { ar } from './locales/ar';
 import { de } from './locales/de';
 import { en } from './locales/en';
@@ -1620,10 +1621,35 @@ describe('Enhanced Transcribe Studio Controls & Locale Coverage', () => {
     const tokensCss = readFileSync(resolve(process.cwd(), 'src/styles/base/tokens.css'), 'utf8');
     expect(tokensCss).not.toContain('--accent-primary: #3b82f6;');
     expect(tokensCss).toContain('#theme-wipe-overlay:not([data-contrast="high"])');
+    expect(tokensCss).toContain('--slider-bg:');
+    expect(tokensCss).toContain('--border-control-hover:');
+    expect(tokensCss).toContain('@media (prefers-contrast: more)');
+    expect(tokensCss).toContain('@media (forced-colors: active)');
+    expect(tokensCss).toContain(':root[data-contrast="high"] :focus-visible:where(:not(.confidence-word-focused))');
+
     const settingsCss = readFileSync(resolve(process.cwd(), 'src/styles/views/settings.css'), 'utf8');
+    expect(settingsCss).toContain(':root[data-contrast="high"] .switch:has(input:focus-visible)');
     expect(settingsCss).toContain(':root[data-contrast="high"] .switch input:focus-visible + .slider');
+    // Ensure high-contrast slider styling never uses high-specificity selectors that override input:checked or :disabled
+    expect(settingsCss).not.toMatch(/:root\[data-contrast="high"\]\s+\.slider\s*\{/);
+    expect(settingsCss).not.toMatch(/:root\[data-contrast="high"\]\s+\.switch:hover\s+\.slider/);
+
     const transcribeCss = readFileSync(resolve(process.cwd(), 'src/styles/views/transcribe.css'), 'utf8');
     expect(transcribeCss).toContain('.badge-skipped');
+    expect(transcribeCss).toContain(':root[data-contrast="high"] #custom-select-confidence-threshold-quick .custom-select-trigger:focus-visible');
+
+    // Boot inline themeMetaMapHighContrast parity with themeManager
+    const indexHtml = readFileSync(resolve(process.cwd(), 'src/index.html'), 'utf8');
+    const highContrastBlockMatch = indexHtml.match(/const themeMetaMapHighContrast\s*=\s*\{([\s\S]*?)\};/);
+    expect(highContrastBlockMatch).not.toBeNull();
+    const highContrastBlock = highContrastBlockMatch ? highContrastBlockMatch[1] : '';
+    for (const [themeId, expectedHex] of Object.entries(HIGH_CONTRAST_META_COLORS)) {
+      const entryRegex = new RegExp(`'${themeId}'\\s*:\\s*'([^']+)'`);
+      const match = highContrastBlock.match(entryRegex);
+      expect(match?.[1], `index.html themeMetaMapHighContrast['${themeId}']`).toBe(expectedHex);
+    }
+    const monoHighMatch = indexHtml.match(/const monochromeHighContrastBg\s*=\s*'([^']+)';/);
+    expect(monoHighMatch?.[1]).toBe(HIGH_CONTRAST_NEUTRAL_CANVAS_COLOR);
 
     // Dedicated Batch Files tab buttons and sibling placement inside unified deck
     expect(html).toContain('id="btn-setup-tab-files"');

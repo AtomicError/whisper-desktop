@@ -858,7 +858,7 @@ header {
 }
 
 .readonly-path-field:hover {
-  border-color: var(--border-control, rgba(255, 255, 255, 0.16));
+  border-color: var(--border-control-hover, rgba(255, 255, 255, 0.16));
   background: var(--surface-faint, rgba(255, 255, 255, 0.02));
 }
 

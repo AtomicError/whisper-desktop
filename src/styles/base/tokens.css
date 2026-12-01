@@ -182,6 +182,10 @@ html {
   --surface-subtle-hover: rgba(255, 255, 255, 0.06);
   --border-hairline: rgba(255, 255, 255, 0.06);
   --border-control: rgba(255, 255, 255, 0.08);
+  --border-control-hover: rgba(255, 255, 255, 0.16);
+  --slider-bg: rgba(255, 255, 255, 0.08);
+  --slider-hover-bg: rgba(255, 255, 255, 0.12);
+  --slider-hover-border: rgba(255, 255, 255, 0.18);
   --bg-player-stage: rgba(15, 23, 42, 0.9);
   --bg-player-controls: rgba(15, 23, 42, 0.9);
   
@@ -633,6 +637,10 @@ html {
   --surface-subtle-hover: rgba(255, 255, 255, 0.06);
   --border-hairline: rgba(255, 255, 255, 0.06);
   --border-control: rgba(255, 255, 255, 0.08);
+  --border-control-hover: rgba(255, 255, 255, 0.16);
+  --slider-bg: rgba(255, 255, 255, 0.08);
+  --slider-hover-bg: rgba(255, 255, 255, 0.12);
+  --slider-hover-border: rgba(255, 255, 255, 0.18);
   --border-subtle: #27272a;
   --border-focus: #3f3f46;
   --text-primary: #fafafa;
@@ -682,6 +690,10 @@ html {
   --surface-subtle-hover: rgba(255, 255, 255, 0.15);
   --border-hairline: rgba(255, 255, 255, 0.16);
   --border-control: rgba(255, 255, 255, 0.22);
+  --border-control-hover: rgba(255, 255, 255, 0.34);
+  --slider-bg: rgba(255, 255, 255, 0.14);
+  --slider-hover-bg: rgba(255, 255, 255, 0.22);
+  --slider-hover-border: var(--border-focus);
 
   --color-text: #ffffff;
   --color-text-main: #ffffff;
@@ -809,9 +821,23 @@ html {
   --bg-player-controls: rgba(20, 20, 25, 0.96);
 }
 
-:root[data-contrast="high"] :focus-visible {
+:root[data-contrast="high"] :focus-visible:where(:not(.confidence-word-focused)) {
   outline: 2px solid var(--color-sky);
   outline-offset: 2px;
+}
+
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="high"]) :focus-visible:where(:not(.confidence-word-focused)) {
+    outline: 2px solid var(--color-sky);
+    outline-offset: 2px;
+  }
+}
+
+@media (forced-colors: active) {
+  :focus-visible:where(:not(.confidence-word-focused)) {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
 }
 
 #theme-wipe-overlay {

@@ -3484,5 +3484,58 @@ describe('settingsManager module', () => {
         setSettingsState(prevSettings);
       }
     });
+
+    it('syncs whisper_high_contrast and whisper_monochrome_canvas to localStorage if unloaded before 240ms', () => {
+      vi.useFakeTimers();
+      const prevSettings = getSettingsState();
+      const store: Record<string, string> = {
+        whisper_high_contrast: 'false',
+        whisper_monochrome_canvas: 'false'
+      };
+      vi.stubGlobal('localStorage', {
+        getItem: (k: string) => store[k] ?? null,
+        setItem: (k: string, v: string) => { store[k] = v; }
+      });
+
+      const invokeSpy = vi.fn().mockResolvedValue({});
+      (globalThis as any).__TAURI__.core.invoke = invokeSpy;
+
+      const contrastCheck = new MockElement('INPUT');
+      contrastCheck.id = 'opt-highContrast';
+      (contrastCheck as any).type = 'checkbox';
+      (contrastCheck as any).checked = false;
+      elementRegistry.set('opt-highContrast', contrastCheck);
+
+      const monoCheck = new MockElement('INPUT');
+      monoCheck.id = 'opt-monochromeCanvas';
+      (monoCheck as any).type = 'checkbox';
+      (monoCheck as any).checked = false;
+      elementRegistry.set('opt-monochromeCanvas', monoCheck);
+
+      try {
+        setSettingsState({ theme: 'royal-blue', monochromeCanvas: false, highContrast: false, uiLanguage: 'en' });
+        bindSettingsToDOM();
+
+        (contrastCheck as any).checked = true;
+        (contrastCheck as any).onchange?.();
+        (monoCheck as any).checked = true;
+        (monoCheck as any).onchange?.();
+
+        flushPendingSettingsOnUnload();
+
+        expect(store['whisper_high_contrast']).toBe('true');
+        expect(store['whisper_monochrome_canvas']).toBe('true');
+        expect(invokeSpy).toHaveBeenCalledWith(
+          'save_settings',
+          expect.objectContaining({
+            settings: expect.objectContaining({ highContrast: true, monochromeCanvas: true })
+          })
+        );
+      } finally {
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+        setSettingsState(prevSettings);
+      }
+    });
   });
 });

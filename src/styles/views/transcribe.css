@@ -1772,16 +1772,16 @@ body.is-resizing-transcribe * {
   flex-direction: column;
   gap: 5px;
   padding: 7px 10px;
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: var(--surface-faint, rgba(255, 255, 255, 0.02));
+  border: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.05));
   border-radius: 7px;
   transition: background-color 0.15s ease, border-color 0.15s ease;
   position: relative;
 }
 
 .batch-queue-card:hover {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: rgba(255, 255, 255, 0.1);
+  background: var(--surface-subtle, rgba(255, 255, 255, 0.04));
+  border-color: var(--border-control, rgba(255, 255, 255, 0.1));
 }
 
 .batch-queue-card.is-clickable {
@@ -2053,10 +2053,10 @@ body.is-resizing-transcribe * {
   font-family: var(--font-mono);
   font-size: 0.7rem;
   color: var(--color-text-dim);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--surface-subtle, rgba(255, 255, 255, 0.04));
   padding: 1px 6px;
   border-radius: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.05));
 }
 
 .transcript-card-time {
@@ -2296,7 +2296,7 @@ body.is-resizing-transcribe * {
   gap: 8px;
   padding: 0 10px;
   background: rgba(10, 15, 29, 0.75);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid var(--border-control, rgba(255, 255, 255, 0.08));
   box-sizing: border-box;
   font-size: var(--text-xs, 11px);
   user-select: none;
@@ -2545,7 +2545,7 @@ body.is-resizing-transcribe * {
   flex-direction: column;
   gap: 8px;
   background: var(--bg-player-controls, rgba(15, 23, 42, 0.95));
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--border-control, rgba(255, 255, 255, 0.08));
   border-radius: 0 0 10px 10px;
   padding: 8px 12px 10px 12px;
   box-sizing: border-box;
@@ -3216,6 +3216,26 @@ select.confidence-threshold-select {
   border-color: var(--color-accent) !important;
   box-shadow: 0 0 0 2px rgba(var(--color-accent-rgb, 45, 127, 255), 0.22) !important;
   background: var(--bg-card-hover) !important;
+}
+
+:root[data-contrast="high"] #custom-select-confidence-threshold-quick .custom-select-trigger:focus-visible {
+  outline: 2px solid var(--color-sky) !important;
+  outline-offset: 2px;
+  border-color: var(--color-sky) !important;
+}
+
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="high"]) #custom-select-confidence-threshold-quick .custom-select-trigger:focus-visible {
+    outline: 2px solid var(--color-sky) !important;
+    outline-offset: 2px;
+  }
+}
+
+@media (forced-colors: active) {
+  #custom-select-confidence-threshold-quick .custom-select-trigger:focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px;
+  }
 }
 
 #custom-select-confidence-threshold-quick .custom-select-trigger .custom-select-value {

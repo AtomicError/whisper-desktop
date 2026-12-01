@@ -376,7 +376,7 @@ body.rtl .transcribe-linear-fill,
   height: 28px;
   box-sizing: border-box;
   background: rgba(0, 0, 0, 0.3);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--border-control, rgba(255, 255, 255, 0.07));
   padding: 0 10px;
   border-radius: 7px;
   font-size: 0.78rem;
@@ -403,7 +403,7 @@ body.rtl .transcribe-linear-fill,
   width: 100%;
   padding-top: 10px;
   margin-top: 2px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.06));
   min-width: 0;
 }
 
@@ -900,7 +900,7 @@ body.rtl .transcribe-linear-fill,
   row-gap: 4px;
   column-gap: 8px;
   padding-bottom: 6px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.04));
   font-size: 0.76rem;
   user-select: none;
 }
@@ -929,10 +929,10 @@ body.rtl .transcribe-linear-fill,
   font-family: var(--font-mono);
   font-size: 0.68rem;
   color: var(--color-text-dim);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--surface-subtle, rgba(255, 255, 255, 0.04));
   padding: 1px 6px;
   border-radius: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.06));
   line-height: 1.25;
 }
 
@@ -1001,8 +1001,8 @@ body.rtl .transcribe-linear-fill,
   height: 24px;
   padding: 0;
   border-radius: 5px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: var(--surface-subtle, rgba(255, 255, 255, 0.04));
+  border: 1px solid var(--border-control, rgba(255, 255, 255, 0.07));
   color: var(--color-text-dim);
   cursor: pointer;
   flex-shrink: 0;
@@ -1286,7 +1286,7 @@ body.hardsub-fullscreen-active #app-container {
   flex-direction: column;
   gap: 8px;
   background: var(--bg-player-controls, rgba(15, 23, 42, 0.9));
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--border-control, rgba(255, 255, 255, 0.08));
   border-radius: 0 0 10px 10px;
   padding: 10px 14px;
   box-sizing: border-box;
@@ -1916,8 +1916,8 @@ body.hardsub-fullscreen-active #hardsub-video-controls:has(:focus-visible) {
   align-items: center;
   gap: 4px;
   padding: 10px 6px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--surface-subtle, rgba(255, 255, 255, 0.03));
+  border: 1px solid var(--border-control, rgba(255, 255, 255, 0.08));
   border-radius: 8px;
   color: var(--color-text-main);
   cursor: pointer;
@@ -1926,8 +1926,8 @@ body.hardsub-fullscreen-active #hardsub-video-controls:has(:focus-visible) {
 }
 
 .quality-preset-btn:hover {
-  background: rgba(255, 255, 255, 0.07);
-  border-color: rgba(255, 255, 255, 0.16);
+  background: var(--surface-subtle-hover, rgba(255, 255, 255, 0.07));
+  border-color: var(--border-control-hover, rgba(255, 255, 255, 0.16));
 }
 
 .quality-preset-btn:focus-visible {

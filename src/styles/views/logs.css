@@ -38,7 +38,7 @@
 }
 
 .filter-btn:hover:not(.active) {
-  border-color: var(--border-control, rgba(255, 255, 255, 0.15)) !important;
+  border-color: var(--border-control-hover, rgba(255, 255, 255, 0.15)) !important;
   background: var(--surface-faint, rgba(255, 255, 255, 0.02)) !important;
   color: var(--color-text) !important;
 }

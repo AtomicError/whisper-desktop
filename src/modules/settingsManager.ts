@@ -2606,6 +2606,16 @@ export function flushPendingSettingsOnUnload(): Promise<void> {
       }
       hasUnsavedSettings = false;
       try {
+        if (typeof localStorage !== 'undefined' && typeof localStorage.setItem === 'function') {
+          if (typeof current.monochromeCanvas === 'boolean') {
+            localStorage.setItem('whisper_monochrome_canvas', current.monochromeCanvas ? 'true' : 'false');
+          }
+          if (typeof current.highContrast === 'boolean') {
+            localStorage.setItem('whisper_high_contrast', current.highContrast ? 'true' : 'false');
+          }
+        }
+      } catch (_) {}
+      try {
         const cleanPayload = sanitizeSettingsPayload(current);
         return Promise.resolve(invoke('save_settings', { settings: cleanPayload }))
           .then(() => undefined)

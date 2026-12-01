@@ -1330,6 +1330,8 @@ mod tests {
         // Modify user preferences
         settings.models_dir = "/custom/models/path".to_string();
         settings.theme = "ruby-red".to_string();
+        settings.monochrome_canvas = true;
+        settings.high_contrast = true;
         settings.ui_language = "fa".to_string();
         settings.ui_scale = 1.25;
         settings.confidence_threshold = 85;
@@ -1363,6 +1365,8 @@ mod tests {
         // User preferences and credentials remain intact!
         assert_eq!(settings.models_dir, "/custom/models/path");
         assert_eq!(settings.theme, "ruby-red");
+        assert!(settings.monochrome_canvas);
+        assert!(settings.high_contrast);
         assert_eq!(settings.ui_language, "fa");
         assert_eq!(settings.ui_scale, 1.25);
         assert_eq!(settings.confidence_threshold, 85);

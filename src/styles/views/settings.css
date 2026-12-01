@@ -835,7 +835,7 @@
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: var(--slider-bg, rgba(255, 255, 255, 0.08));
   border-radius: 24px;
   border: 1px solid var(--border-glass);
   transition: background-color 0.22s ease-in-out,
@@ -860,8 +860,8 @@
 
 .switch:hover .slider,
 .setting-control:hover .slider {
-  border-color: rgba(255, 255, 255, 0.18);
-  background-color: rgba(255, 255, 255, 0.12);
+  border-color: var(--slider-hover-border, rgba(255, 255, 255, 0.18));
+  background-color: var(--slider-hover-bg, rgba(255, 255, 255, 0.12));
 }
 
 .setting-control:hover input:checked + .slider,
@@ -878,7 +878,7 @@
 .switch:hover input:disabled + .slider,
 .setting-control:hover input:disabled + .slider {
   border-color: var(--border-glass);
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: var(--slider-bg, rgba(255, 255, 255, 0.08));
 }
 
 .switch:hover input:checked:disabled + .slider,
@@ -891,20 +891,27 @@
   border-color: var(--color-accent);
 }
 
-:root[data-contrast="high"] .slider {
-  background-color: rgba(255, 255, 255, 0.14);
-}
-
-:root[data-contrast="high"] .switch:hover .slider,
-:root[data-contrast="high"] .setting-control:hover .slider {
-  border-color: var(--border-focus);
-  background-color: rgba(255, 255, 255, 0.22);
+:root[data-contrast="high"] .switch:has(input:focus-visible) {
+  outline: 2px solid var(--color-sky);
+  outline-offset: 2px;
 }
 
 :root[data-contrast="high"] .switch input:focus-visible + .slider {
-  outline: 2px solid var(--color-sky);
-  outline-offset: 2px;
   border-color: var(--color-sky);
+}
+
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="high"]) .switch:has(input:focus-visible) {
+    outline: 2px solid var(--color-sky);
+    outline-offset: 2px;
+  }
+}
+
+@media (forced-colors: active) {
+  .switch:has(input:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
 }
 
 input:checked + .slider {
@@ -989,8 +996,8 @@ input:checked + .slider:before {
   font-variant-numeric: tabular-nums;
   background: transparent;
   border: none;
-  border-left: 1px solid rgba(255, 255, 255, 0.05);
-  border-right: 1px solid rgba(255, 255, 255, 0.05);
+  border-left: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.05));
+  border-right: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.05));
   color: #f8fafc;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 0.95rem;
@@ -1099,8 +1106,8 @@ select.select-control {
 
 /* Model Filter Pills */
 .btn-filter {
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--surface-faint, rgba(255, 255, 255, 0.02));
+  border: 1px solid var(--border-control, rgba(255, 255, 255, 0.08));
   border-radius: 20px;
   padding: 4px 14px;
   font-size: 0.78rem;
@@ -1422,8 +1429,8 @@ select.select-control {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: var(--surface-subtle, rgba(255, 255, 255, 0.03));
+  border: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.05));
   transition: var(--transition-smooth);
   flex-shrink: 0;
 }
@@ -1512,7 +1519,7 @@ select.select-control {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-top: 1px solid rgba(255, 255, 255, 0.03);
+  border-top: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.03));
   padding-top: 10px;
 }
 
