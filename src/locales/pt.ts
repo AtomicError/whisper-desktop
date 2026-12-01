@@ -663,7 +663,7 @@ export const pt: Translations = {
     toggleBold: 'Alternar negrito',
     toggleItalic: 'Alternar itálico',
     resetFontSize: 'Redefinir tamanho da fonte para 14px',
-    resetOutline: 'Redefinir espessura do contorno para 2px',
+    resetOutline: 'Redefinir espessura do contorno para 1px',
     resetPosY: 'Redefinir margem vertical para 30px',
     containerCodecAdjusted: 'Configurações de codec/áudio incompatíveis ajustadas para o contêiner {format}.',
     failedLoadSub: 'Falha ao ler o arquivo de legendas.',

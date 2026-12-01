@@ -663,7 +663,7 @@ export const ru: Translations = {
     toggleBold: 'Переключить полужирный',
     toggleItalic: 'Переключить курсив',
     resetFontSize: 'Сбросить размер шрифта до 14px',
-    resetOutline: 'Сбросить обводку до 2px',
+    resetOutline: 'Сбросить обводку до 1px',
     resetPosY: 'Сбросить вертикальный отступ до 30px',
     containerCodecAdjusted: 'Несовместимый кодек или аудио адаптированы для контейнера {format}.',
     failedLoadSub: 'Не удалось прочитать файл субтитров.',

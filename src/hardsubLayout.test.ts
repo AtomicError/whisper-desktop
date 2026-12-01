@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   ASS_PLAY_RES_Y,
   ASS_RES_MULTIPLIER,
+  DEFAULT_HARDSUB_FONT_SIZE,
+  DEFAULT_HARDSUB_OUTLINE_SIZE,
   LOGICAL_PLAY_RES_Y,
+  resolveLogicalOutlineSize,
   spanOrigins,
   orderVisualLineSpans,
   protectRtlPunctuation,
@@ -768,5 +771,27 @@ describe('toAssFontName', () => {
   it('cleans invalid characters', () => {
     expect(toAssFontName('"Montserrat",')).toBe('Montserrat');
     expect(toAssFontName("'Inter'")).toBe('Inter 24pt');
+  });
+});
+
+describe('resolveLogicalOutlineSize', () => {
+  it('preserves 0 and 1.0 at the default 14px font size while softening 2+ and scaling with font size', () => {
+    expect(DEFAULT_HARDSUB_FONT_SIZE).toBe(14);
+    expect(DEFAULT_HARDSUB_OUTLINE_SIZE).toBe(1);
+    expect(resolveLogicalOutlineSize(0, 14)).toBe(0);
+    expect(resolveLogicalOutlineSize(-2, 14)).toBe(0);
+    expect(resolveLogicalOutlineSize(Number.NaN, 14)).toBe(0);
+
+    // 1 remains exact (1.0 -> 4 units at 1152p), 0.5 offers a finer hairline, and 2 avoids doubling
+    expect(resolveLogicalOutlineSize(0.5, 14)).toBeCloseTo(0.6507, 3);
+    expect(resolveLogicalOutlineSize(1, 14)).toBe(1);
+    expect(resolveLogicalOutlineSize(1.5, 14)).toBe(1.175);
+    expect(resolveLogicalOutlineSize(2, 14)).toBe(1.35);
+    expect(resolveLogicalOutlineSize(8, 14)).toBe(3.45);
+    expect(resolveLogicalOutlineSize(20, 14)).toBe(3.45);
+
+    // Proportional font-size scaling keeps small captions crisp and large titles balanced
+    expect(resolveLogicalOutlineSize(1, 10)).toBeLessThan(1);
+    expect(resolveLogicalOutlineSize(1, 24)).toBeCloseTo(1.5, 2);
   });
 });

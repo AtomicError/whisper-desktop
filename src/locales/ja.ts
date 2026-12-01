@@ -663,7 +663,7 @@ export const ja: Translations = {
     toggleBold: '太字を切り替え',
     toggleItalic: '斜体を切り替え',
     resetFontSize: 'フォントサイズを14pxにリセット',
-    resetOutline: '輪郭の太さを2pxにリセット',
+    resetOutline: '輪郭の太さを1pxにリセット',
     resetPosY: '垂直マージンを30pxにリセット',
     containerCodecAdjusted: '{format} コンテナに合わせて非互換のコーデック/音声設定を調整しました。',
     failedLoadSub: '字幕ファイルの読み込みに失敗しました。',

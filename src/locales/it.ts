@@ -663,7 +663,7 @@ export const it: Translations = {
     toggleBold: 'Attiva/disattiva grassetto',
     toggleItalic: 'Attiva/disattiva corsivo',
     resetFontSize: 'Ripristina dimensione font a 14px',
-    resetOutline: 'Ripristina spessore contorno a 2px',
+    resetOutline: 'Ripristina spessore contorno a 1px',
     resetPosY: 'Ripristina posizione verticale a 30px',
     containerCodecAdjusted: 'Codec/audio incompatibile adattato per il contenitore {format}.',
     failedLoadSub: 'Impossibile leggere il file dei sottotitoli.',

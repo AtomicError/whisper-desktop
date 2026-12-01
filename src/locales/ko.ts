@@ -663,7 +663,7 @@ export const ko: Translations = {
     toggleBold: '굵게 전환',
     toggleItalic: '기울임꼴 전환',
     resetFontSize: '글꼴 크기를 14px로 초기화',
-    resetOutline: '외곽선 두께를 2px로 초기화',
+    resetOutline: '외곽선 두께를 1px로 초기화',
     resetPosY: '수직 여백을 30px로 초기화',
     containerCodecAdjusted: '{format} 컨테이너에 맞게 호환되지 않는 코덱/오디오 설정을 조정했습니다.',
     failedLoadSub: '자막 파일을 읽지 못했습니다.',

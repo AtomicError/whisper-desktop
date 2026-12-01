@@ -663,7 +663,7 @@ export const ar: Translations = {
     toggleBold: 'تبديل الخط العريض',
     toggleItalic: 'تبديل الخط المائل',
     resetFontSize: 'إعادة تعيين حجم الخط إلى 14px',
-    resetOutline: 'إعادة تعيين سمك الإطار إلى 2px',
+    resetOutline: 'إعادة تعيين سمك الإطار إلى 1px',
     resetPosY: 'إعادة تعيين الهامش العمودي إلى 30px',
     containerCodecAdjusted: 'تم ضبط ترميز الفيديو/الصوت غير المتوافق لحاوية {format}.',
     failedLoadSub: 'فشل قراءة ملف الترجمة.',

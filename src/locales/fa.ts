@@ -663,7 +663,7 @@ export const fa: Translations = {
     toggleBold: 'تغییر حالت ضخیم متن',
     toggleItalic: 'تغییر حالت مورب متن',
     resetFontSize: 'بازنشانی اندازهٔ فونت به ۱۴ پیکسل',
-    resetOutline: 'بازنشانی ضخامت خط دور به ۲ پیکسل',
+    resetOutline: 'بازنشانی ضخامت خط دور به ۱ پیکسل',
     resetPosY: 'بازنشانی فاصلهٔ عمودی به ۳۰ پیکسل',
     containerCodecAdjusted: 'تنظیمات کدک یا صدا به گزینهٔ سازگار با فرمت {format} تغییر یافت.',
     failedLoadSub: 'خواندن فایل زیرنویس با خطا مواجه شد.',

@@ -663,7 +663,7 @@ export const fr: Translations = {
     toggleBold: 'Activer/désactiver le gras',
     toggleItalic: 'Activer/désactiver l\'italique',
     resetFontSize: 'Réinitialiser la taille de police à 14px',
-    resetOutline: 'Réinitialiser le contour à 2px',
+    resetOutline: 'Réinitialiser le contour à 1px',
     resetPosY: 'Réinitialiser la position verticale à 30px',
     containerCodecAdjusted: 'Codec/audio incompatible ajusté pour le conteneur {format}.',
     failedLoadSub: 'Impossible de lire le fichier de sous-titres.',

@@ -663,7 +663,7 @@ export const es: Translations = {
     toggleBold: 'Alternar negrita',
     toggleItalic: 'Alternar cursiva',
     resetFontSize: 'Restablecer tamaño de fuente a 14px',
-    resetOutline: 'Restablecer grosor del contorno a 2px',
+    resetOutline: 'Restablecer grosor del contorno a 1px',
     resetPosY: 'Restablecer margen vertical a 30px',
     containerCodecAdjusted: 'Se ajustó el códec/audio incompatible para el contenedor {format}.',
     failedLoadSub: 'No se pudo leer el archivo de subtítulos.',

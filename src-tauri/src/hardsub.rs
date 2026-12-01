@@ -32,7 +32,7 @@ pub struct HardsubSettings {
     pub font_size: u32,
     pub primary_color: String,  // Hex "#FFFFFF"
     pub outline_color: String,  // Hex "#000000"
-    pub outline_size: u32,
+    pub outline_size: f64,
     pub bg_box: bool,
     pub bg_box_color: String,
     pub bg_box_opacity: u8,
@@ -986,6 +986,27 @@ fn opacity_percent_to_ass_alpha(opacity: u8) -> u8 {
     255 - ((clamped as u16 * 255 + 50) / 100) as u8
 }
 
+/// Maps the user-facing outline slider value (`0..8`, `0.5` steps) and active `font_size`
+/// into logical 288p ASS outline units, mirroring frontend `resolveLogicalOutlineSize`.
+pub fn resolve_logical_outline_size(outline_size: f64, font_size: f64) -> f64 {
+    if !outline_size.is_finite() || outline_size <= 0.0 {
+        return 0.0;
+    }
+    let clamped_outline = outline_size.min(8.0);
+    let base_outline = if clamped_outline <= 1.0 {
+        clamped_outline.powf(0.62)
+    } else {
+        1.0 + (clamped_outline - 1.0) * 0.35
+    };
+    let safe_font_size = if font_size.is_finite() && font_size > 0.0 {
+        font_size
+    } else {
+        14.0
+    };
+    let font_scale = (safe_font_size / 14.0).powf(0.75);
+    ((base_outline * font_scale) * 10000.0).round() / 10000.0
+}
+
 /// Computes orientation-aware horizontal safe margins (in script coordinate units)
 /// matching the frontend `hardsubLayout.ts` rules so portrait, square, and landscape
 /// videos always retain clean side margins even on the fallback `force_style` path.
@@ -994,7 +1015,7 @@ pub fn compute_orientation_safe_margin_lr(
     aspect: f64,
     bg_box: bool,
     box_padding: u32,
-    outline_size: u32,
+    outline_size: f64,
 ) -> u32 {
     let safe_ratio = if aspect < 0.85 {
         0.04 // Portrait (9:16, 4:5, etc.)
@@ -1004,9 +1025,97 @@ pub fn compute_orientation_safe_margin_lr(
         0.05 // Landscape (16:9, 21:9, etc.)
     };
     let base_margin = (ref_width as f64 * safe_ratio).round() as u32;
-    let extra_inset = if bg_box { box_padding } else { outline_size };
+    let outline_inset = if outline_size.is_finite() && outline_size > 0.0 {
+        outline_size.ceil() as u32
+    } else {
+        0
+    };
+    let extra_inset = if bg_box { box_padding } else { outline_inset };
     let max_margin = ((ref_width as f64) * 0.16).round() as u32;
     (base_margin + extra_inset).min(max_margin)
+}
+
+/// Builds the `force_style` ASS override string for FFmpeg's `subtitles` filter
+/// at 288p reference coordinates, keeping `Outline`, `BorderStyle`, `MarginL/R`,
+/// and `MarginV` aligned with the frontend layout and Canvas preview.
+pub fn build_hardsub_force_style(
+    settings: &HardsubSettings,
+    ref_width: u32,
+    aspect: f64,
+    font_render_scale: f64,
+) -> String {
+    let raw_safe_font = settings
+        .font_name
+        .chars()
+        .filter(|&c| !matches!(c, ',' | '\'' | '"' | ':' | '\\' | '=' | ';' | '\n' | '\r' | '{' | '}' | '%' | '[' | ']'))
+        .collect::<String>()
+        .trim()
+        .to_string();
+    let safe_font_name = if raw_safe_font.is_empty() {
+        "Sans".to_string()
+    } else if raw_safe_font.eq_ignore_ascii_case("Inter") {
+        "Inter 24pt".to_string()
+    } else {
+        raw_safe_font
+    };
+
+    let safe_scale = if font_render_scale.is_finite() && font_render_scale > 0.0 {
+        font_render_scale
+    } else {
+        1.0
+    };
+    let compensated_font_size = ((settings.font_size as f64) / safe_scale).round() as u32;
+
+    let ass_primary_color = hex_to_ass_color(&settings.primary_color, 0); // 00 = fully opaque
+    let ass_outline_color = hex_to_ass_color(&settings.outline_color, 0);
+    let ass_bg_color = hex_to_ass_color(&settings.bg_box_color, opacity_percent_to_ass_alpha(settings.bg_box_opacity));
+
+    let border_style = if settings.bg_box {
+        3 // Opaque box style
+    } else {
+        1 // Outline + shadow style
+    };
+
+    // In libass BorderStyle=3 (opaque box), OutlineColour controls the box fill color
+    // and Outline controls the box padding around text glyphs.
+    let box_padding = ((settings.font_size as f64 * 0.35).round() as u32).clamp(3, 12);
+    let logical_outline_size = resolve_logical_outline_size(settings.outline_size, settings.font_size as f64);
+    let formatted_outline_size = ((logical_outline_size * 100.0).round()) / 100.0;
+    let (effective_outline_color, effective_outline_size) = if settings.bg_box {
+        (ass_bg_color.clone(), box_padding as f64)
+    } else {
+        (ass_outline_color.clone(), formatted_outline_size)
+    };
+
+    let margin_lr = compute_orientation_safe_margin_lr(
+        ref_width,
+        aspect,
+        settings.bg_box,
+        box_padding,
+        logical_outline_size,
+    );
+    let effective_margin_v = if settings.bg_box {
+        settings.position_y.saturating_add(box_padding)
+    } else {
+        settings.position_y
+    };
+
+    format!(
+        "FontName={},FontSize={},Bold={},Italic={},PrimaryColour={},OutlineColour={},BackColour={},BorderStyle={},Outline={},Shadow=0,Alignment={},MarginV={},MarginL={},MarginR={}",
+        safe_font_name,
+        compensated_font_size,
+        if settings.bold { 1 } else { 0 },
+        if settings.italic { 1 } else { 0 },
+        ass_primary_color,
+        effective_outline_color,
+        ass_bg_color,
+        border_style,
+        effective_outline_size,
+        settings.alignment,
+        effective_margin_v,
+        margin_lr,
+        margin_lr
+    )
 }
 
 /// Calculates the downscaling FFmpeg filter maintaining aspect ratio
@@ -1950,7 +2059,7 @@ mod tests {
             font_size: 24,
             primary_color: "#FFFFFF".to_string(),
             outline_color: "#000000".to_string(),
-            outline_size: 2,
+            outline_size: 2.0,
             bg_box: false,
             bg_box_color: "#000000".to_string(),
             bg_box_opacity: 50,
@@ -1991,7 +2100,7 @@ mod tests {
             font_size: 24,
             primary_color: "#FFFFFF".to_string(),
             outline_color: "#000000".to_string(),
-            outline_size: 2,
+            outline_size: 2.0,
             bg_box: false,
             bg_box_color: "#000000".to_string(),
             bg_box_opacity: 50,
@@ -2026,7 +2135,7 @@ mod tests {
             font_size: 24,
             primary_color: "#FFFFFF".to_string(),
             outline_color: "#000000".to_string(),
-            outline_size: 2,
+            outline_size: 2.0,
             bg_box: false,
             bg_box_color: "#000000".to_string(),
             bg_box_opacity: 50,
@@ -2066,7 +2175,7 @@ mod tests {
             font_size: 24,
             primary_color: "#FFFFFF".to_string(),
             outline_color: "#000000".to_string(),
-            outline_size: 2,
+            outline_size: 2.0,
             bg_box: false,
             bg_box_color: "#000000".to_string(),
             bg_box_opacity: 50,
@@ -2171,7 +2280,7 @@ mod tests {
             font_size: 24,
             primary_color: "#FFFFFF".to_string(),
             outline_color: "#000000".to_string(),
-            outline_size: 2,
+            outline_size: 2.0,
             bg_box: false,
             bg_box_color: "#000000".to_string(),
             bg_box_opacity: 50,
@@ -2378,25 +2487,92 @@ mod tests {
     }
 
     #[test]
+    fn test_resolve_logical_outline_size_matches_frontend_curve() {
+        assert_eq!(resolve_logical_outline_size(0.0, 14.0), 0.0);
+        assert_eq!(resolve_logical_outline_size(-1.0, 14.0), 0.0);
+        assert_eq!(resolve_logical_outline_size(1.0, 14.0), 1.0);
+        assert!((resolve_logical_outline_size(0.5, 14.0) - 0.6507).abs() < 1e-3);
+        assert_eq!(resolve_logical_outline_size(2.0, 14.0), 1.35);
+        assert_eq!(resolve_logical_outline_size(8.0, 14.0), 3.45);
+        assert_eq!(resolve_logical_outline_size(12.0, 14.0), 3.45);
+        // Smaller and larger fonts scale proportionally with (font_size / 14)^0.75
+        assert!(resolve_logical_outline_size(1.0, 10.0) < 1.0);
+        assert!(resolve_logical_outline_size(1.0, 24.0) > 1.0);
+    }
+
+    #[test]
     fn test_compute_orientation_safe_margin_lr_respects_orientation_and_box_padding() {
         // Portrait 9:16 at 288p -> ref_width = 162, base 4% = 6
-        let portrait_no_box = compute_orientation_safe_margin_lr(162, 9.0 / 16.0, false, 5, 2);
-        let portrait_with_box = compute_orientation_safe_margin_lr(162, 9.0 / 16.0, true, 5, 2);
+        let portrait_no_box = compute_orientation_safe_margin_lr(162, 9.0 / 16.0, false, 5, 2.0);
+        let portrait_with_box = compute_orientation_safe_margin_lr(162, 9.0 / 16.0, true, 5, 2.0);
         assert_eq!(portrait_no_box, 8); // 6 + 2
         assert_eq!(portrait_with_box, 11); // 6 + 5
         assert!(portrait_with_box > portrait_no_box);
 
         // Square 1:1 at 288p -> ref_width = 288, base 4.5% = 13
-        let square_with_box = compute_orientation_safe_margin_lr(288, 1.0, true, 5, 2);
+        let square_with_box = compute_orientation_safe_margin_lr(288, 1.0, true, 5, 2.0);
         assert_eq!(square_with_box, 18);
 
         // Landscape 16:9 at 288p -> ref_width = 512, base 5% = 26
-        let landscape_with_box = compute_orientation_safe_margin_lr(512, 16.0 / 9.0, true, 5, 2);
+        let landscape_with_box = compute_orientation_safe_margin_lr(512, 16.0 / 9.0, true, 5, 2.0);
         assert_eq!(landscape_with_box, 31);
 
+        // Fractional outlines ceil upward so MarginL/R never under-estimates edge clearance
+        assert_eq!(compute_orientation_safe_margin_lr(512, 16.0 / 9.0, false, 5, 0.0), 26);
+        assert_eq!(compute_orientation_safe_margin_lr(512, 16.0 / 9.0, false, 5, f64::NAN), 26);
+        assert_eq!(compute_orientation_safe_margin_lr(512, 16.0 / 9.0, false, 5, 0.6507), 27); // 26 + ceil(0.6507)
+        assert_eq!(compute_orientation_safe_margin_lr(512, 16.0 / 9.0, false, 5, 1.35), 28);   // 26 + ceil(1.35)
+
         // Extreme narrow width caps margin at 16% so text never collapses
-        let extreme_narrow = compute_orientation_safe_margin_lr(100, 0.4, true, 30, 10);
+        let extreme_narrow = compute_orientation_safe_margin_lr(100, 0.4, true, 30, 10.0);
         assert_eq!(extreme_narrow, 16);
+    }
+
+    #[test]
+    fn test_build_hardsub_force_style_formats_logical_outline_and_margins() {
+        let mut settings = dummy_hardsub_settings();
+        settings.font_name = "Vazirmatn".to_string();
+        settings.font_size = 14;
+        settings.position_y = 30;
+        settings.bg_box = false;
+
+        // outline=1 -> Outline=1, MarginL=27 (26 + ceil(1.0))
+        settings.outline_size = 1.0;
+        let style_1 = build_hardsub_force_style(&settings, 512, 16.0 / 9.0, 0.5851);
+        assert!(style_1.contains("BorderStyle=1,Outline=1,Shadow=0,"), "got: {}", style_1);
+        assert!(style_1.contains("MarginV=30,MarginL=27,MarginR=27"), "got: {}", style_1);
+
+        // outline=0.5 -> Outline=0.65, MarginL=27 (26 + ceil(0.6507))
+        settings.outline_size = 0.5;
+        let style_half = build_hardsub_force_style(&settings, 512, 16.0 / 9.0, 0.5851);
+        assert!(style_half.contains("BorderStyle=1,Outline=0.65,Shadow=0,"), "got: {}", style_half);
+        assert!(style_half.contains("MarginV=30,MarginL=27,MarginR=27"), "got: {}", style_half);
+
+        // outline=2 -> Outline=1.35 (not 2), MarginL=28 (26 + ceil(1.35))
+        settings.outline_size = 2.0;
+        let style_2 = build_hardsub_force_style(&settings, 512, 16.0 / 9.0, 0.5851);
+        assert!(style_2.contains("BorderStyle=1,Outline=1.35,Shadow=0,"), "got: {}", style_2);
+        assert!(style_2.contains("MarginV=30,MarginL=28,MarginR=28"), "got: {}", style_2);
+
+        // outline=0 -> Outline=0, MarginL=26
+        settings.outline_size = 0.0;
+        let style_0 = build_hardsub_force_style(&settings, 512, 16.0 / 9.0, 0.5851);
+        assert!(style_0.contains("BorderStyle=1,Outline=0,Shadow=0,"), "got: {}", style_0);
+        assert!(style_0.contains("MarginV=30,MarginL=26,MarginR=26"), "got: {}", style_0);
+
+        // Larger font scales Outline proportionally: (24 / 14)^0.75 = 1.4991 -> 1.5
+        settings.font_size = 24;
+        settings.outline_size = 1.0;
+        let style_24 = build_hardsub_force_style(&settings, 512, 16.0 / 9.0, 0.5851);
+        assert!(style_24.contains("BorderStyle=1,Outline=1.5,Shadow=0,"), "got: {}", style_24);
+
+        // bg_box=true uses BorderStyle=3 with box_padding as Outline and MarginV offset
+        settings.font_size = 14;
+        settings.outline_size = 2.0;
+        settings.bg_box = true;
+        let style_box = build_hardsub_force_style(&settings, 512, 16.0 / 9.0, 0.5851);
+        assert!(style_box.contains("BorderStyle=3,Outline=5,Shadow=0,"), "got: {}", style_box);
+        assert!(style_box.contains("MarginV=35,MarginL=31,MarginR=31"), "got: {}", style_box);
     }
 
     #[test]
@@ -2960,76 +3136,11 @@ pub async fn run_hardsub_task(
         let ref_width = ((ref_height as f64) * aspect).round().max(1.0) as u32;
 
         // Construct Subtitle Style (force_style parameters)
-        let raw_safe_font = settings
-            .font_name
-            .chars()
-            .filter(|&c| !matches!(c, ',' | '\'' | '"' | ':' | '\\' | '=' | ';' | '\n' | '\r' | '{' | '}' | '%' | '[' | ']'))
-            .collect::<String>()
-            .trim()
-            .to_string();
-        let safe_font_name = if raw_safe_font.is_empty() {
-            "Sans".to_string()
-        } else if raw_safe_font.eq_ignore_ascii_case("Inter") {
-            "Inter 24pt".to_string()
-        } else {
-            raw_safe_font
-        };
-
         let font_metrics = compute_font_render_scale(&app, &settings.font_name, settings.bold, settings.italic);
         let compensated_font_size = ((settings.font_size as f64) / font_metrics.scale).round() as u32;
         logs.log(&app, "Hardsub", &format!("Font render scale for '{}' (bold={}, italic={}): {:.4} -> FontSize {} -> {}", settings.font_name, settings.bold, settings.italic, font_metrics.scale, settings.font_size, compensated_font_size));
 
-        let ass_primary_color = hex_to_ass_color(&settings.primary_color, 0); // 00 = fully opaque
-        let ass_outline_color = hex_to_ass_color(&settings.outline_color, 0);
-        let ass_bg_color = hex_to_ass_color(&settings.bg_box_color, opacity_percent_to_ass_alpha(settings.bg_box_opacity));
-
-        let border_style = if settings.bg_box {
-            3 // Opaque box style
-        } else {
-            1 // Outline + shadow style
-        };
-
-        // In libass BorderStyle=3 (opaque box), OutlineColour controls the box fill color
-        // and Outline controls the box padding around text glyphs.
-        let box_padding = ((settings.font_size as f64 * 0.35).round() as u32).clamp(3, 12);
-        let (effective_outline_color, effective_outline_size) = if settings.bg_box {
-            (ass_bg_color.clone(), box_padding)
-        } else {
-            (ass_outline_color.clone(), settings.outline_size)
-        };
-
-        let alignment = settings.alignment;
-
-        // Use libass style overrides to format subtitle typography and position precisely.
-        // Orientation-aware MarginL/MarginR keep the outer box safely inside portrait & landscape edges.
-        let margin_lr = compute_orientation_safe_margin_lr(
-            ref_width,
-            aspect,
-            settings.bg_box,
-            box_padding,
-            settings.outline_size,
-        );
-        let effective_margin_v = if settings.bg_box {
-            settings.position_y.saturating_add(box_padding)
-        } else {
-            settings.position_y
-        };
-        let force_style = format!(
-            "FontName={},FontSize={},Bold={},Italic={},PrimaryColour={},OutlineColour={},BackColour={},BorderStyle={},Outline={},Shadow=0,Alignment={},MarginV={},MarginL={},MarginR={}",
-            safe_font_name,
-            compensated_font_size,
-            if settings.bold { 1 } else { 0 },
-            if settings.italic { 1 } else { 0 },
-            ass_primary_color,
-            effective_outline_color,
-            ass_bg_color,
-            border_style,
-            effective_outline_size,
-            alignment,
-            effective_margin_v,
-            margin_lr,
-            margin_lr
-        );
+        let force_style = build_hardsub_force_style(&settings, ref_width, aspect, font_metrics.scale);
 
         format!("subtitles='{}':original_size={}x{}{}:force_style='{}'", escaped_sub_path, ref_width, ref_height, fonts_dir_opt, force_style)
     };

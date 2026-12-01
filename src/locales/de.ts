@@ -663,7 +663,7 @@ export const de: Translations = {
     toggleBold: 'Fettschrift umschalten',
     toggleItalic: 'Kursivschrift umschalten',
     resetFontSize: 'Schriftgröße auf 14px zurücksetzen',
-    resetOutline: 'Konturstärke auf 2px zurücksetzen',
+    resetOutline: 'Konturstärke auf 1px zurücksetzen',
     resetPosY: 'Vertikale Position auf 30px zurücksetzen',
     containerCodecAdjusted: 'Inkompatible Codec-/Audio-Einstellungen für Container {format} angepasst.',
     failedLoadSub: 'Untertiteldatei konnte nicht gelesen werden.',

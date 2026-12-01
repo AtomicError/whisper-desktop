@@ -663,7 +663,7 @@ export const tr: Translations = {
     toggleBold: 'Kalın Metni Aç/Kapat',
     toggleItalic: 'İtalik Metni Aç/Kapat',
     resetFontSize: 'Yazı tipi boyutunu 14px yap',
-    resetOutline: 'Kontur kalınlığını 2px yap',
+    resetOutline: 'Kontur kalınlığını 1px yap',
     resetPosY: 'Dikey konumu 30px yap',
     containerCodecAdjusted: '{format} kapsayıcısı için uyumsuz kodek/ses ayarları düzenlendi.',
     failedLoadSub: 'Altyazı dosyası okunamadı.',

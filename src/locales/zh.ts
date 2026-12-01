@@ -663,7 +663,7 @@ export const zh: Translations = {
     toggleBold: '切换粗体',
     toggleItalic: '切换斜体',
     resetFontSize: '将字体大小重置为 14px',
-    resetOutline: '将描边大小重置为 2px',
+    resetOutline: '将描边大小重置为 1px',
     resetPosY: '将垂直边距重置为 30px',
     containerCodecAdjusted: '已为 {format} 容器自动调整不兼容的视频/音频编码设置。',
     failedLoadSub: '读取字幕文件失败。',

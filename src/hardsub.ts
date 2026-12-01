@@ -1,6 +1,8 @@
 import { t, getLanguage, isRtlLanguage, firstStrongDirection, applyTextDirection, applyContentDirection, clearContentDirection, isolateDirection, isolateLtr, formatLocalizedNumber } from './i18n/index';
 import {
   ASS_PLAY_RES_Y,
+  DEFAULT_HARDSUB_OUTLINE_SIZE,
+  resolveLogicalOutlineSize,
   spanOrigins,
   orderVisualLineSpans,
   protectRtlPunctuation,
@@ -1055,7 +1057,7 @@ export class HardsubController {
     fontSize: 14,
     primaryColor: '#FFFFFF',
     outlineColor: '#000000',
-    outlineSize: 2,
+    outlineSize: DEFAULT_HARDSUB_OUTLINE_SIZE,
     bgBox: false,
     bgBoxColor: '#000000',
     bgBoxOpacity: 50,
@@ -1912,7 +1914,17 @@ export class HardsubController {
         italic: this.state.italic,
       });
       if (this.disposed || serial !== this.fontScaleSerial) return false;
-      this.fontMetrics = metrics;
+      this.fontMetrics =
+        metrics &&
+        typeof metrics.scale === 'number' &&
+        Number.isFinite(metrics.scale) &&
+        metrics.scale > 0 &&
+        typeof metrics.ascentRatio === 'number' &&
+        Number.isFinite(metrics.ascentRatio) &&
+        typeof metrics.descentRatio === 'number' &&
+        Number.isFinite(metrics.descentRatio)
+          ? metrics
+          : { scale: 1, ascentRatio: 0.78, descentRatio: 0.22 };
       return true;
     } catch (e: any) {
       if (this.disposed || serial !== this.fontScaleSerial) return false;
@@ -2152,7 +2164,10 @@ export class HardsubController {
 
     // Outline Size Slider
     this.on(this.outlineSizeSlider, 'input', () => {
-      const val = parseInt(this.outlineSizeSlider!.value, 10);
+      const rawVal = parseFloat(this.outlineSizeSlider!.value);
+      const val = Number.isFinite(rawVal)
+        ? Math.max(0, Math.min(8, Math.round(rawVal * 2) / 2))
+        : DEFAULT_HARDSUB_OUTLINE_SIZE;
       this.state.outlineSize = val;
       if (this.outlineSizeVal) this.outlineSizeVal.textContent = `${val}px`;
       this.updateSliderBackground(this.outlineSizeSlider!);
@@ -2160,12 +2175,12 @@ export class HardsubController {
       this.updateLivePreview();
     });
     this.on(document.getElementById('reset-outline'), 'click', () => {
-      this.state.outlineSize = 2;
+      this.state.outlineSize = DEFAULT_HARDSUB_OUTLINE_SIZE;
       if (this.outlineSizeSlider) {
-        this.outlineSizeSlider.value = '2';
+        this.outlineSizeSlider.value = String(DEFAULT_HARDSUB_OUTLINE_SIZE);
         this.updateSliderBackground(this.outlineSizeSlider);
       }
-      if (this.outlineSizeVal) this.outlineSizeVal.textContent = '2px';
+      if (this.outlineSizeVal) this.outlineSizeVal.textContent = `${DEFAULT_HARDSUB_OUTLINE_SIZE}px`;
       this.saveStyleSettingsToStorage();
       this.updateLivePreview();
     });
@@ -3272,6 +3287,8 @@ export class HardsubController {
         typeof val === 'string' && /^#[0-9a-f]{6}$/i.test(val.trim());
       const clampNum = (val: unknown, min: number, max: number): number | null =>
         typeof val === 'number' && Number.isFinite(val) ? Math.max(min, Math.min(max, Math.round(val))) : null;
+      const clampHalfStep = (val: unknown, min: number, max: number): number | null =>
+        typeof val === 'number' && Number.isFinite(val) ? Math.max(min, Math.min(max, Math.round(val * 2) / 2)) : null;
 
       if (typeof parsed.fontName === 'string' && parsed.fontName.trim()) {
         this.state.fontName = parsed.fontName.trim();
@@ -3288,7 +3305,7 @@ export class HardsubController {
       if (isHexColor(parsed.outlineColor)) {
         this.state.outlineColor = parsed.outlineColor.trim().toUpperCase();
       }
-      const outlineSize = clampNum(parsed.outlineSize, 0, 8);
+      const outlineSize = clampHalfStep(parsed.outlineSize, 0, 8);
       if (outlineSize !== null) this.state.outlineSize = outlineSize;
 
       if (typeof parsed.bgBox === 'boolean') this.state.bgBox = parsed.bgBox;
@@ -3412,7 +3429,7 @@ export class HardsubController {
     this.state.fontSize = 14;
     this.state.primaryColor = '#FFFFFF';
     this.state.outlineColor = '#000000';
-    this.state.outlineSize = 2;
+    this.state.outlineSize = DEFAULT_HARDSUB_OUTLINE_SIZE;
     this.state.bgBox = false;
     this.state.bgBoxColor = '#000000';
     this.state.bgBoxOpacity = 50;
@@ -5829,7 +5846,8 @@ export class HardsubController {
   } {
     const scaleFactor = scriptRes.scaleFactor;
     const scriptFontSize = Math.max(4, this.state.fontSize * scaleFactor);
-    const scriptOutlineSize = Math.max(0, this.state.outlineSize * scaleFactor);
+    const logicalOutlineSize = resolveLogicalOutlineSize(this.state.outlineSize, this.state.fontSize);
+    const scriptOutlineSize = Math.max(0, logicalOutlineSize * scaleFactor);
     const scriptMarginV = Math.max(0, this.state.positionY * scaleFactor);
 
     const lines = rawText.split('\n');
@@ -6082,7 +6100,7 @@ export class HardsubController {
     if (resetFont) resetFont.style.display = this.state.fontSize !== 14 ? 'inline-flex' : 'none';
 
     const resetOutline = document.getElementById('reset-outline');
-    if (resetOutline) resetOutline.style.display = this.state.outlineSize !== 2 ? 'inline-flex' : 'none';
+    if (resetOutline) resetOutline.style.display = this.state.outlineSize !== DEFAULT_HARDSUB_OUTLINE_SIZE ? 'inline-flex' : 'none';
 
     const resetPosy = document.getElementById('reset-posy');
     if (resetPosy) resetPosy.style.display = this.state.positionY !== 30 ? 'inline-flex' : 'none';
@@ -6309,11 +6327,14 @@ export class HardsubController {
     const assBg = hexToAssColorAndAlpha(this.state.bgBoxColor, this.state.bgBoxOpacity);
     const assAlignment = this.state.alignment;
 
+    const logicalOutlineSize = resolveLogicalOutlineSize(this.state.outlineSize, this.state.fontSize);
+    const assOutlineSize = Math.round(logicalOutlineSize * scaleFactor * 100) / 100;
+
     const defaultConstraints = computeSubtitleFrameConstraints({
       frameWidth: PLAY_RES_X,
       frameHeight: PLAY_RES_Y,
       fontSize: Math.max(4, this.state.fontSize * scaleFactor),
-      outlineSize: Math.max(0, this.state.outlineSize * scaleFactor),
+      outlineSize: assOutlineSize,
       bgBox: this.state.bgBox,
       bgBoxRadius: this.state.bgBoxRadius,
       alignment: [1, 4, 7].includes(assAlignment) ? 'left' : [3, 6, 9].includes(assAlignment) ? 'right' : 'center',
@@ -6321,7 +6342,6 @@ export class HardsubController {
     });
     const marginLR = Math.round(defaultConstraints.safeMarginX);
     const assMarginV = Math.round(this.state.positionY * scaleFactor);
-    const assOutlineSize = Math.round(this.state.outlineSize * scaleFactor * 100) / 100;
 
     // Create a minimal 1×1 temp canvas solely for `measureText` (no pixel drawing needed)
     const tempCanvas = document.createElement('canvas');

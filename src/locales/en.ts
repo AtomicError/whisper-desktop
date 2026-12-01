@@ -661,7 +661,7 @@ export const en = {
     toggleBold: 'Toggle Bold Text',
     toggleItalic: 'Toggle Italic Text',
     resetFontSize: 'Reset font size to 14px',
-    resetOutline: 'Reset outline size to 2px',
+    resetOutline: 'Reset outline size to 1px',
     resetPosY: 'Reset vertical position to 30px',
     containerCodecAdjusted: 'Adjusted incompatible codec/audio settings for the {format} container.',
     failedLoadSub: 'Failed to read the subtitle file.',

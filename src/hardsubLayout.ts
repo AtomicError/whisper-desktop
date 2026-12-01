@@ -22,6 +22,37 @@
 export const LOGICAL_PLAY_RES_Y = 288;
 export const ASS_RES_MULTIPLIER = 4;
 export const ASS_PLAY_RES_Y = LOGICAL_PLAY_RES_Y * ASS_RES_MULTIPLIER;
+export const DEFAULT_HARDSUB_FONT_SIZE = 14;
+export const DEFAULT_HARDSUB_OUTLINE_SIZE = 1;
+
+/**
+ * Maps the user-facing outline slider value (`0..8`, `0.5` steps) and active `fontSize`
+ * into logical 288p ASS outline units.
+ *
+ * - Keeps `0 -> 0` and `1 -> 1.0` at the reference `14px` font size (4 units at 1152p).
+ * - Uses a sub-linear curve below `1` (`outline^0.62`, so `0.5 -> ~0.65`) and a gentle
+ *   linear ramp above `1` (`1 + (outline - 1) * 0.35`, so `2 -> 1.35`, `8 -> 3.45`),
+ *   preventing `2+` from ballooning into thick black blobs.
+ * - Scales gently with `(fontSize / 14)^0.75` so small captions stay un-choked while
+ *   large headings retain proportional edge separation.
+ */
+export function resolveLogicalOutlineSize(
+  outlineSize: number,
+  fontSize: number = DEFAULT_HARDSUB_FONT_SIZE,
+): number {
+  if (!Number.isFinite(outlineSize) || outlineSize <= 0) {
+    return 0;
+  }
+  const clampedOutline = Math.min(8, outlineSize);
+  const baseOutline =
+    clampedOutline <= 1
+      ? Math.pow(clampedOutline, 0.62)
+      : 1 + (clampedOutline - 1) * 0.35;
+  const safeFontSize =
+    Number.isFinite(fontSize) && fontSize > 0 ? fontSize : DEFAULT_HARDSUB_FONT_SIZE;
+  const fontScale = Math.pow(safeFontSize / DEFAULT_HARDSUB_FONT_SIZE, 0.75);
+  return Math.round(baseOutline * fontScale * 10000) / 10000;
+}
 
 export type VideoOrientation = 'portrait' | 'square' | 'landscape';
 

@@ -4498,6 +4498,130 @@ describe('hardsub output directory management', () => {
         else vi.stubGlobal('ResizeObserver', prevResizeObserver);
       }
     });
+
+    it('defaults outlineSize to 1, supports 0.5 steps in UI/storage, resets to 1, and aligns Canvas/ASS outline stroke', () => {
+      const store = new Map<string, string>();
+      const prevResizeObserver = (globalThis as any).ResizeObserver;
+      vi.stubGlobal('ResizeObserver', class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      });
+      store.set('whisper_hardsub_style_settings', JSON.stringify({
+        outlineSize: 1.5,
+      }));
+      vi.stubGlobal('localStorage', {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => { store.set(k, v); },
+        removeItem: (k: string) => { store.delete(k); },
+      });
+
+      invoke.mockImplementation(async (command: string) => {
+        if (command === 'get_font_render_scale') {
+          return { scale: 0.5851, ascentRatio: 0.629, descentRatio: 0.371 };
+        }
+        return undefined;
+      });
+      const outlineSlider = new Control();
+      const outlineVal = new Control();
+      const resetOutlineBtn = new Control();
+      doc.elements.set('hardsub-outline-size', outlineSlider);
+      doc.elements.set('hardsub-outline-val', outlineVal);
+      doc.elements.set('reset-outline', resetOutlineBtn);
+
+      try {
+        doc.readyState = 'complete';
+        const controller = new Controller();
+        controllers.push(controller);
+        const internal = controller as any;
+
+        expect(internal.state.outlineSize).toBe(1.5);
+        expect(outlineSlider.value).toBe('1.5');
+        expect(outlineVal.textContent).toBe('1.5px');
+        expect(resetOutlineBtn.style.display).toBe('inline-flex');
+
+        // Slider input supports 0.5 steps and updates badge/state
+        outlineSlider.value = '0.5';
+        outlineSlider.dispatchEvent(new Event('input'));
+        expect(internal.state.outlineSize).toBe(0.5);
+        expect(outlineVal.textContent).toBe('0.5px');
+
+        // Reset outline restores 1px and hides reset button
+        resetOutlineBtn.dispatchEvent(new Event('click'));
+        expect(internal.state.outlineSize).toBe(1);
+        expect(outlineSlider.value).toBe('1');
+        expect(outlineVal.textContent).toBe('1px');
+        expect(resetOutlineBtn.style.display).toBe('none');
+
+        // ASS export produces bord=4 for outline=1 and bord=5.4 (not 8) for outline=2 at fontSize=14,
+        // and Canvas preview matches with lineWidth = scriptOutlineSize * 2 (8 and 10.8 respectively)
+        const strokeLineWidths: number[] = [];
+        const mockCtx: any = {
+          measureText: (text: string) => ({ width: text.length * 10 }),
+          save: vi.fn(),
+          restore: vi.fn(),
+          setTransform: vi.fn(),
+          clearRect: vi.fn(),
+          beginPath: vi.fn(),
+          roundRect: vi.fn(),
+          fill: vi.fn(),
+          strokeText: vi.fn(() => strokeLineWidths.push(mockCtx.lineWidth)),
+          fillText: vi.fn(),
+          textBaseline: 'alphabetic',
+          textAlign: 'left',
+          direction: 'ltr',
+          font: '',
+          lineWidth: 0,
+        };
+        internal.phase = 'ready';
+        internal.subtitleCanvas = { width: 1920, height: 1080 };
+        internal.canvasCtx = mockCtx;
+        internal.directSourceGeometry = { width: 1920, height: 1080 };
+        internal.fontMetrics = { scale: 0.5851, ascentRatio: 0.629, descentRatio: 0.371 };
+        internal.state.fontSize = 14;
+        internal.subtitleCues = [{ text: 'سلام دنیا', startMs: 0, endMs: 2000 }];
+        internal.currentSubtitleText = 'سلام دنیا';
+
+        internal.state.outlineSize = 1;
+        const ass1 = internal.generateAssContent();
+        const style1 = ass1.split('\n').find((l: string) => l.startsWith('Style: TextStyle,'))!;
+        expect(style1.split(',')[16]).toBe('4');
+        strokeLineWidths.length = 0;
+        internal.renderSubtitleOnCanvas(true);
+        expect(strokeLineWidths).toEqual([8]);
+
+        internal.state.outlineSize = 2;
+        const ass2 = internal.generateAssContent();
+        const style2 = ass2.split('\n').find((l: string) => l.startsWith('Style: TextStyle,'))!;
+        expect(style2.split(',')[16]).toBe('5.4');
+        strokeLineWidths.length = 0;
+        internal.renderSubtitleOnCanvas(true);
+        expect(strokeLineWidths).toEqual([10.8]);
+
+        internal.state.outlineSize = 0;
+        const ass0 = internal.generateAssContent();
+        const style0 = ass0.split('\n').find((l: string) => l.startsWith('Style: TextStyle,'))!;
+        expect(style0.split(',')[16]).toBe('0');
+        strokeLineWidths.length = 0;
+        internal.renderSubtitleOnCanvas(true);
+        expect(strokeLineWidths).toEqual([]);
+
+        // Proportional font-size scaling keeps Canvas and ASS outline aligned at larger sizes too
+        internal.state.fontSize = 24;
+        internal.state.outlineSize = 1;
+        const ass24 = internal.generateAssContent();
+        const style24 = ass24.split('\n').find((l: string) => l.startsWith('Style: TextStyle,'))!;
+        expect(style24.split(',')[16]).toBe('5.99');
+        strokeLineWidths.length = 0;
+        internal.renderSubtitleOnCanvas(true);
+        expect(strokeLineWidths).toHaveLength(1);
+        expect(strokeLineWidths[0]).toBeCloseTo(11.9896, 2);
+      } finally {
+        doc.readyState = 'loading';
+        if (prevResizeObserver === undefined) delete (globalThis as any).ResizeObserver;
+        else vi.stubGlobal('ResizeObserver', prevResizeObserver);
+      }
+    });
   });
 });
 
