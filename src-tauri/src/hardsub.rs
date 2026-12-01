@@ -1010,6 +1010,10 @@ pub fn resolve_logical_outline_size(outline_size: f64, font_size: f64) -> f64 {
 /// Computes orientation-aware horizontal safe margins (in script coordinate units)
 /// matching the frontend `hardsubLayout.ts` rules so portrait, square, and landscape
 /// videos always retain clean side margins even on the fallback `force_style` path.
+///
+/// When `bg_box` is disabled, outline thickness only increases the margin if it
+/// would exceed `base_margin`, keeping horizontal alignment invariant across normal
+/// outline sizes while still clamping extreme strokes inside the frame.
 pub fn compute_orientation_safe_margin_lr(
     ref_width: u32,
     aspect: f64,
@@ -1030,9 +1034,13 @@ pub fn compute_orientation_safe_margin_lr(
     } else {
         0
     };
-    let extra_inset = if bg_box { box_padding } else { outline_inset };
+    let extra_inset = if bg_box {
+        box_padding
+    } else {
+        outline_inset.saturating_sub(base_margin)
+    };
     let max_margin = ((ref_width as f64) * 0.16).round() as u32;
-    (base_margin + extra_inset).min(max_margin)
+    base_margin.saturating_add(extra_inset).min(max_margin)
 }
 
 /// Builds the `force_style` ASS override string for FFmpeg's `subtitles` filter
@@ -2505,7 +2513,7 @@ mod tests {
         // Portrait 9:16 at 288p -> ref_width = 162, base 4% = 6
         let portrait_no_box = compute_orientation_safe_margin_lr(162, 9.0 / 16.0, false, 5, 2.0);
         let portrait_with_box = compute_orientation_safe_margin_lr(162, 9.0 / 16.0, true, 5, 2.0);
-        assert_eq!(portrait_no_box, 8); // 6 + 2
+        assert_eq!(portrait_no_box, 6); // outline 2.0 fits inside base_margin (6) without horizontal shift
         assert_eq!(portrait_with_box, 11); // 6 + 5
         assert!(portrait_with_box > portrait_no_box);
 
@@ -2517,11 +2525,12 @@ mod tests {
         let landscape_with_box = compute_orientation_safe_margin_lr(512, 16.0 / 9.0, true, 5, 2.0);
         assert_eq!(landscape_with_box, 31);
 
-        // Fractional outlines ceil upward so MarginL/R never under-estimates edge clearance
+        // Outlines within base_margin keep MarginL/R invariant, while extreme strokes exceeding base_margin clamp inward
         assert_eq!(compute_orientation_safe_margin_lr(512, 16.0 / 9.0, false, 5, 0.0), 26);
         assert_eq!(compute_orientation_safe_margin_lr(512, 16.0 / 9.0, false, 5, f64::NAN), 26);
-        assert_eq!(compute_orientation_safe_margin_lr(512, 16.0 / 9.0, false, 5, 0.6507), 27); // 26 + ceil(0.6507)
-        assert_eq!(compute_orientation_safe_margin_lr(512, 16.0 / 9.0, false, 5, 1.35), 28);   // 26 + ceil(1.35)
+        assert_eq!(compute_orientation_safe_margin_lr(512, 16.0 / 9.0, false, 5, 0.6507), 26);
+        assert_eq!(compute_orientation_safe_margin_lr(512, 16.0 / 9.0, false, 5, 1.35), 26);
+        assert_eq!(compute_orientation_safe_margin_lr(162, 9.0 / 16.0, false, 5, 8.5), 9); // ceil(8.5) > 6 -> 6 + (9 - 6) = 9
 
         // Extreme narrow width caps margin at 16% so text never collapses
         let extreme_narrow = compute_orientation_safe_margin_lr(100, 0.4, true, 30, 10.0);
@@ -2536,23 +2545,23 @@ mod tests {
         settings.position_y = 30;
         settings.bg_box = false;
 
-        // outline=1 -> Outline=1, MarginL=27 (26 + ceil(1.0))
+        // outline=1 -> Outline=1, MarginL=26 (invariant within base_margin=26)
         settings.outline_size = 1.0;
         let style_1 = build_hardsub_force_style(&settings, 512, 16.0 / 9.0, 0.5851);
         assert!(style_1.contains("BorderStyle=1,Outline=1,Shadow=0,"), "got: {}", style_1);
-        assert!(style_1.contains("MarginV=30,MarginL=27,MarginR=27"), "got: {}", style_1);
+        assert!(style_1.contains("MarginV=30,MarginL=26,MarginR=26"), "got: {}", style_1);
 
-        // outline=0.5 -> Outline=0.65, MarginL=27 (26 + ceil(0.6507))
+        // outline=0.5 -> Outline=0.65, MarginL=26
         settings.outline_size = 0.5;
         let style_half = build_hardsub_force_style(&settings, 512, 16.0 / 9.0, 0.5851);
         assert!(style_half.contains("BorderStyle=1,Outline=0.65,Shadow=0,"), "got: {}", style_half);
-        assert!(style_half.contains("MarginV=30,MarginL=27,MarginR=27"), "got: {}", style_half);
+        assert!(style_half.contains("MarginV=30,MarginL=26,MarginR=26"), "got: {}", style_half);
 
-        // outline=2 -> Outline=1.35 (not 2), MarginL=28 (26 + ceil(1.35))
+        // outline=2 -> Outline=1.35 (not 2), MarginL=26
         settings.outline_size = 2.0;
         let style_2 = build_hardsub_force_style(&settings, 512, 16.0 / 9.0, 0.5851);
         assert!(style_2.contains("BorderStyle=1,Outline=1.35,Shadow=0,"), "got: {}", style_2);
-        assert!(style_2.contains("MarginV=30,MarginL=28,MarginR=28"), "got: {}", style_2);
+        assert!(style_2.contains("MarginV=30,MarginL=26,MarginR=26"), "got: {}", style_2);
 
         // outline=0 -> Outline=0, MarginL=26
         settings.outline_size = 0.0;
@@ -2565,6 +2574,13 @@ mod tests {
         settings.outline_size = 1.0;
         let style_24 = build_hardsub_force_style(&settings, 512, 16.0 / 9.0, 0.5851);
         assert!(style_24.contains("BorderStyle=1,Outline=1.5,Shadow=0,"), "got: {}", style_24);
+
+        // Extreme portrait stroke exceeding base_margin (10.785 > 6) still clamps MarginL/R inward
+        settings.font_size = 64;
+        settings.outline_size = 8.0;
+        let style_extreme = build_hardsub_force_style(&settings, 162, 9.0 / 16.0, 0.5851);
+        assert!(style_extreme.contains("BorderStyle=1,Outline=10.79,Shadow=0,"), "got: {}", style_extreme);
+        assert!(style_extreme.contains("MarginV=30,MarginL=11,MarginR=11"), "got: {}", style_extreme);
 
         // bg_box=true uses BorderStyle=3 with box_padding as Outline and MarginV offset
         settings.font_size = 14;

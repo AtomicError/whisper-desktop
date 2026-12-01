@@ -519,6 +519,9 @@ export interface SubtitleFrameConstraints {
   paddingV: number;
   radius: number;
   outerInsetX: number;
+  /** Nominal vertical anchor offset from `marginV` (base box padding when bgBox is on, 0 otherwise). */
+  anchorPadV: number;
+  /** Full outer vertical clearance (including outline or box padding) used for frame-edge clamping. */
   outerPadV: number;
   anchorX: number;
 }
@@ -547,8 +550,21 @@ export function computeSubtitleFrameConstraints(
     maxBoxWidth,
     frameHeight: input.frameHeight,
   });
+  const baseBoxPadding = input.bgBox
+    ? calculateSubtitleBoxPadding({
+        fontSize: input.fontSize,
+        bgBoxRadius: input.bgBoxRadius,
+        outlineSize: 0,
+        scaleFactor: scale,
+        maxBoxWidth,
+        frameHeight: input.frameHeight,
+      })
+    : null;
 
-  const outerInsetX = input.bgBox ? boxPadding.paddingH : outline;
+  // Keep outline changes from shifting text wrapping or horizontal alignment unless
+  // an extreme stroke would actually spill past the orientation safe margin.
+  const outerInsetX = input.bgBox ? boxPadding.paddingH : Math.max(0, outline - safeMarginX);
+  const anchorPadV = baseBoxPadding ? baseBoxPadding.paddingV : 0;
   const outerPadV = input.bgBox ? boxPadding.paddingV : outline;
   const maxTextWidth = Math.max(
     Math.min(maxBoxWidth, input.fontSize),
@@ -575,6 +591,7 @@ export function computeSubtitleFrameConstraints(
     paddingV: boxPadding.paddingV,
     radius: boxPadding.radius,
     outerInsetX,
+    anchorPadV,
     outerPadV,
     anchorX,
   };
@@ -588,10 +605,20 @@ export interface SubtitleLineLayoutInput {
   canvasHeight: number;
   textAscent: number;
   textDescent: number;
-  /** Extra outer padding above the first line's visual top (e.g. bgBox paddingV or outline). */
+  /** Extra outer padding above the first line's visual top for nominal anchor placement. */
   outerPadTop?: number;
-  /** Extra outer padding below the last line's visual bottom (e.g. bgBox paddingV or outline). */
+  /** Extra outer padding below the last line's visual bottom for nominal anchor placement. */
   outerPadBottom?: number;
+  /**
+   * Extra outer clearance above the first line enforced by `clampToFrame` (e.g. outline stroke
+   * or full bgBox padding). Defaults to `outerPadTop`.
+   */
+  clampPadTop?: number;
+  /**
+   * Extra outer clearance below the last line enforced by `clampToFrame` (e.g. outline stroke
+   * or full bgBox padding). Defaults to `outerPadBottom`.
+   */
+  clampPadBottom?: number;
   /** Keep the full visual block (including outer padding) inside [0, canvasHeight]. Defaults to true. */
   clampToFrame?: boolean;
 }
@@ -606,18 +633,21 @@ export interface SubtitleLineLayout {
  * Computes baseline Y coordinates for each wrapped line of a subtitle cue so the
  * Canvas preview and generated ASS script share identical vertical positioning.
  *
- * - Top (`7,8,9`): outer visual top (`baseline - textAscent - outerPadTop`) starts at `marginV`.
- * - Middle (`4,5,6`): outer visual block midpoint sits at `canvasHeight / 2`.
- * - Bottom (`1,2,3`): outer visual bottom (`baseline + textDescent + outerPadBottom`) rests at `canvasHeight - marginV`
+ * - Top (`7,8,9`): nominal top (`baseline - textAscent - outerPadTop`) starts at `marginV`.
+ * - Middle (`4,5,6`): nominal visual block midpoint sits at `canvasHeight / 2`.
+ * - Bottom (`1,2,3`): nominal bottom (`baseline + textDescent + outerPadBottom`) rests at `canvasHeight - marginV`
  *   and preceding lines stack upward.
  * - When `clampToFrame` is enabled (default), shifts the block back inside `[0, canvasHeight]`
- *   if a multi-line cue or high `marginV` would otherwise clip off the top or bottom edge.
+ *   accounting for `clampPadTop`/`clampPadBottom` if a multi-line cue, thick outline, or
+ *   extreme `marginV` would otherwise clip off the top or bottom edge.
  */
 export function calculateSubtitleLineLayout(input: SubtitleLineLayoutInput): SubtitleLineLayout {
   const count = Math.max(0, input.lineCount);
   const span = Math.max(0, count - 1) * input.lineHeight;
   const padTop = Math.max(0, input.outerPadTop ?? 0);
   const padBottom = Math.max(0, input.outerPadBottom ?? 0);
+  const clampTop = Math.max(padTop, input.clampPadTop ?? padTop);
+  const clampBottom = Math.max(padBottom, input.clampPadBottom ?? padBottom);
 
   let firstBaselineY: number;
   if (input.verticalAlign === 'top') {
@@ -633,8 +663,8 @@ export function calculateSubtitleLineLayout(input: SubtitleLineLayoutInput): Sub
   }
 
   if (count > 0 && input.clampToFrame !== false && input.canvasHeight > 0) {
-    const outerTop = firstBaselineY - input.textAscent - padTop;
-    const outerBottom = firstBaselineY + span + input.textDescent + padBottom;
+    const outerTop = firstBaselineY - input.textAscent - clampTop;
+    const outerBottom = firstBaselineY + span + input.textDescent + clampBottom;
     const totalBlockHeight = outerBottom - outerTop;
 
     if (totalBlockHeight >= input.canvasHeight) {
@@ -642,7 +672,7 @@ export function calculateSubtitleLineLayout(input: SubtitleLineLayoutInput): Sub
       firstBaselineY =
         input.canvasHeight / 2 -
         span / 2 +
-        (input.textAscent - input.textDescent + padTop - padBottom) / 2;
+        (input.textAscent - input.textDescent + clampTop - clampBottom) / 2;
     } else if (outerTop < 0) {
       firstBaselineY += -outerTop;
     } else if (outerBottom > input.canvasHeight) {

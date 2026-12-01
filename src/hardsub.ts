@@ -5905,8 +5905,10 @@ export class HardsubController {
       canvasHeight: scriptRes.height,
       textAscent: optical.visualAscent,
       textDescent: optical.visualDescent,
-      outerPadTop: constraints.outerPadV,
-      outerPadBottom: constraints.outerPadV,
+      outerPadTop: constraints.anchorPadV,
+      outerPadBottom: constraints.anchorPadV,
+      clampPadTop: constraints.outerPadV,
+      clampPadBottom: constraints.outerPadV,
       clampToFrame: true,
     });
 

@@ -4616,6 +4616,45 @@ describe('hardsub output directory management', () => {
         internal.renderSubtitleOnCanvas(true);
         expect(strokeLineWidths).toHaveLength(1);
         expect(strokeLineWidths[0]).toBeCloseTo(11.9896, 2);
+
+        // Changing outlineSize (0 -> 8) must keep text baseline/ASS \pos Y fixed (no vertical drift)
+        // for both bgBox=false and bgBox=true, across bottom/top/left/right alignments;
+        // and when bgBox=false (or centered bgBox), X also stays strictly invariant.
+        const fillPositions: Array<{ x: number; y: number }> = [];
+        mockCtx.fillText = vi.fn((_text: string, x: number, y: number) => fillPositions.push({ x, y }));
+        const getAssPos = (assText: string): { x: number; y: number } => {
+          const line = assText.split('\n').find((l: string) => l.startsWith('Dialogue: 1,'))!;
+          const match = line.match(/\\pos\(([^,]+),([^)]+)\)/);
+          return { x: Number(match?.[1]), y: Number(match?.[2]) };
+        };
+
+        for (const bgBox of [false, true]) {
+          for (const alignment of [2, 8, 1, 9]) {
+            internal.state.bgBox = bgBox;
+            internal.state.alignment = alignment;
+            internal.state.fontSize = 14;
+            internal.state.positionY = 30;
+
+            internal.state.outlineSize = 0;
+            fillPositions.length = 0;
+            internal.renderSubtitleOnCanvas(true);
+            const canvasPos0 = { ...fillPositions[0] };
+            const assPos0 = getAssPos(internal.generateAssContent());
+
+            internal.state.outlineSize = 8;
+            fillPositions.length = 0;
+            internal.renderSubtitleOnCanvas(true);
+            const canvasPos8 = { ...fillPositions[0] };
+            const assPos8 = getAssPos(internal.generateAssContent());
+
+            expect(canvasPos8.y).toBe(canvasPos0.y);
+            expect(assPos8.y).toBe(assPos0.y);
+            if (!bgBox || alignment === 2 || alignment === 8) {
+              expect(canvasPos8.x).toBe(canvasPos0.x);
+              expect(assPos8.x).toBe(assPos0.x);
+            }
+          }
+        }
       } finally {
         doc.readyState = 'loading';
         if (prevResizeObserver === undefined) delete (globalThis as any).ResizeObserver;

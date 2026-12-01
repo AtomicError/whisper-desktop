@@ -428,6 +428,74 @@ describe('computeSubtitleFrameConstraints & background box safe-area guarantees'
     const roundedPad = calculateSubtitleBoxPadding({ fontSize: 14, bgBoxRadius: 20, outlineSize: 0 });
     expect(roundedPad.paddingH).toBeGreaterThan(rectPad.paddingH);
   });
+
+  it('keeps anchorPadV and horizontal text constraints independent of outline changes within safe margins', () => {
+    const res = getScriptResolution(1080, 1920, ASS_PLAY_RES_Y);
+    const noBoxZero = computeSubtitleFrameConstraints({
+      frameWidth: res.width,
+      frameHeight: res.height,
+      fontSize: 14 * res.scaleFactor,
+      outlineSize: 0,
+      bgBox: false,
+      bgBoxRadius: 0,
+      alignment: 'left',
+      scaleFactor: res.scaleFactor,
+    });
+    const noBoxThick = computeSubtitleFrameConstraints({
+      frameWidth: res.width,
+      frameHeight: res.height,
+      fontSize: 14 * res.scaleFactor,
+      outlineSize: 3.45 * res.scaleFactor,
+      bgBox: false,
+      bgBoxRadius: 0,
+      alignment: 'left',
+      scaleFactor: res.scaleFactor,
+    });
+
+    expect(noBoxZero.anchorPadV).toBe(0);
+    expect(noBoxThick.anchorPadV).toBe(0);
+    expect(noBoxThick.outerPadV).toBeCloseTo(3.45 * res.scaleFactor, 2);
+    expect(noBoxThick.maxTextWidth).toBe(noBoxZero.maxTextWidth);
+    expect(noBoxThick.anchorX).toBe(noBoxZero.anchorX);
+
+    // Extreme stroke beyond safeMarginX still clamps inward to avoid clipping frame edges
+    const extremeOutline = computeSubtitleFrameConstraints({
+      frameWidth: res.width,
+      frameHeight: res.height,
+      fontSize: 64 * res.scaleFactor,
+      outlineSize: 12 * res.scaleFactor,
+      bgBox: false,
+      bgBoxRadius: 0,
+      alignment: 'left',
+      scaleFactor: res.scaleFactor,
+    });
+    expect(extremeOutline.outerInsetX).toBeGreaterThan(0);
+    expect(extremeOutline.anchorX).toBeGreaterThanOrEqual(extremeOutline.outerInsetX);
+
+    // With bgBox enabled, anchorPadV tracks base box padding (outline=0) while outerPadV includes outline
+    const boxZero = computeSubtitleFrameConstraints({
+      frameWidth: res.width,
+      frameHeight: res.height,
+      fontSize: 14 * res.scaleFactor,
+      outlineSize: 0,
+      bgBox: true,
+      bgBoxRadius: 8,
+      alignment: 'center',
+      scaleFactor: res.scaleFactor,
+    });
+    const boxThick = computeSubtitleFrameConstraints({
+      frameWidth: res.width,
+      frameHeight: res.height,
+      fontSize: 14 * res.scaleFactor,
+      outlineSize: 3.45 * res.scaleFactor,
+      bgBox: true,
+      bgBoxRadius: 8,
+      alignment: 'center',
+      scaleFactor: res.scaleFactor,
+    });
+    expect(boxThick.anchorPadV).toBe(boxZero.anchorPadV);
+    expect(boxThick.outerPadV).toBeGreaterThan(boxZero.outerPadV);
+  });
 });
 
 describe('computeOpticalFontMetrics', () => {
@@ -576,6 +644,95 @@ describe('calculateSubtitleLineLayout', () => {
     const visualTop = layout.firstBaselineY - 15;
     const visualBottom = layout.lastBaselineY + 5;
     expect((visualTop + visualBottom) / 2).toBeCloseTo(144, 5);
+  });
+
+  it('keeps baseline position fixed when clampPad increases at normal marginV, while still clamping at frame edges', () => {
+    const thinBottom = calculateSubtitleLineLayout({
+      lineCount: 1,
+      lineHeight: 20,
+      verticalAlign: 'bottom',
+      marginV: 30,
+      canvasHeight: 288,
+      textAscent: 12,
+      textDescent: 4,
+      outerPadTop: 0,
+      outerPadBottom: 0,
+      clampPadTop: 0,
+      clampPadBottom: 0,
+    });
+    const thickBottom = calculateSubtitleLineLayout({
+      lineCount: 1,
+      lineHeight: 20,
+      verticalAlign: 'bottom',
+      marginV: 30,
+      canvasHeight: 288,
+      textAscent: 12,
+      textDescent: 4,
+      outerPadTop: 0,
+      outerPadBottom: 0,
+      clampPadTop: 6,
+      clampPadBottom: 6,
+    });
+    expect(thickBottom.lastBaselineY).toBe(thinBottom.lastBaselineY);
+
+    const thinTop = calculateSubtitleLineLayout({
+      lineCount: 1,
+      lineHeight: 20,
+      verticalAlign: 'top',
+      marginV: 30,
+      canvasHeight: 288,
+      textAscent: 12,
+      textDescent: 4,
+      outerPadTop: 0,
+      outerPadBottom: 0,
+      clampPadTop: 0,
+      clampPadBottom: 0,
+    });
+    const thickTop = calculateSubtitleLineLayout({
+      lineCount: 1,
+      lineHeight: 20,
+      verticalAlign: 'top',
+      marginV: 30,
+      canvasHeight: 288,
+      textAscent: 12,
+      textDescent: 4,
+      outerPadTop: 0,
+      outerPadBottom: 0,
+      clampPadTop: 6,
+      clampPadBottom: 6,
+    });
+    expect(thickTop.firstBaselineY).toBe(thinTop.firstBaselineY);
+
+    // At marginV = 0, clampPad still keeps the outer stroke strictly inside [0, canvasHeight]
+    const bottomEdgeClamped = calculateSubtitleLineLayout({
+      lineCount: 1,
+      lineHeight: 20,
+      verticalAlign: 'bottom',
+      marginV: 0,
+      canvasHeight: 288,
+      textAscent: 12,
+      textDescent: 4,
+      outerPadTop: 0,
+      outerPadBottom: 0,
+      clampPadTop: 6,
+      clampPadBottom: 6,
+    });
+    expect(bottomEdgeClamped.lastBaselineY + 4 + 6).toBeLessThanOrEqual(288);
+
+    const topEdgeClamped = calculateSubtitleLineLayout({
+      lineCount: 1,
+      lineHeight: 20,
+      verticalAlign: 'top',
+      marginV: 0,
+      canvasHeight: 288,
+      textAscent: 12,
+      textDescent: 4,
+      outerPadTop: 0,
+      outerPadBottom: 0,
+      clampPadTop: 6,
+      clampPadBottom: 6,
+    });
+    expect(topEdgeClamped.firstBaselineY - 12 - 6).toBeGreaterThanOrEqual(0);
   });
 });
 
