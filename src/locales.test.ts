@@ -481,5 +481,19 @@ describe('locale consistency for speed presets', () => {
     expect(en.transcribe.pipelineDesc).toBe('FFmpeg Conversion & Audio Transcription');
     expect(en.models.guideHeroTitle).toBe('Transcription Model Architecture & Selection Guide');
   });
+
+  it('defines highContrast settings copy across all 13 locales', () => {
+    const locales = { ar, de, en, es, fa, fr, it: itLocale, ja, ko, pt, ru, tr, zh };
+    for (const [code, dict] of Object.entries(locales)) {
+      const settingsDict = (dict as any).settings;
+      expect(settingsDict, `${code} missing settings`).toBeDefined();
+      expect(typeof settingsDict.highContrastTitle).toBe('string');
+      expect(settingsDict.highContrastTitle.length).toBeGreaterThan(0);
+      expect(typeof settingsDict.highContrastDesc).toBe('string');
+      expect(settingsDict.highContrastDesc.length).toBeGreaterThan(0);
+      expect(typeof settingsDict.highContrastPoints).toBe('string');
+      expect(settingsDict.highContrastPoints.length).toBeGreaterThan(0);
+    }
+  });
 });
 

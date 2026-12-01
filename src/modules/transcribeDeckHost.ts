@@ -62,6 +62,7 @@ export interface SettingsState {
   modelPath?: string;
   theme?: string;
   monochromeCanvas?: boolean;
+  highContrast?: boolean;
   uiScale?: number;
   uiLanguage?: string;
   confidenceThreshold?: number;

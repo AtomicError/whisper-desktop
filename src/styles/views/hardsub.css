@@ -165,7 +165,7 @@
   margin: 0;
   padding: 12px 14px;
   background: rgba(0, 0, 0, 0.25);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.06));
   border-radius: 10px;
 }
 
@@ -222,8 +222,8 @@
 .progress-linear-track {
   width: 100%;
   height: 12px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: var(--surface-subtle, rgba(255, 255, 255, 0.03));
+  border: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.05));
   border-radius: 6px;
   overflow: hidden;
   position: relative;
@@ -1825,7 +1825,7 @@ body.hardsub-fullscreen-active #hardsub-video-controls:has(:focus-visible) {
 .hardsub-tabs-container {
   position: relative;
   background: var(--bg-card);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-control, rgba(255, 255, 255, 0.08));
   border-radius: 12px;
   padding: 5px;
   display: flex;

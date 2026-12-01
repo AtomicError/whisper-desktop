@@ -33,7 +33,7 @@
   box-sizing: border-box;
   overscroll-behavior: contain;
   background: var(--bg-card) !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid var(--border-control, rgba(255, 255, 255, 0.08)) !important;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.8), 0 0 32px rgba(var(--color-red-rgb), 0.08) !important;
   transform: scale(0.95) translateY(12px);
   transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
@@ -89,7 +89,7 @@
 
 .modal-details-box {
   background: rgba(0, 0, 0, 0.35);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.05));
   border-radius: 8px;
   padding: 14px;
   font-family: var(--font-mono);
@@ -526,7 +526,7 @@ html[dir="rtl"] .about-modal-close-btn {
   width: 100%;
   border-radius: 12px;
   background: rgba(0, 0, 0, 0.22);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.06));
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -539,7 +539,7 @@ html[dir="rtl"] .about-modal-close-btn {
   gap: 14px;
   padding: 9px 16px;
   font-size: 0.78rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.04));
 }
 
 .about-spec-row:last-child {

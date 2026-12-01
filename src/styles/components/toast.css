@@ -69,7 +69,7 @@
   line-height: 1.45;
   color: rgba(255, 255, 255, 0.88);
   background: rgba(0, 0, 0, 0.28);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-control, rgba(255, 255, 255, 0.08));
   border-radius: 6px;
   padding: 5px 8px;
   margin-top: 5px;

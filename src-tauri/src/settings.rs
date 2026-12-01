@@ -123,6 +123,8 @@ pub struct WhisperSettings {
     #[serde(default)]
     pub monochrome_canvas: bool,
     #[serde(default)]
+    pub high_contrast: bool,
+    #[serde(default)]
     pub close_to_tray: bool,
     #[serde(default = "default_auto_check_updates")]
     pub auto_check_updates: bool,
@@ -309,6 +311,7 @@ impl WhisperSettings {
             ui_scale: 1.0,
             theme: "royal-blue".to_string(),
             monochrome_canvas: false,
+            high_contrast: false,
             close_to_tray: false,
             auto_check_updates: true,
             ui_language: "en".to_string(),
@@ -1247,6 +1250,25 @@ mod tests {
 
         let loaded = load_settings_from_path(&temp_path);
         assert!(loaded.monochrome_canvas);
+
+        let _ = fs::remove_file(&temp_path);
+    }
+
+    #[test]
+    fn test_high_contrast_sanitization_and_persistence() {
+        let mut settings = WhisperSettings::default_settings();
+        assert!(!settings.high_contrast);
+
+        let temp_path = temp_test_file("high_contrast_test");
+        settings.high_contrast = true;
+        save_settings_to_path(&temp_path, &settings).unwrap();
+
+        let loaded = load_settings_from_path(&temp_path);
+        assert!(loaded.high_contrast);
+
+        // Missing field in legacy settings JSON must safely default to false
+        let legacy: WhisperSettings = serde_json::from_str(r#"{"theme":"royal-blue"}"#).unwrap();
+        assert!(!legacy.high_contrast);
 
         let _ = fs::remove_file(&temp_path);
     }

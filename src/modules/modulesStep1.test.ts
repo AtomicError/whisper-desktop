@@ -997,6 +997,9 @@ describe('themeManager', () => {
     expect(typeof themeManager.switchTheme).toBe('function');
     expect(typeof themeManager.applyMonochromeCanvas).toBe('function');
     expect(typeof themeManager.isMonochromeCanvasActive).toBe('function');
+    expect(typeof themeManager.applyHighContrast).toBe('function');
+    expect(typeof themeManager.isHighContrastActive).toBe('function');
+    expect(typeof themeManager.resolveCanvasSpaceColor).toBe('function');
     expect(typeof themeManager.applyUiZoom).toBe('function');
     expect(typeof themeManager.adjustUiZoom).toBe('function');
     expect(typeof themeManager.setUiZoom).toBe('function');
@@ -1036,5 +1039,70 @@ describe('themeManager', () => {
     expect(root.style.zoom).toBe('');
 
     vi.unstubAllGlobals();
+  });
+
+  it('resolves elevated space colors across normal, monochrome, and high-contrast modes', () => {
+    expect(themeManager.resolveCanvasSpaceColor('royal-blue', false, false)).toBe('#070913');
+    expect(themeManager.resolveCanvasSpaceColor('royal-blue', false, true)).toBe('#0f1424');
+    expect(themeManager.resolveCanvasSpaceColor('ruby-red', false, true)).toBe('#1c1012');
+    expect(themeManager.resolveCanvasSpaceColor('fire-orange', false, true)).toBe('#1a110a');
+    expect(themeManager.resolveCanvasSpaceColor('emerald', false, true)).toBe('#0e1a14');
+    expect(themeManager.resolveCanvasSpaceColor('emerald', true, false)).toBe('#0a0a0c');
+    expect(themeManager.resolveCanvasSpaceColor('emerald', true, true)).toBe('#141418');
+  });
+
+  it('toggles data-contrast, localStorage, checkbox, and --bg-space via applyHighContrast', () => {
+    const attrs = new Map<string, string>();
+    const styles = new Map<string, string>();
+    const store: Record<string, string> = {};
+    const contrastCheckbox = { checked: false };
+    const metaTheme = { setAttribute: vi.fn() };
+
+    const root = {
+      getAttribute: (k: string) => attrs.get(k) ?? null,
+      setAttribute: (k: string, v: string) => { attrs.set(k, v); },
+      removeAttribute: (k: string) => { attrs.delete(k); },
+      style: {
+        setProperty: (k: string, v: string) => { styles.set(k, v); },
+        removeProperty: (k: string) => { styles.delete(k); }
+      }
+    };
+
+    const markDirtySpy = vi.fn();
+    vi.stubGlobal('window', {
+      settingsState: { theme: 'royal-blue', monochromeCanvas: false, highContrast: false },
+      markSettingsDirty: markDirtySpy
+    });
+    vi.stubGlobal('document', {
+      documentElement: root,
+      getElementById: (id: string) => (id === 'opt-highContrast' ? contrastCheckbox : null),
+      querySelector: (sel: string) => (sel === 'meta[name="theme-color"]' ? metaTheme : null)
+    });
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store[k] ?? null,
+      setItem: (k: string, v: string) => { store[k] = v; }
+    });
+
+    try {
+      themeManager.applyHighContrast(true, true, false);
+      expect(themeManager.isHighContrastActive()).toBe(true);
+      expect(attrs.get('data-contrast')).toBe('high');
+      expect(store['whisper_high_contrast']).toBe('true');
+      expect(contrastCheckbox.checked).toBe(true);
+      expect(styles.get('--bg-space')).toBe('#0f1424');
+      expect(metaTheme.setAttribute).toHaveBeenCalledWith('content', '#0f1424');
+      expect((globalThis as any).window.settingsState.highContrast).toBe(true);
+      expect(markDirtySpy).toHaveBeenCalled();
+
+      themeManager.applyHighContrast(false, true, false);
+      expect(themeManager.isHighContrastActive()).toBe(false);
+      expect(attrs.has('data-contrast')).toBe(false);
+      expect(store['whisper_high_contrast']).toBe('false');
+      expect(contrastCheckbox.checked).toBe(false);
+      expect(styles.has('--bg-space')).toBe(false);
+      expect(metaTheme.setAttribute).toHaveBeenCalledWith('content', '#070913');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

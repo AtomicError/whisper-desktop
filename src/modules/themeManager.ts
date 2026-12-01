@@ -88,6 +88,18 @@ export const THEME_REGISTRY: Record<string, ThemeConfig> = {
 };
 
 export const NEUTRAL_CANVAS_COLOR = '#0a0a0c';
+export const HIGH_CONTRAST_NEUTRAL_CANVAS_COLOR = '#141418';
+
+export const HIGH_CONTRAST_META_COLORS: Record<string, string> = {
+  'royal-blue': '#0f1424',
+  'cyber-blue': '#0f1424',
+  'ruby-red': '#1c1012',
+  'ruby': '#1c1012',
+  'carbon': '#1c1012',
+  'fire-orange': '#1a110a',
+  'fire': '#1a110a',
+  'emerald': '#0e1a14'
+};
 
 export const MONOCHROME_META_COLORS: Record<string, string> = {
   'royal-blue': NEUTRAL_CANVAS_COLOR,
@@ -129,9 +141,68 @@ export function resolveThemeConfig(themeName: string): ThemeConfig {
   return THEME_REGISTRY[themeName] || THEME_REGISTRY['royal-blue'];
 }
 
+function getCurrentThemeId(): string {
+  const winState = (window as any).settingsState;
+  if (winState && winState.theme) {
+    return winState.theme;
+  }
+  try {
+    return localStorage.getItem('whisper_theme_cache') || 'royal-blue';
+  } catch (_) {
+    return 'royal-blue';
+  }
+}
+
+export function resolveCanvasSpaceColor(
+  themeId: string,
+  isMonochrome: boolean,
+  isHighContrast: boolean
+): string {
+  const config = resolveThemeConfig(themeId);
+  if (isMonochrome) {
+    return isHighContrast
+      ? HIGH_CONTRAST_NEUTRAL_CANVAS_COLOR
+      : (MONOCHROME_META_COLORS[config.id] || NEUTRAL_CANVAS_COLOR);
+  }
+  if (isHighContrast) {
+    return HIGH_CONTRAST_META_COLORS[config.id] || HIGH_CONTRAST_META_COLORS['royal-blue'];
+  }
+  return config.metaColor;
+}
+
+function syncSpaceColorAndMeta(config: ThemeConfig, isMonochrome: boolean, isHighContrast: boolean): void {
+  const root = document.documentElement;
+  const effectiveColor = resolveCanvasSpaceColor(config.id, isMonochrome, isHighContrast);
+
+  if (config.id === 'royal-blue' && !isMonochrome && !isHighContrast) {
+    root.style.removeProperty('--bg-space');
+  } else if (effectiveColor) {
+    root.style.setProperty('--bg-space', effectiveColor);
+  }
+
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme && effectiveColor) {
+    metaTheme.setAttribute('content', effectiveColor);
+  }
+}
+
+function shouldAnimateThemeWipe(animated: boolean): boolean {
+  const isTestEnv = typeof (globalThis as any).process !== 'undefined' && (globalThis as any).process?.env?.NODE_ENV === 'test';
+  return animated && !isTestEnv &&
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    !window.matchMedia('(prefers-reduced-motion: reduce)').matches &&
+    typeof requestAnimationFrame === 'function';
+}
+
 export function isMonochromeCanvasActive(): boolean {
   if (typeof document === 'undefined') return false;
   return document.documentElement.getAttribute('data-canvas') === 'monochrome';
+}
+
+export function isHighContrastActive(): boolean {
+  if (typeof document === 'undefined') return false;
+  return document.documentElement.getAttribute('data-contrast') === 'high';
 }
 
 export function applyMonochromeCanvas(isMonochrome: boolean, persist = true, animated = true): void {
@@ -158,27 +229,8 @@ export function applyMonochromeCanvas(isMonochrome: boolean, persist = true, ani
       monoCheck.checked = !!isMonochrome;
     }
 
-    const currentThemeId = ((window as any).settingsState && (window as any).settingsState.theme)
-      ? (window as any).settingsState.theme
-      : (localStorage.getItem('whisper_theme_cache') || 'royal-blue');
-    const config = resolveThemeConfig(currentThemeId);
-
-    if (isMonochrome) {
-      const monoBg = MONOCHROME_META_COLORS[config.id] || NEUTRAL_CANVAS_COLOR;
-      root.style.setProperty('--bg-space', monoBg);
-      const metaTheme = document.querySelector('meta[name="theme-color"]');
-      if (metaTheme) metaTheme.setAttribute('content', monoBg);
-    } else {
-      if (config.id === 'royal-blue') {
-        root.style.removeProperty('--bg-space');
-      } else if (config.metaColor) {
-        root.style.setProperty('--bg-space', config.metaColor);
-      }
-      const metaTheme = document.querySelector('meta[name="theme-color"]');
-      if (metaTheme && config.metaColor) {
-        metaTheme.setAttribute('content', config.metaColor);
-      }
-    }
+    const config = resolveThemeConfig(getCurrentThemeId());
+    syncSpaceColorAndMeta(config, isMonochrome, isHighContrastActive());
 
     if ((window as any).settingsState) {
       (window as any).settingsState.monochromeCanvas = isMonochrome;
@@ -193,29 +245,81 @@ export function applyMonochromeCanvas(isMonochrome: boolean, persist = true, ani
     return;
   }
 
-  const isTestEnv = typeof (globalThis as any).process !== 'undefined' && (globalThis as any).process?.env?.NODE_ENV === 'test';
-  const shouldAnimate = animated && !isTestEnv &&
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    !window.matchMedia('(prefers-reduced-motion: reduce)').matches &&
-    typeof requestAnimationFrame === 'function';
-
   const appContainer = document.getElementById('app-container');
-  if (!shouldAnimate || !appContainer) {
+  if (!shouldAnimateThemeWipe(animated) || !appContainer) {
     applyDomChanges();
     return;
   }
 
-  const currentThemeId = ((window as any).settingsState && (window as any).settingsState.theme)
-    ? (window as any).settingsState.theme
-    : (localStorage.getItem('whisper_theme_cache') || 'royal-blue');
-  const config = resolveThemeConfig(currentThemeId);
+  const config = resolveThemeConfig(getCurrentThemeId());
   const oldCanvasAttr = currentActive ? 'monochrome' : null;
+  const oldContrastAttr = isHighContrastActive() ? 'high' : null;
 
   runThemeWipe(
     config.id,
     oldCanvasAttr,
-    applyDomChanges
+    applyDomChanges,
+    undefined,
+    oldContrastAttr
+  );
+}
+
+export function applyHighContrast(isHighContrast: boolean, persist = true, animated = true): void {
+  if (typeof document === 'undefined') return;
+  cancelActiveThemeWipe();
+  const root = document.documentElement;
+  const currentActive = isHighContrastActive();
+
+  const applyDomChanges = () => {
+    if (isHighContrast) {
+      root.setAttribute('data-contrast', 'high');
+    } else {
+      root.removeAttribute('data-contrast');
+    }
+
+    if (persist) {
+      try {
+        localStorage.setItem('whisper_high_contrast', isHighContrast ? 'true' : 'false');
+      } catch (_) {}
+    }
+
+    const contrastCheck = document.getElementById('opt-highContrast') as HTMLInputElement | null;
+    if (contrastCheck && contrastCheck.checked !== !!isHighContrast) {
+      contrastCheck.checked = !!isHighContrast;
+    }
+
+    const config = resolveThemeConfig(getCurrentThemeId());
+    syncSpaceColorAndMeta(config, isMonochromeCanvasActive(), isHighContrast);
+
+    if ((window as any).settingsState) {
+      (window as any).settingsState.highContrast = isHighContrast;
+      if (persist && typeof (window as any).markSettingsDirty === 'function') {
+        (window as any).markSettingsDirty();
+      }
+    }
+  };
+
+  if (currentActive === isHighContrast) {
+    applyDomChanges();
+    return;
+  }
+
+  const appContainer = document.getElementById('app-container');
+  if (!shouldAnimateThemeWipe(animated) || !appContainer) {
+    applyDomChanges();
+    return;
+  }
+
+  const config = resolveThemeConfig(getCurrentThemeId());
+  const oldCanvasAttr = isMonochromeCanvasActive() ? 'monochrome' : null;
+  const oldContrastAttr = currentActive ? 'high' : null;
+
+  runThemeWipe(
+    config.id,
+    oldCanvasAttr,
+    applyDomChanges,
+    undefined,
+    oldContrastAttr
   );
 }
 
@@ -224,36 +328,18 @@ export function applyTheme(themeName: string): void {
   const root = document.documentElement;
   const config = resolveThemeConfig(themeName);
   const isMonochrome = isMonochromeCanvasActive();
+  const isHighContrast = isHighContrastActive();
 
   if (config.id === 'royal-blue') {
     root.removeAttribute('data-theme');
-    if (isMonochrome) {
-      root.style.setProperty('--bg-space', MONOCHROME_META_COLORS['royal-blue'] || NEUTRAL_CANVAS_COLOR);
-    } else {
-      root.style.removeProperty('--bg-space');
-    }
   } else {
     root.setAttribute('data-theme', config.dataTheme || config.id);
-    if (isMonochrome) {
-      root.style.setProperty('--bg-space', MONOCHROME_META_COLORS[config.id] || NEUTRAL_CANVAS_COLOR);
-    } else if (config.metaColor) {
-      root.style.setProperty('--bg-space', config.metaColor);
-    }
   }
+  syncSpaceColorAndMeta(config, isMonochrome, isHighContrast);
 
   try {
     localStorage.setItem('whisper_theme_cache', config.id);
   } catch (_) {}
-
-  const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) {
-    const effectiveColor = isMonochrome
-      ? (MONOCHROME_META_COLORS[config.id] || NEUTRAL_CANVAS_COLOR)
-      : config.metaColor;
-    if (effectiveColor) {
-      metaTheme.setAttribute('content', effectiveColor);
-    }
-  }
 
   const activeThemeId = config.id;
   const themeCardMap: Record<string, string> = {
@@ -307,7 +393,8 @@ export function runThemeWipe(
   oldThemeId: string,
   oldCanvasAttr: string | null,
   onApplyNewState: () => void,
-  onComplete?: () => void
+  onComplete?: () => void,
+  oldContrastAttr?: string | null
 ): void {
   if (typeof document === 'undefined') {
     onApplyNewState();
@@ -316,6 +403,10 @@ export function runThemeWipe(
   }
 
   cancelActiveThemeWipe();
+
+  const resolvedOldContrast = oldContrastAttr !== undefined
+    ? oldContrastAttr
+    : document.documentElement.getAttribute('data-contrast');
 
   const appContainer = document.getElementById('app-container');
   if (!appContainer) {
@@ -357,6 +448,9 @@ export function runThemeWipe(
   overlay.setAttribute('inert', '');
   if (oldCanvasAttr) {
     overlay.setAttribute('data-canvas', oldCanvasAttr);
+  }
+  if (resolvedOldContrast) {
+    overlay.setAttribute('data-contrast', resolvedOldContrast);
   }
 
   const cloneWrap = document.createElement('div');
@@ -759,6 +853,8 @@ export function setupZoomKeyboardShortcuts(): void {
 if (typeof window !== 'undefined') {
   (window as any).applyMonochromeCanvas = applyMonochromeCanvas;
   (window as any).isMonochromeCanvasActive = isMonochromeCanvasActive;
+  (window as any).applyHighContrast = applyHighContrast;
+  (window as any).isHighContrastActive = isHighContrastActive;
   (window as any).applyTheme = applyTheme;
   (window as any).toggleTheme = toggleTheme;
   (window as any).handleThemeSegmentClick = handleThemeSegmentClick;
@@ -777,6 +873,9 @@ export const themeManager = {
   runThemeWipe,
   applyMonochromeCanvas,
   isMonochromeCanvasActive,
+  applyHighContrast,
+  isHighContrastActive,
+  resolveCanvasSpaceColor,
   applyUiZoom,
   adjustUiZoom,
   setUiZoom,
@@ -784,5 +883,6 @@ export const themeManager = {
   setupShortcuts: setupZoomKeyboardShortcuts,
   resolveTheme: resolveThemeConfig,
   THEME_REGISTRY,
+  HIGH_CONTRAST_META_COLORS,
   MONOCHROME_META_COLORS
 };

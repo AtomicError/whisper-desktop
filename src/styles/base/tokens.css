@@ -177,6 +177,11 @@ html {
   --bg-glass-card: rgba(15, 20, 38, 0.65);
   --border-glass: rgba(255, 255, 255, 0.06);
   --border-glass-active: rgba(45, 127, 255, 0.4);
+  --surface-faint: rgba(255, 255, 255, 0.01);
+  --surface-subtle: rgba(255, 255, 255, 0.03);
+  --surface-subtle-hover: rgba(255, 255, 255, 0.06);
+  --border-hairline: rgba(255, 255, 255, 0.06);
+  --border-control: rgba(255, 255, 255, 0.08);
   --bg-player-stage: rgba(15, 23, 42, 0.9);
   --bg-player-controls: rgba(15, 23, 42, 0.9);
   
@@ -620,6 +625,170 @@ html {
   --bg-surface: #121215;
   --bg-elevated: #18181b;
   --bg-hover: #27272a;
+}
+
+/* ==========================================================================
+   ELEVATED DARK HIGH CONTRAST ENGINE (ALL THEMES + MONOCHROME CANVAS)
+   Lifts base surfaces above the 0-16 black-crush floor, widens surface-to-surface
+   elevation steps, strengthens panel/control borders, and improves secondary text
+   contrast while keeping the default mode 100% untouched when disabled.
+   ========================================================================== */
+:root[data-contrast="high"],
+:root[data-contrast="high"][data-theme="royal-blue"],
+:root[data-contrast="high"][data-theme="cyber-blue"],
+[data-contrast="high"],
+#theme-wipe-overlay[data-contrast="high"],
+#theme-wipe-overlay[data-contrast="high"][data-theme="royal-blue"],
+#theme-wipe-overlay[data-contrast="high"][data-theme="cyber-blue"] {
+  --bg-space: #0f1424;
+  --bg-deep: #141b30;
+  --bg-card: rgba(26, 34, 58, 0.88);
+  --bg-card-hover: rgba(34, 45, 76, 0.94);
+  --bg-input: rgba(18, 24, 42, 0.95);
+  --bg-dropdown: #1b233d;
+  --bg-titlebar: rgba(17, 23, 41, 0.98);
+  --bg-table-head: #182038;
+  --bg-table-body: rgba(20, 27, 48, 0.92);
+  --bg-glass-card: rgba(26, 34, 58, 0.90);
+  --bg-player-stage: rgba(20, 27, 46, 0.96);
+  --bg-player-controls: rgba(17, 23, 40, 0.96);
+
+  --bg-app: #12151c;
+  --bg-surface: #1b202b;
+  --bg-elevated: #242a38;
+  --bg-hover: #323a4d;
+
+  --border-glass: rgba(255, 255, 255, 0.18);
+  --border-glass-active: rgba(77, 152, 255, 0.65);
+  --border-subtle: #384152;
+  --border-focus: #5a6780;
+  --surface-faint: rgba(255, 255, 255, 0.055);
+  --surface-subtle: rgba(255, 255, 255, 0.085);
+  --surface-subtle-hover: rgba(255, 255, 255, 0.15);
+  --border-hairline: rgba(255, 255, 255, 0.16);
+  --border-control: rgba(255, 255, 255, 0.22);
+
+  --color-text: #ffffff;
+  --color-text-main: #ffffff;
+  --color-text-muted: #cbd5e1;
+  --color-text-dim: #cbd5e1;
+  --text-primary: #ffffff;
+  --text-secondary: #d4d4d8;
+  --text-muted: #a1a1aa;
+}
+
+:root[data-contrast="high"][data-theme="fire-orange"],
+:root[data-contrast="high"][data-theme="fire"],
+#theme-wipe-overlay[data-contrast="high"][data-theme="fire-orange"],
+#theme-wipe-overlay[data-contrast="high"][data-theme="fire"] {
+  --bg-space: #1a110a;
+  --bg-deep: #22160d;
+  --bg-card: rgba(46, 28, 16, 0.88);
+  --bg-card-hover: rgba(60, 37, 22, 0.94);
+  --bg-input: rgba(31, 19, 11, 0.95);
+  --bg-dropdown: #2b1a10;
+  --bg-titlebar: rgba(30, 19, 11, 0.98);
+  --bg-table-head: #27180f;
+  --bg-table-body: rgba(34, 21, 13, 0.92);
+  --bg-glass-card: rgba(46, 28, 16, 0.90);
+  --bg-player-stage: rgba(32, 20, 12, 0.96);
+  --bg-player-controls: rgba(28, 17, 10, 0.96);
+
+  --bg-app: #17120e;
+  --bg-surface: #221b15;
+  --bg-elevated: #2d241c;
+  --bg-hover: #3c3026;
+
+  --border-glass: rgba(255, 255, 255, 0.19);
+  --border-glass-active: rgba(255, 132, 36, 0.70);
+  --border-subtle: #47392e;
+  --border-focus: #6b5646;
+}
+
+:root[data-contrast="high"][data-theme="ruby-red"],
+:root[data-contrast="high"][data-theme="ruby"],
+:root[data-contrast="high"][data-theme="carbon"],
+#theme-wipe-overlay[data-contrast="high"][data-theme="ruby-red"],
+#theme-wipe-overlay[data-contrast="high"][data-theme="ruby"],
+#theme-wipe-overlay[data-contrast="high"][data-theme="carbon"] {
+  --bg-space: #1c1012;
+  --bg-deep: #241417;
+  --bg-card: rgba(48, 24, 29, 0.88);
+  --bg-card-hover: rgba(64, 32, 39, 0.94);
+  --bg-input: rgba(33, 18, 21, 0.95);
+  --bg-dropdown: #2d171c;
+  --bg-titlebar: rgba(32, 18, 21, 0.98);
+  --bg-table-head: #291519;
+  --bg-table-body: rgba(36, 19, 23, 0.92);
+  --bg-glass-card: rgba(48, 24, 29, 0.90);
+  --bg-player-stage: rgba(34, 18, 22, 0.96);
+  --bg-player-controls: rgba(29, 15, 19, 0.96);
+
+  --bg-app: #181214;
+  --bg-surface: #231a1d;
+  --bg-elevated: #2e2226;
+  --bg-hover: #3e2e33;
+
+  --border-glass: rgba(255, 255, 255, 0.18);
+  --border-glass-active: rgba(251, 113, 133, 0.68);
+  --border-subtle: #4a363c;
+  --border-focus: #6e525b;
+}
+
+:root[data-contrast="high"][data-theme="emerald"],
+#theme-wipe-overlay[data-contrast="high"][data-theme="emerald"] {
+  --bg-space: #0e1a14;
+  --bg-deep: #13231b;
+  --bg-card: rgba(22, 46, 34, 0.88);
+  --bg-card-hover: rgba(30, 60, 45, 0.94);
+  --bg-input: rgba(17, 33, 25, 0.95);
+  --bg-dropdown: #172c21;
+  --bg-titlebar: rgba(16, 30, 23, 0.98);
+  --bg-table-head: #15281e;
+  --bg-table-body: rgba(19, 36, 27, 0.92);
+  --bg-glass-card: rgba(22, 46, 34, 0.90);
+  --bg-player-stage: rgba(18, 34, 26, 0.96);
+  --bg-player-controls: rgba(15, 29, 22, 0.96);
+
+  --bg-app: #101714;
+  --bg-surface: #18231e;
+  --bg-elevated: #202f28;
+  --bg-hover: #2b3f36;
+
+  --border-glass: rgba(255, 255, 255, 0.19);
+  --border-glass-active: rgba(52, 211, 153, 0.68);
+  --border-subtle: #31473d;
+  --border-focus: #4c6e5f;
+}
+
+:root[data-contrast="high"][data-canvas="monochrome"],
+:root[data-contrast="high"][data-canvas="monochrome"][data-theme],
+[data-contrast="high"][data-canvas="monochrome"],
+#theme-wipe-overlay[data-contrast="high"][data-canvas="monochrome"] {
+  --bg-space: #141418;
+  --bg-app: #141418;
+  --bg-titlebar: rgba(24, 24, 29, 0.98);
+  --bg-deep: #1a1a20;
+  --bg-card: rgba(34, 34, 41, 0.92);
+  --bg-card-hover: rgba(44, 44, 54, 0.96);
+  --bg-glass-card: rgba(34, 34, 41, 0.92);
+  --border-glass: rgba(255, 255, 255, 0.18);
+  --bg-input: #1e1e25;
+  --bg-dropdown: #25252d;
+  --bg-table-head: #1f1f26;
+  --bg-table-body: rgba(26, 26, 32, 0.92);
+  --bg-surface: #1e1e25;
+  --bg-elevated: #282831;
+  --bg-hover: #343440;
+  --border-subtle: #3a3a46;
+  --border-focus: #5c5c6e;
+  --bg-player-stage: rgba(22, 22, 27, 0.96);
+  --bg-player-controls: rgba(20, 20, 25, 0.96);
+}
+
+:root[data-contrast="high"] :focus-visible {
+  outline: 2px solid var(--color-sky);
+  outline-offset: 2px;
 }
 
 #theme-wipe-overlay {

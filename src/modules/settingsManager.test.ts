@@ -3440,5 +3440,49 @@ describe('settingsManager module', () => {
         setSettingsState(prevSettings);
       }
     });
+
+    it('hydrates and persists highContrast setting via bindSettingsToDOM', async () => {
+      vi.useFakeTimers();
+      const prevSettings = getSettingsState();
+      const prevDocEl = (globalThis as any).document.documentElement;
+      const docAttrs = new Map<string, string>();
+      const mockDocEl = new MockElement('HTML');
+      (mockDocEl as any).getAttribute = (k: string) => docAttrs.get(k) ?? null;
+      (mockDocEl as any).setAttribute = (k: string, v: string) => { docAttrs.set(k, v); };
+      (mockDocEl as any).removeAttribute = (k: string) => { docAttrs.delete(k); };
+      (mockDocEl as any).style = { setProperty: vi.fn(), removeProperty: vi.fn() };
+      (globalThis as any).document.documentElement = mockDocEl;
+
+      const invokeSpy = vi.fn().mockResolvedValue({});
+      (globalThis as any).__TAURI__.core.invoke = invokeSpy;
+
+      const contrastCheck = new MockElement('INPUT');
+      contrastCheck.id = 'opt-highContrast';
+      (contrastCheck as any).type = 'checkbox';
+      (contrastCheck as any).checked = false;
+      elementRegistry.set('opt-highContrast', contrastCheck);
+
+      try {
+        setSettingsState({ theme: 'royal-blue', monochromeCanvas: false, highContrast: false, uiLanguage: 'en' });
+        bindSettingsToDOM();
+
+        (contrastCheck as any).checked = true;
+        (contrastCheck as any).onchange?.();
+        await vi.advanceTimersByTimeAsync(600);
+
+        expect(docAttrs.get('data-contrast')).toBe('high');
+        expect(getSettingsState().highContrast).toBe(true);
+        expect(invokeSpy).toHaveBeenCalledWith(
+          'save_settings',
+          expect.objectContaining({
+            settings: expect.objectContaining({ highContrast: true })
+          })
+        );
+      } finally {
+        vi.useRealTimers();
+        (globalThis as any).document.documentElement = prevDocEl;
+        setSettingsState(prevSettings);
+      }
+    });
   });
 });

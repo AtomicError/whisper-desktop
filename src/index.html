@@ -21,10 +21,16 @@
 
           const cachedTheme = localStorage.getItem('whisper_theme_cache') || 'royal-blue';
           const isMonochrome = localStorage.getItem('whisper_monochrome_canvas') === 'true';
+          const isHighContrast = localStorage.getItem('whisper_high_contrast') === 'true';
           if (isMonochrome) {
             document.documentElement.setAttribute('data-canvas', 'monochrome');
           } else {
             document.documentElement.removeAttribute('data-canvas');
+          }
+          if (isHighContrast) {
+            document.documentElement.setAttribute('data-contrast', 'high');
+          } else {
+            document.documentElement.removeAttribute('data-contrast');
           }
 
           const themeMetaMap = {
@@ -38,6 +44,17 @@
             'fire': '#100803',
             'emerald': '#060e0a'
           };
+          const themeMetaMapHighContrast = {
+            'royal-blue': '#0f1424',
+            'royal': '#0f1424',
+            'cyber-blue': '#0f1424',
+            'ruby-red': '#1c1012',
+            'ruby': '#1c1012',
+            'carbon': '#1c1012',
+            'fire-orange': '#1a110a',
+            'fire': '#1a110a',
+            'emerald': '#0e1a14'
+          };
           const themeMetaMapMonochrome = {
             'royal-blue': '#0a0a0c',
             'royal': '#0a0a0c',
@@ -49,6 +66,7 @@
             'fire': '#0a0a0c',
             'emerald': '#0a0a0c'
           };
+          const monochromeHighContrastBg = '#141418';
           const themeCardIdMap = {
             'royal-blue': 'theme-card-royal',
             'royal': 'theme-card-royal',
@@ -69,8 +87,8 @@
           }
 
           const bg = isMonochrome
-            ? (themeMetaMapMonochrome[cachedTheme] || '#0a0a0c')
-            : (themeMetaMap[cachedTheme] || '#070913');
+            ? (isHighContrast ? monochromeHighContrastBg : (themeMetaMapMonochrome[cachedTheme] || '#0a0a0c'))
+            : (isHighContrast ? (themeMetaMapHighContrast[cachedTheme] || '#0f1424') : (themeMetaMap[cachedTheme] || '#070913'));
           document.documentElement.style.setProperty('--bg-space', bg);
           const meta = document.querySelector('meta[name="theme-color"]');
           if (meta) meta.setAttribute('content', bg);
@@ -88,6 +106,10 @@
             const monoCheck = document.getElementById('opt-monochromeCanvas');
             if (monoCheck) {
               monoCheck.checked = isMonochrome;
+            }
+            const contrastCheck = document.getElementById('opt-highContrast');
+            if (contrastCheck) {
+              contrastCheck.checked = isHighContrast;
             }
           };
           if (document.readyState !== 'loading') {

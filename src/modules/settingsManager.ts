@@ -2,7 +2,7 @@
 import { t, getLanguage, setLanguage, isolateLtr, applyTextDirection } from '../i18n/index';
 import { showNotification, showConfirmModal } from './appModal';
 import { getBasename, openFileInEditor } from './nativeWindow';
-import { applyMonochromeCanvas, applyTheme, switchTheme, applyUiZoom, clearPendingUiZoomSave } from './themeManager';
+import { applyMonochromeCanvas, applyHighContrast, applyTheme, switchTheme, applyUiZoom, clearPendingUiZoomSave } from './themeManager';
 import { initLanguageSelects } from '../languageSelect';
 import { invalidateModelStatusesCache } from './modelHub';
 import type { ProviderConfig } from './translationProviders';
@@ -1148,6 +1148,11 @@ export async function refreshSettings(): Promise<void> {
       : (typeof localStorage !== 'undefined' && localStorage.getItem('whisper_monochrome_canvas') === 'true');
     applyMonochromeCanvas(Boolean(isMonochrome), true, false);
 
+    const isHighContrast = (loaded && typeof loaded.highContrast === 'boolean')
+      ? loaded.highContrast
+      : (typeof localStorage !== 'undefined' && localStorage.getItem('whisper_high_contrast') === 'true');
+    applyHighContrast(Boolean(isHighContrast), true, false);
+
     const currentTheme = (loaded && loaded.theme) ? loaded.theme : 'royal-blue';
     applyTheme(currentTheme);
     try {
@@ -1277,6 +1282,9 @@ export function bindSettingsToDOM(): void {
           scheduleDeferredToggleSave(key, () => {
             if (key === 'monochromeCanvas') {
               applyMonochromeCanvas(chk.checked, true);
+            }
+            if (key === 'highContrast') {
+              applyHighContrast(chk.checked, true);
             }
             saveCurrentSettings();
             if (

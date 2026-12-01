@@ -195,10 +195,10 @@
   align-items: center;
   gap: 6px;
   font-weight: 500;
-  background: rgba(255, 255, 255, 0.035);
+  background: var(--surface-subtle, rgba(255, 255, 255, 0.035));
   padding: 3px 10px;
   border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.06));
 }
 
 .model-family-body {
@@ -215,7 +215,7 @@
   justify-content: flex-start;
   gap: 12px;
   padding-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.06));
   flex-wrap: wrap;
 }
 
@@ -226,8 +226,8 @@
   gap: 4px;
   max-width: 100%;
   box-sizing: border-box;
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--surface-subtle, rgba(255, 255, 255, 0.035));
+  border: 1px solid var(--border-control, rgba(255, 255, 255, 0.08));
   border-radius: 9px;
   padding: 3px;
   backdrop-filter: blur(8px);
