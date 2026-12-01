@@ -1146,17 +1146,19 @@ export async function refreshSettings(): Promise<void> {
     const isMonochrome = (loaded && typeof loaded.monochromeCanvas === 'boolean')
       ? loaded.monochromeCanvas
       : (typeof localStorage !== 'undefined' && localStorage.getItem('whisper_monochrome_canvas') === 'true');
-    applyMonochromeCanvas(Boolean(isMonochrome), true, false);
+    applyMonochromeCanvas(Boolean(isMonochrome), false, false);
 
     const isHighContrast = (loaded && typeof loaded.highContrast === 'boolean')
       ? loaded.highContrast
       : (typeof localStorage !== 'undefined' && localStorage.getItem('whisper_high_contrast') === 'true');
-    applyHighContrast(Boolean(isHighContrast), true, false);
+    applyHighContrast(Boolean(isHighContrast), false, false);
 
     const currentTheme = (loaded && loaded.theme) ? loaded.theme : 'royal-blue';
     applyTheme(currentTheme);
     try {
       if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('whisper_monochrome_canvas', isMonochrome ? 'true' : 'false');
+        localStorage.setItem('whisper_high_contrast', isHighContrast ? 'true' : 'false');
         localStorage.setItem('whisper_theme_cache', currentTheme);
       }
     } catch (_) {}

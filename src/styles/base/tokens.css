@@ -627,6 +627,19 @@ html {
   --bg-hover: #27272a;
 }
 
+#theme-wipe-overlay:not([data-contrast="high"]) {
+  --surface-faint: rgba(255, 255, 255, 0.01);
+  --surface-subtle: rgba(255, 255, 255, 0.03);
+  --surface-subtle-hover: rgba(255, 255, 255, 0.06);
+  --border-hairline: rgba(255, 255, 255, 0.06);
+  --border-control: rgba(255, 255, 255, 0.08);
+  --border-subtle: #27272a;
+  --border-focus: #3f3f46;
+  --text-primary: #fafafa;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+}
+
 /* ==========================================================================
    ELEVATED DARK HIGH CONTRAST ENGINE (ALL THEMES + MONOCHROME CANVAS)
    Lifts base surfaces above the 0-16 black-crush floor, widens surface-to-surface
@@ -637,6 +650,8 @@ html {
 :root[data-contrast="high"][data-theme="royal-blue"],
 :root[data-contrast="high"][data-theme="cyber-blue"],
 [data-contrast="high"],
+[data-contrast="high"][data-theme="royal-blue"],
+[data-contrast="high"][data-theme="cyber-blue"],
 #theme-wipe-overlay[data-contrast="high"],
 #theme-wipe-overlay[data-contrast="high"][data-theme="royal-blue"],
 #theme-wipe-overlay[data-contrast="high"][data-theme="cyber-blue"] {
@@ -679,6 +694,8 @@ html {
 
 :root[data-contrast="high"][data-theme="fire-orange"],
 :root[data-contrast="high"][data-theme="fire"],
+[data-contrast="high"][data-theme="fire-orange"],
+[data-contrast="high"][data-theme="fire"],
 #theme-wipe-overlay[data-contrast="high"][data-theme="fire-orange"],
 #theme-wipe-overlay[data-contrast="high"][data-theme="fire"] {
   --bg-space: #1a110a;
@@ -708,6 +725,9 @@ html {
 :root[data-contrast="high"][data-theme="ruby-red"],
 :root[data-contrast="high"][data-theme="ruby"],
 :root[data-contrast="high"][data-theme="carbon"],
+[data-contrast="high"][data-theme="ruby-red"],
+[data-contrast="high"][data-theme="ruby"],
+[data-contrast="high"][data-theme="carbon"],
 #theme-wipe-overlay[data-contrast="high"][data-theme="ruby-red"],
 #theme-wipe-overlay[data-contrast="high"][data-theme="ruby"],
 #theme-wipe-overlay[data-contrast="high"][data-theme="carbon"] {
@@ -736,6 +756,7 @@ html {
 }
 
 :root[data-contrast="high"][data-theme="emerald"],
+[data-contrast="high"][data-theme="emerald"],
 #theme-wipe-overlay[data-contrast="high"][data-theme="emerald"] {
   --bg-space: #0e1a14;
   --bg-deep: #13231b;
@@ -764,7 +785,9 @@ html {
 :root[data-contrast="high"][data-canvas="monochrome"],
 :root[data-contrast="high"][data-canvas="monochrome"][data-theme],
 [data-contrast="high"][data-canvas="monochrome"],
-#theme-wipe-overlay[data-contrast="high"][data-canvas="monochrome"] {
+[data-contrast="high"][data-canvas="monochrome"][data-theme],
+#theme-wipe-overlay[data-contrast="high"][data-canvas="monochrome"],
+#theme-wipe-overlay[data-contrast="high"][data-canvas="monochrome"][data-theme] {
   --bg-space: #141418;
   --bg-app: #141418;
   --bg-titlebar: rgba(24, 24, 29, 0.98);

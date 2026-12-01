@@ -1101,6 +1101,13 @@ describe('themeManager', () => {
       expect(contrastCheckbox.checked).toBe(false);
       expect(styles.has('--bg-space')).toBe(false);
       expect(metaTheme.setAttribute).toHaveBeenCalledWith('content', '#070913');
+
+      markDirtySpy.mockClear();
+      delete store['whisper_high_contrast'];
+      themeManager.applyHighContrast(true, false, false);
+      expect(attrs.get('data-contrast')).toBe('high');
+      expect(store['whisper_high_contrast']).toBeUndefined();
+      expect(markDirtySpy).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
     }

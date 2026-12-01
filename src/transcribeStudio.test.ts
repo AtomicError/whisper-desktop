@@ -1619,6 +1619,9 @@ describe('Enhanced Transcribe Studio Controls & Locale Coverage', () => {
     // Token & badge CSS integrity
     const tokensCss = readFileSync(resolve(process.cwd(), 'src/styles/base/tokens.css'), 'utf8');
     expect(tokensCss).not.toContain('--accent-primary: #3b82f6;');
+    expect(tokensCss).toContain('#theme-wipe-overlay:not([data-contrast="high"])');
+    const settingsCss = readFileSync(resolve(process.cwd(), 'src/styles/views/settings.css'), 'utf8');
+    expect(settingsCss).toContain(':root[data-contrast="high"] .switch input:focus-visible + .slider');
     const transcribeCss = readFileSync(resolve(process.cwd(), 'src/styles/views/transcribe.css'), 'utf8');
     expect(transcribeCss).toContain('.badge-skipped');
 

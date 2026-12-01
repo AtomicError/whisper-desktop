@@ -38,8 +38,8 @@
 }
 
 .filter-btn:hover:not(.active) {
-  border-color: rgba(255, 255, 255, 0.15) !important;
-  background: rgba(255, 255, 255, 0.02) !important;
+  border-color: var(--border-control, rgba(255, 255, 255, 0.15)) !important;
+  background: var(--surface-faint, rgba(255, 255, 255, 0.02)) !important;
   color: var(--color-text) !important;
 }
 
@@ -104,7 +104,7 @@
 }
 
 .log-nav-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08) !important;
+  background: var(--surface-subtle-hover, rgba(255, 255, 255, 0.08)) !important;
   color: #fff !important;
 }
 

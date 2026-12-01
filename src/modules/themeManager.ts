@@ -205,122 +205,99 @@ export function isHighContrastActive(): boolean {
   return document.documentElement.getAttribute('data-contrast') === 'high';
 }
 
-export function applyMonochromeCanvas(isMonochrome: boolean, persist = true, animated = true): void {
+interface RootDisplayModeSpec {
+  attrName: 'data-canvas' | 'data-contrast';
+  attrValue: 'monochrome' | 'high';
+  storageKey: 'whisper_monochrome_canvas' | 'whisper_high_contrast';
+  checkboxId: 'opt-monochromeCanvas' | 'opt-highContrast';
+  settingsKey: 'monochromeCanvas' | 'highContrast';
+}
+
+const MONOCHROME_CANVAS_SPEC: RootDisplayModeSpec = {
+  attrName: 'data-canvas',
+  attrValue: 'monochrome',
+  storageKey: 'whisper_monochrome_canvas',
+  checkboxId: 'opt-monochromeCanvas',
+  settingsKey: 'monochromeCanvas'
+};
+
+const HIGH_CONTRAST_SPEC: RootDisplayModeSpec = {
+  attrName: 'data-contrast',
+  attrValue: 'high',
+  storageKey: 'whisper_high_contrast',
+  checkboxId: 'opt-highContrast',
+  settingsKey: 'highContrast'
+};
+
+/**
+ * Applies a root display mode attribute (`data-canvas` or `data-contrast`),
+ * keeping localStorage, settings UI, `--bg-space`, and wipe transitions synchronized.
+ */
+function applyRootDisplayMode(
+  spec: RootDisplayModeSpec,
+  enabled: boolean,
+  persist: boolean,
+  animated: boolean
+): void {
   if (typeof document === 'undefined') return;
   cancelActiveThemeWipe();
+
   const root = document.documentElement;
-  const currentActive = isMonochromeCanvasActive();
+  const currentActive = root.getAttribute(spec.attrName) === spec.attrValue;
+  const prevCanvasAttr = isMonochromeCanvasActive() ? 'monochrome' : null;
+  const prevContrastAttr = isHighContrastActive() ? 'high' : null;
 
   const applyDomChanges = () => {
-    if (isMonochrome) {
-      root.setAttribute('data-canvas', 'monochrome');
+    if (enabled) {
+      root.setAttribute(spec.attrName, spec.attrValue);
     } else {
-      root.removeAttribute('data-canvas');
+      root.removeAttribute(spec.attrName);
     }
 
     if (persist) {
       try {
-        localStorage.setItem('whisper_monochrome_canvas', isMonochrome ? 'true' : 'false');
+        localStorage.setItem(spec.storageKey, enabled ? 'true' : 'false');
       } catch (_) {}
     }
 
-    const monoCheck = document.getElementById('opt-monochromeCanvas') as HTMLInputElement | null;
-    if (monoCheck && monoCheck.checked !== !!isMonochrome) {
-      monoCheck.checked = !!isMonochrome;
+    const checkbox = document.getElementById(spec.checkboxId) as HTMLInputElement | null;
+    if (checkbox && checkbox.checked !== !!enabled) {
+      checkbox.checked = !!enabled;
     }
 
     const config = resolveThemeConfig(getCurrentThemeId());
-    syncSpaceColorAndMeta(config, isMonochrome, isHighContrastActive());
+    syncSpaceColorAndMeta(config, isMonochromeCanvasActive(), isHighContrastActive());
 
     if ((window as any).settingsState) {
-      (window as any).settingsState.monochromeCanvas = isMonochrome;
+      (window as any).settingsState[spec.settingsKey] = enabled;
       if (persist && typeof (window as any).markSettingsDirty === 'function') {
         (window as any).markSettingsDirty();
       }
     }
   };
 
-  if (currentActive === isMonochrome) {
-    applyDomChanges();
-    return;
-  }
-
   const appContainer = document.getElementById('app-container');
-  if (!shouldAnimateThemeWipe(animated) || !appContainer) {
+  if (currentActive === enabled || !shouldAnimateThemeWipe(animated) || !appContainer) {
     applyDomChanges();
     return;
   }
 
   const config = resolveThemeConfig(getCurrentThemeId());
-  const oldCanvasAttr = currentActive ? 'monochrome' : null;
-  const oldContrastAttr = isHighContrastActive() ? 'high' : null;
-
   runThemeWipe(
     config.id,
-    oldCanvasAttr,
+    prevCanvasAttr,
     applyDomChanges,
     undefined,
-    oldContrastAttr
+    prevContrastAttr
   );
 }
 
+export function applyMonochromeCanvas(isMonochrome: boolean, persist = true, animated = true): void {
+  applyRootDisplayMode(MONOCHROME_CANVAS_SPEC, isMonochrome, persist, animated);
+}
+
 export function applyHighContrast(isHighContrast: boolean, persist = true, animated = true): void {
-  if (typeof document === 'undefined') return;
-  cancelActiveThemeWipe();
-  const root = document.documentElement;
-  const currentActive = isHighContrastActive();
-
-  const applyDomChanges = () => {
-    if (isHighContrast) {
-      root.setAttribute('data-contrast', 'high');
-    } else {
-      root.removeAttribute('data-contrast');
-    }
-
-    if (persist) {
-      try {
-        localStorage.setItem('whisper_high_contrast', isHighContrast ? 'true' : 'false');
-      } catch (_) {}
-    }
-
-    const contrastCheck = document.getElementById('opt-highContrast') as HTMLInputElement | null;
-    if (contrastCheck && contrastCheck.checked !== !!isHighContrast) {
-      contrastCheck.checked = !!isHighContrast;
-    }
-
-    const config = resolveThemeConfig(getCurrentThemeId());
-    syncSpaceColorAndMeta(config, isMonochromeCanvasActive(), isHighContrast);
-
-    if ((window as any).settingsState) {
-      (window as any).settingsState.highContrast = isHighContrast;
-      if (persist && typeof (window as any).markSettingsDirty === 'function') {
-        (window as any).markSettingsDirty();
-      }
-    }
-  };
-
-  if (currentActive === isHighContrast) {
-    applyDomChanges();
-    return;
-  }
-
-  const appContainer = document.getElementById('app-container');
-  if (!shouldAnimateThemeWipe(animated) || !appContainer) {
-    applyDomChanges();
-    return;
-  }
-
-  const config = resolveThemeConfig(getCurrentThemeId());
-  const oldCanvasAttr = isMonochromeCanvasActive() ? 'monochrome' : null;
-  const oldContrastAttr = currentActive ? 'high' : null;
-
-  runThemeWipe(
-    config.id,
-    oldCanvasAttr,
-    applyDomChanges,
-    undefined,
-    oldContrastAttr
-  );
+  applyRootDisplayMode(HIGH_CONTRAST_SPEC, isHighContrast, persist, animated);
 }
 
 export function applyTheme(themeName: string): void {

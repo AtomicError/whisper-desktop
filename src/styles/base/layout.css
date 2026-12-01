@@ -858,8 +858,8 @@ header {
 }
 
 .readonly-path-field:hover {
-  border-color: rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.02);
+  border-color: var(--border-control, rgba(255, 255, 255, 0.16));
+  background: var(--surface-faint, rgba(255, 255, 255, 0.02));
 }
 
 .readonly-path-field:focus-within {
@@ -1095,8 +1095,8 @@ header {
   opacity: 0.35;
   cursor: not-allowed;
   color: var(--color-text-dim) !important;
-  border-color: rgba(255, 255, 255, 0.06) !important;
-  background: rgba(255, 255, 255, 0.02) !important;
+  border-color: var(--border-hairline, rgba(255, 255, 255, 0.06)) !important;
+  background: var(--surface-faint, rgba(255, 255, 255, 0.02)) !important;
   filter: grayscale(1);
 }
 

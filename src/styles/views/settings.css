@@ -891,6 +891,22 @@
   border-color: var(--color-accent);
 }
 
+:root[data-contrast="high"] .slider {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+
+:root[data-contrast="high"] .switch:hover .slider,
+:root[data-contrast="high"] .setting-control:hover .slider {
+  border-color: var(--border-focus);
+  background-color: rgba(255, 255, 255, 0.22);
+}
+
+:root[data-contrast="high"] .switch input:focus-visible + .slider {
+  outline: 2px solid var(--color-sky);
+  outline-offset: 2px;
+  border-color: var(--color-sky);
+}
+
 input:checked + .slider {
   background-color: var(--color-accent);
   border-color: var(--color-accent);
