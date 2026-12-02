@@ -403,6 +403,7 @@ export async function loadMediaIntoCompanionPlayer(
   }
 
   const currentSeq = ++activeLoadSequence;
+  clearPendingMetadataSeek();
 
   // Clean up any previously registered streaming URL
   if (activeStreamUrl && invoke) {
@@ -726,6 +727,20 @@ export function pauseCompanionPlayer(): void {
   }
 }
 
+function clearPendingMetadataSeek(): void {
+  pendingSeekTargetSec = null;
+  pendingSeekShouldPlay = null;
+  if (
+    activeMetadataSeekVideoEl &&
+    activeMetadataSeekHandler &&
+    typeof activeMetadataSeekVideoEl.removeEventListener === 'function'
+  ) {
+    activeMetadataSeekVideoEl.removeEventListener('loadedmetadata', activeMetadataSeekHandler);
+  }
+  activeMetadataSeekVideoEl = null;
+  activeMetadataSeekHandler = null;
+}
+
 export function unloadCompanionPlayer(): void {
   activeLoadSequence++;
   activeMediaInfo = null;
@@ -740,17 +755,7 @@ export function unloadCompanionPlayer(): void {
   }
   isSeeking = false;
   isVideoSeeking = false;
-  pendingSeekTargetSec = null;
-  pendingSeekShouldPlay = null;
-  if (
-    activeMetadataSeekVideoEl &&
-    activeMetadataSeekHandler &&
-    typeof activeMetadataSeekVideoEl.removeEventListener === 'function'
-  ) {
-    activeMetadataSeekVideoEl.removeEventListener('loadedmetadata', activeMetadataSeekHandler);
-  }
-  activeMetadataSeekVideoEl = null;
-  activeMetadataSeekHandler = null;
+  clearPendingMetadataSeek();
   currentHighlightedLineId = null;
   explicitTargetLineId = null;
   lastRenderedSubtitleText = '';

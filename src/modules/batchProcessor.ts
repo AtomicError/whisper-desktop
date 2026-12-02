@@ -536,6 +536,10 @@ export function sortBatchQueue(criteria: string): void {
     return;
   }
 
+  if (transcriptViewer.hasPendingEdits()) {
+    void transcriptViewer.flushEdits();
+  }
+
   const selectedPath = activeBatchViewerIndex >= 0 && batchItems[activeBatchViewerIndex] ? batchItems[activeBatchViewerIndex].path : null;
 
   const zipped = batchItems.map((item, index) => ({
@@ -1056,10 +1060,8 @@ function cleanupBatchExtractionState(
   } catch (_) {}
 }
 
-export async function runBatchExtraction(): Promise<void> {
-  const win = getGlobal();
-  // Concurrency guard: Mutual exclusion with single-file pipeline without direct circular import
-  const isSingleTranscribing = Boolean(
+function isSinglePipelineBusy(win: any): boolean {
+  return Boolean(
     win && (
       win.isTranscribing ||
       (win.transcribePipeline && (
@@ -1068,6 +1070,12 @@ export async function runBatchExtraction(): Promise<void> {
       ))
     )
   );
+}
+
+export async function runBatchExtraction(): Promise<void> {
+  const win = getGlobal();
+  // Concurrency guard: Mutual exclusion with single-file pipeline without direct circular import
+  const isSingleTranscribing = isSinglePipelineBusy(win);
 
   if (isBatchExtracting || isPreflightingBatch || isSingleTranscribing) {
     if (typeof win.showNotification === 'function') {
@@ -1772,14 +1780,14 @@ export async function abortBatchExtraction(): Promise<void> {
 };
 
 export async function addBatchFiles(files: string[]): Promise<boolean> {
-  if (isBatchExtracting || isPreflightingBatch) return false;
+  const win = getGlobal();
+  if (isBatchExtracting || isPreflightingBatch || isSinglePipelineBusy(win)) return false;
   const rawList = Array.isArray(files)
     ? files.map(f => (typeof f === 'string' ? f.trim() : '')).filter(f => f.length > 0)
     : [];
   if (rawList.length === 0) return false;
 
   const uniqueFiles = Array.from(new Set(rawList));
-  const win = getGlobal();
 
   // Case 1: Already in batch mode with items in queue -> append new files
   if (isBatchMode && batchItems.length > 0) {

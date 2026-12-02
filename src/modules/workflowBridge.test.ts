@@ -25,6 +25,7 @@ import {
   updateTranscriptLineText,
   serializeTranscriptLinesForFile
 } from './transcriptViewer';
+import { batchProcessor } from './batchProcessor';
 
 class MockElement {
   public tagName: string;
@@ -704,6 +705,51 @@ describe('workflowBridge module', () => {
 
       expect(mockLoadSub).toHaveBeenCalledWith('/output/missing.srt');
       expect(mockSetCompanion).not.toHaveBeenCalled();
+    });
+
+    it('keeps run buttons disabled in updateTranscribeActionButtons while single or batch preflight is active', () => {
+      const btnRun = new MockElement('BUTTON');
+      btnRun.id = 'btn-run-transcribe';
+      const btnBatch = new MockElement('BUTTON');
+      btnBatch.id = 'btn-run-batch';
+      domMap.set(btnRun.id, btnRun);
+      domMap.set(btnBatch.id, btnBatch);
+
+      const prevSelected = (globalThis as any).window.selectedMediaFile;
+      const prevPipeline = (globalThis as any).window.transcribePipeline;
+      const prevGetPreflightBatch = batchProcessor.getIsPreflighting;
+      const prevGetItems = batchProcessor.getItems;
+
+      try {
+        (globalThis as any).window.selectedMediaFile = '/media/clip.mp4';
+        (globalThis as any).window.transcribePipeline = {
+          getIsTranscribing: () => false,
+          getIsPreflighting: () => true
+        };
+        batchProcessor.getItems = () => [{ path: '/media/b1.mp4', name: 'b1.mp4', status: 'pending' }] as any;
+        batchProcessor.getIsPreflighting = () => true;
+
+        updateTranscribeActionButtons(false);
+
+        expect(btnRun.disabled).toBe(true);
+        expect(btnBatch.disabled).toBe(true);
+
+        (globalThis as any).window.transcribePipeline = {
+          getIsTranscribing: () => false,
+          getIsPreflighting: () => false
+        };
+        batchProcessor.getIsPreflighting = () => false;
+
+        updateTranscribeActionButtons(false);
+
+        expect(btnRun.disabled).toBe(false);
+        expect(btnBatch.disabled).toBe(false);
+      } finally {
+        (globalThis as any).window.selectedMediaFile = prevSelected;
+        (globalThis as any).window.transcribePipeline = prevPipeline;
+        batchProcessor.getIsPreflighting = prevGetPreflightBatch;
+        batchProcessor.getItems = prevGetItems;
+      }
     });
   });
 });

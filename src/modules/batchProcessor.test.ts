@@ -1842,5 +1842,50 @@ describe('batchProcessor module', () => {
         (globalThis as any).document = prevDoc;
       }
     });
+
+    it('blocks addBatchFiles while single transcription or preflight is active, and flushes edits on sortBatchQueue', async () => {
+      const prevPipeline = (window as any).transcribePipeline;
+      const prevIsTranscribing = (window as any).isTranscribing;
+      const prevHasPending = transcriptViewer.hasPendingEdits;
+      const prevFlush = transcriptViewer.flushEdits;
+
+      try {
+        (window as any).isTranscribing = false;
+        (window as any).transcribePipeline = {
+          getIsTranscribing: () => false,
+          getIsPreflighting: () => true
+        };
+        expect(await addBatchFiles(['/media/one.mp4', '/media/two.mp4'])).toBe(false);
+        expect(batchProcessor.getItems()).toEqual([]);
+
+        (window as any).transcribePipeline = {
+          getIsTranscribing: () => true,
+          getIsPreflighting: () => false
+        };
+        expect(await addBatchFiles(['/media/one.mp4', '/media/two.mp4'])).toBe(false);
+        expect(batchProcessor.getItems()).toEqual([]);
+
+        (window as any).transcribePipeline = prevPipeline;
+        batchProcessor.setIsBatchMode(true);
+        batchProcessor.setItems([
+          { path: '/media/z.mp4', name: 'z.mp4', durationSec: 20, status: 'pending' },
+          { path: '/media/a.mp4', name: 'a.mp4', durationSec: 5, status: 'pending' }
+        ]);
+
+        let flushed = false;
+        transcriptViewer.hasPendingEdits = () => true;
+        transcriptViewer.flushEdits = async () => { flushed = true; };
+
+        batchProcessor.sortQueue('name-asc');
+        expect(flushed).toBe(true);
+        expect(batchProcessor.getItems().map((i) => i.name)).toEqual(['a.mp4', 'z.mp4']);
+      } finally {
+        transcriptViewer.hasPendingEdits = prevHasPending;
+        transcriptViewer.flushEdits = prevFlush;
+        clearBatchQueue();
+        (window as any).transcribePipeline = prevPipeline;
+        (window as any).isTranscribing = prevIsTranscribing;
+      }
+    });
   });
 });

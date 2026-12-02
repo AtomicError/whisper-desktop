@@ -4405,7 +4405,7 @@ describe('Modern Confidence Proofreading Workflow (Threshold, Review Bar, Filter
     expect(cssSource).toMatch(/\.transcript-word\.confidence-word-focused:focus-visible\s*\{[^}]*outline:\s*2px solid transparent;/);
   });
 
-  it('applies latest pre-metadata seek intent and detaches loadedmetadata listener on unloadCompanionPlayer', () => {
+  it('applies latest pre-metadata seek intent and detaches loadedmetadata listener on unloadCompanionPlayer', async () => {
     const videoEl = registerMockEl('companion-media-element', 'VIDEO') as any;
     const listeners = new Map<string, Set<() => void>>();
     videoEl.readyState = 0;
@@ -4453,6 +4453,102 @@ describe('Modern Confidence Proofreading Workflow (Threshold, Review Bar, Filter
     Array.from(listeners.get('loadedmetadata') || []).forEach((fn) => fn());
     expect(videoEl.currentTime).toBe(0);
     expect(playCount).toBe(0);
+
+    // Loading a new media file directly (without unloadCompanionPlayer) must also clear pending pre-metadata seeks
+    seekCompanionPlayer(22000, true);
+    expect(listeners.get('loadedmetadata')?.size).toBe(1);
+    await loadMediaIntoCompanionPlayer('/media/next-batch-item.mp4', false, 60);
+    expect(listeners.get('loadedmetadata')?.size).toBe(0);
+    Array.from(listeners.get('loadedmetadata') || []).forEach((fn) => fn());
+    expect(videoEl.currentTime).toBe(0);
+    expect(playCount).toBe(0);
+    unloadCompanionPlayer();
+  });
+
+  it('does not resurrect stale snapshot when an older save fails while a newer flush is queued and succeeds', async () => {
+    const prevTauri = (window as any).__TAURI__;
+    const prevNotify = (window as any).showNotification;
+    const prevSubtitlePath = (window as any).lastTranscribedSubtitlePath;
+    const prevOutputFiles = (window as any).lastTranscribedOutputFiles;
+    const prevBatchMode = (window as any).isBatchMode;
+    try {
+      await flushPendingTranscriptEdits();
+
+      const writtenContents: string[] = [];
+      let rejectFirstWrite!: (err: Error) => void;
+      let resolveSecondWrite!: () => void;
+      let writeCall = 0;
+      (window as any).__TAURI__ = {
+        core: {
+          invoke: vi.fn((cmd: string, args: any) => {
+            if (cmd === 'write_text_file_content') {
+              writeCall++;
+              if (writeCall === 1) {
+                return new Promise<void>((_resolve, reject) => {
+                  rejectFirstWrite = reject;
+                });
+              }
+              writtenContents.push(args.content);
+              if (writeCall === 2) {
+                return new Promise<void>((resolve) => {
+                  resolveSecondWrite = resolve;
+                });
+              }
+              return Promise.resolve();
+            }
+            return Promise.resolve(null);
+          })
+        }
+      };
+
+      const notifications: Array<{ msg: string; type: string }> = [];
+      (window as any).showNotification = (msg: string, type: string) => {
+        notifications.push({ msg, type });
+      };
+
+      (window as any).isBatchMode = false;
+      (window as any).lastTranscribedSubtitlePath = '/tmp/gen-race.srt';
+      (window as any).lastTranscribedOutputFiles = [{ path: '/tmp/gen-race.srt', type: 'subtitle' }];
+      transcriptViewer.lines = [
+        { id: 0, timeRange: '[00:00:00.000 --> 00:00:02.000]', text: 'Initial' }
+      ];
+
+      // 1. Start flush P1 for Edit 1
+      updateTranscriptLineText(0, 'Edit 1');
+      const flush1 = flushPendingTranscriptEdits();
+      await Promise.resolve();
+      expect(writeCall).toBe(1);
+
+      // 2. While P1 is in flight, make Edit 2 and queue flush P2
+      updateTranscriptLineText(0, 'Edit 2');
+      const flush2 = flushPendingTranscriptEdits();
+      await Promise.resolve();
+
+      // 3. Fail P1 and allow P2 to write Edit 2 and succeed
+      rejectFirstWrite(new Error('Transient write error'));
+      await flush1;
+      for (let i = 0; i < 8; i++) {
+        await Promise.resolve();
+      }
+      expect(writeCall).toBe(2);
+      resolveSecondWrite();
+      await flush2;
+
+      // 4. Dirty flag must be clear and a subsequent flush must NOT overwrite Edit 2 with stale Edit 1
+      expect(hasPendingTranscriptEdits()).toBe(false);
+      expect(notifications.some((n) => n.type === 'error')).toBe(true);
+      await flushPendingTranscriptEdits();
+      expect(writeCall).toBe(2);
+      expect(writtenContents).toHaveLength(1);
+      expect(writtenContents[0]).toContain('Edit 2');
+    } finally {
+      transcriptViewer.lines = [];
+      (window as any).__TAURI__ = prevTauri;
+      (window as any).showNotification = prevNotify;
+      (window as any).lastTranscribedSubtitlePath = prevSubtitlePath;
+      (window as any).lastTranscribedOutputFiles = prevOutputFiles;
+      (window as any).isBatchMode = prevBatchMode;
+    }
   });
 
   it('keeps inFlightSavePromise intact across overlapping debounced save and flush, and notifies on write failure', async () => {

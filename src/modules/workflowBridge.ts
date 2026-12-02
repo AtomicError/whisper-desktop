@@ -402,9 +402,16 @@ export function updateTranscribeActionButtons(isTranscribingParam?: boolean): vo
   const hasSingleMedia = Boolean(win.selectedMediaFile || win.wavPathForTranscription);
   const hasBatchMedia = Array.isArray(batchProcessor.getItems()) && batchProcessor.getItems().length > 0;
   const isBatchExtracting = batchProcessor.getIsExtracting();
+  const isPreflightingBatch =
+    typeof batchProcessor.getIsPreflighting === 'function' && batchProcessor.getIsPreflighting();
+  const isPreflightingSingle = Boolean(
+    win.transcribePipeline &&
+    typeof win.transcribePipeline.getIsPreflighting === 'function' &&
+    win.transcribePipeline.getIsPreflighting()
+  );
 
   if (btnRun) {
-    const canRun = !isTranscribing && hasSingleMedia;
+    const canRun = !isTranscribing && !isPreflightingSingle && hasSingleMedia;
     btnRun.disabled = !canRun;
     const isScramblingRun = Boolean(btnRunSpan?.classList?.contains('text-scrambling'));
     if (isTranscribing) {
@@ -439,7 +446,7 @@ export function updateTranscribeActionButtons(isTranscribingParam?: boolean): vo
   }
 
   if (btnBatch) {
-    const canRunBatch = !isBatchExtracting && hasBatchMedia;
+    const canRunBatch = !isBatchExtracting && !isPreflightingBatch && hasBatchMedia;
     btnBatch.disabled = !canRunBatch;
     const isScramblingBatch = Boolean(btnBatchSpan?.classList?.contains('text-scrambling'));
     if (isBatchExtracting) {

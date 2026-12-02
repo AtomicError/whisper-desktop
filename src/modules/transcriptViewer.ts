@@ -40,6 +40,7 @@ let transcriptSaveTimer: ReturnType<typeof setTimeout> | null = null;
 let inFlightSavePromise: Promise<void> | null = null;
 let pendingTranscriptTargetFiles: string[] | null = null;
 let pendingTranscriptSnapshotLines: TranscriptLine[] | null = null;
+let transcriptSaveGeneration = 0;
 let confidenceHighlightingActive = false;
 let confidenceThresholdPercent = CONFIDENCE_THRESHOLD_DEFAULT;
 let confidenceLowOnlyFilter = false;
@@ -1088,16 +1089,34 @@ async function writeTranscriptSnapshotToDisk(
   return anySuccess || errorCount === 0;
 }
 
+function resetPendingTranscriptSync(): void {
+  if (transcriptSaveTimer !== null) {
+    clearTimeout(transcriptSaveTimer);
+    transcriptSaveTimer = null;
+  }
+  transcriptDirty = false;
+  pendingTranscriptTargetFiles = null;
+  pendingTranscriptSnapshotLines = null;
+  transcriptSaveGeneration++;
+}
+
 function handleTranscriptSaveOutcome(
   saved: boolean,
   targetFiles: string[],
-  linesSnapshot: TranscriptLine[]
+  linesSnapshot: TranscriptLine[],
+  saveGeneration: number
 ): void {
   if (saved) return;
 
-  // Preserve pending dirty state only if the same target files are still active so we
-  // never overwrite a newly switched transcript or resurrect stale state after reset.
-  if (transcriptLines.length > 0 && !pendingTranscriptTargetFiles && !pendingTranscriptSnapshotLines) {
+  // Preserve pending dirty state only if no newer edit/save/reset has superseded this
+  // write and the same target files are still active, so a failed older write never
+  // overwrites newer edits or resurrects stale state after reset.
+  if (
+    saveGeneration === transcriptSaveGeneration &&
+    transcriptLines.length > 0 &&
+    !pendingTranscriptTargetFiles &&
+    !pendingTranscriptSnapshotLines
+  ) {
     const activeTargets = collectActiveTranscriptTargetFiles();
     const sameTargets =
       activeTargets.length === targetFiles.length &&
@@ -1128,6 +1147,7 @@ export async function persistTranscriptLinesToDisk(): Promise<void> {
     transcriptDirty = false;
     pendingTranscriptTargetFiles = null;
     pendingTranscriptSnapshotLines = null;
+    transcriptSaveGeneration++;
     return;
   }
 
@@ -1141,17 +1161,19 @@ export async function persistTranscriptLinesToDisk(): Promise<void> {
   pendingTranscriptTargetFiles = null;
   pendingTranscriptSnapshotLines = null;
   transcriptDirty = false;
+  const saveGeneration = ++transcriptSaveGeneration;
 
   if (targetFiles.length === 0) {
     return;
   }
 
   const saved = await writeTranscriptSnapshotToDisk(targetFiles, linesSnapshot);
-  handleTranscriptSaveOutcome(saved, targetFiles, linesSnapshot);
+  handleTranscriptSaveOutcome(saved, targetFiles, linesSnapshot, saveGeneration);
 }
 
 function scheduleTranscriptDiskSync(): void {
   transcriptDirty = true;
+  transcriptSaveGeneration++;
   if (!pendingTranscriptTargetFiles) {
     const currentTargets = collectActiveTranscriptTargetFiles();
     if (currentTargets.length > 0) {
@@ -1195,6 +1217,7 @@ export async function flushPendingTranscriptEdits(): Promise<void> {
   // caller that resets transcriptLines right after starting flushEdits() never drops them.
   let capturedTargets: string[] | null = null;
   let capturedSnapshot: TranscriptLine[] | null = null;
+  let capturedGeneration = 0;
   if (transcriptDirty) {
     capturedTargets = (pendingTranscriptTargetFiles && pendingTranscriptTargetFiles.length > 0)
       ? pendingTranscriptTargetFiles
@@ -1205,6 +1228,7 @@ export async function flushPendingTranscriptEdits(): Promise<void> {
     pendingTranscriptTargetFiles = null;
     pendingTranscriptSnapshotLines = null;
     transcriptDirty = false;
+    capturedGeneration = ++transcriptSaveGeneration;
   }
 
   const runFlush = async () => {
@@ -1215,7 +1239,7 @@ export async function flushPendingTranscriptEdits(): Promise<void> {
     }
     if (capturedTargets && capturedTargets.length > 0 && capturedSnapshot) {
       const saved = await writeTranscriptSnapshotToDisk(capturedTargets, capturedSnapshot);
-      handleTranscriptSaveOutcome(saved, capturedTargets, capturedSnapshot);
+      handleTranscriptSaveOutcome(saved, capturedTargets, capturedSnapshot, capturedGeneration);
     } else if (transcriptDirty) {
       await persistTranscriptLinesToDisk();
     }
@@ -2513,11 +2537,7 @@ export function parseAndApplyTranscriptContent(text: string, ext: string, should
 
     const applyParsedIfRender = (lines: TranscriptLine[]): TranscriptLine[] => {
     if (shouldRender) {
-      if (transcriptSaveTimer !== null) {
-        clearTimeout(transcriptSaveTimer);
-        transcriptSaveTimer = null;
-      }
-      transcriptDirty = false;
+      resetPendingTranscriptSync();
       transcriptLines = lines;
       reviewedSegmentIdsInSession.clear();
       activeConfidenceJumpIndex = -1;
@@ -2858,11 +2878,7 @@ export function getTranscriptLines(): TranscriptLine[] {
 }
 
 export function clearTranscriptLines(): void {
-  if (transcriptSaveTimer !== null) {
-    clearTimeout(transcriptSaveTimer);
-    transcriptSaveTimer = null;
-  }
-  transcriptDirty = false;
+  resetPendingTranscriptSync();
   transcriptLines = [];
   reviewedSegmentIdsInSession.clear();
   activeConfidenceJumpIndex = -1;
@@ -3033,11 +3049,7 @@ if (typeof window !== 'undefined') {
 export const transcriptViewer = {
   get lines() { return transcriptLines; },
   set lines(val: TranscriptLine[]) {
-    if (transcriptSaveTimer !== null) {
-      clearTimeout(transcriptSaveTimer);
-      transcriptSaveTimer = null;
-    }
-    transcriptDirty = false;
+    resetPendingTranscriptSync();
     transcriptLines = val;
     reviewedSegmentIdsInSession.clear();
     activeConfidenceJumpIndex = -1;
