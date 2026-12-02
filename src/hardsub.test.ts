@@ -1585,7 +1585,7 @@ describe('hardsub output directory management', () => {
       (internal as any).updateFfmpegCommandPreview();
       expect(tabViewExport.classList.contains('has-scroll-below')).toBe(true);
 
-      // Unified Export frame contract: transparent outer frame preserving var(--bg-card) on inner cards & footer, isolated scroll compositing, no white border on scroll cue
+      // Unified Export frame contract: transparent outer frame preserving var(--bg-card) on inner cards & footer, unclipped smooth scroll cue, no nested translateZ(0) jitter layers
       const exportTabTag = html.match(/<div[^>]*id="hardsub-tab-view-export"[^>]*>/)?.[0] ?? '';
       const actionDeckTag = html.match(/<div[^>]*id="hardsub-action-deck"[^>]*>/)?.[0] ?? '';
       expect(exportTabTag).not.toContain('glass-card');
@@ -1595,16 +1595,20 @@ describe('hardsub output directory management', () => {
       const hardsubCss = loadSourceFile('styles/views/hardsub.css');
       const exportTabRule = hardsubCss.match(/\.hardsub-export-tab\s*\{[^}]*\}/)?.[0] ?? '';
       expect(exportTabRule).toContain('background: transparent');
+      expect(exportTabRule).not.toContain('transform: translateZ(0)');
       const exportCardRule = hardsubCss.match(/\.hardsub-export-card\s*\{[^}]*\}/)?.[0] ?? '';
       expect(exportCardRule).toContain('background: var(--bg-card)');
       const actionDeckRule = hardsubCss.match(/\.hardsub-action-deck\s*\{[^}]*\}/)?.[0] ?? '';
       expect(actionDeckRule).toContain('background: var(--bg-card)');
+      expect(actionDeckRule).toContain('transition: border-color 0.2s ease, box-shadow 0.2s ease');
+      expect(actionDeckRule).not.toContain('contain:');
+      expect(actionDeckRule).not.toContain('transform: translateZ(0)');
       const scrollCueRule = hardsubCss.match(/\.hardsub-export-tab\.has-scroll-below\s+\.hardsub-action-deck\s*\{[^}]*\}/)?.[0] ?? '';
       expect(scrollCueRule).not.toContain('border-color');
       const exportScrollRule = hardsubCss.match(/\.hardsub-export-scroll\s*\{[^}]*\}/)?.[0] ?? '';
       expect(exportScrollRule).toContain('overscroll-behavior: contain');
-      expect(exportScrollRule).toContain('contain: layout paint');
-      expect(exportScrollRule).toContain('will-change: scroll-position');
+      expect(exportScrollRule).not.toContain('transform: translateZ(0)');
+      expect(exportScrollRule).not.toContain('contain:');
     });
 
     it('preserves completed auto-scroll on #panel-hardsub when hardsub-status event precedes command resolution', async () => {
@@ -1627,12 +1631,20 @@ describe('hardsub output directory management', () => {
         clientHeight: number;
         scrollTop: number;
         scrollTo: ReturnType<typeof vi.fn>;
+        getBoundingClientRect: ReturnType<typeof vi.fn>;
       };
-      panelHardsub.scrollHeight = 900;
+      panelHardsub.scrollHeight = 1400;
       panelHardsub.clientHeight = 700;
       panelHardsub.scrollTop = 100;
       panelHardsub.scrollTo = vi.fn();
+      panelHardsub.getBoundingClientRect = vi.fn(() => ({ top: 0, bottom: 700 }));
       doc.elements.set('panel-hardsub', panelHardsub);
+
+      const actionDeck = new Control() as Control & {
+        getBoundingClientRect: ReturnType<typeof vi.fn>;
+      };
+      actionDeck.getBoundingClientRect = vi.fn(() => ({ top: 640, bottom: 748 }));
+      (internal as any).actionDeck = actionDeck;
 
       (internal as any).currentStudioTab = 'export';
       (internal as any).subtitlePathInput = { value: '/sub.srt' };
@@ -1657,15 +1669,27 @@ describe('hardsub output directory management', () => {
       await (internal as any).startHardsub();
       vi.advanceTimersByTime(20);
       expect(panelHardsub.scrollTo).toHaveBeenCalledTimes(1);
-      expect(panelHardsub.scrollTo).toHaveBeenCalledWith({ top: 900, behavior: 'smooth' });
+      expect(panelHardsub.scrollTo).toHaveBeenCalledWith({ top: 160, behavior: 'smooth' });
 
-      // Respects prefers-reduced-motion: reduce on subsequent completion
+      // Respects prefers-reduced-motion: reduce on subsequent completion and preserves completedScrollFrame across tab switch
       panelHardsub.scrollTo.mockClear();
       (window as any).matchMedia = vi.fn(() => ({ matches: true }));
+      const editorTabBtn = new Control();
+      const styleTabBtn = new Control();
+      const exportTabBtn = new Control();
+      (internal as any).tabBtnEditor = editorTabBtn;
+      (internal as any).tabBtnStyle = styleTabBtn;
+      (internal as any).tabBtnExport = exportTabBtn;
+      (internal as any).tabViewEditor = new Control();
+      (internal as any).tabViewStyle = new Control();
+      (internal as any).tabViewExport = new Control();
+      (internal as any).setupStudioTabEvents();
+      (internal as any).currentStudioTab = 'editor';
       await (internal as any).startHardsub();
+      exportTabBtn.dispatchEvent(new Event('click'));
       vi.advanceTimersByTime(20);
       expect(panelHardsub.scrollTo).toHaveBeenCalledTimes(1);
-      expect(panelHardsub.scrollTo).toHaveBeenCalledWith({ top: 900, behavior: 'auto' });
+      expect(panelHardsub.scrollTo).toHaveBeenCalledWith({ top: 160, behavior: 'auto' });
     });
 
     it('transitions end-to-end through startHardsub completion and resets to idle if a re-export fails', async () => {

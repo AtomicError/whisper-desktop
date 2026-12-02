@@ -963,8 +963,10 @@ export class HardsubController {
   private tabViewStyle: HTMLElement | null = null;
   private tabViewExport: HTMLElement | null = null;
   private exportScrollContainer: HTMLElement | null = null;
+  private actionDeck: HTMLElement | null = null;
   private exportScrollCueFrame: number | null = null;
   private exportScrollEventFrame: number | null = null;
+  private completedScrollFrame: number | null = null;
   private pendingCompletedScroll: boolean = false;
   private currentStudioTab: 'editor' | 'style' | 'export' = 'editor';
 
@@ -1214,6 +1216,10 @@ export class HardsubController {
     if (this.exportScrollEventFrame !== null) {
       cancelAnimationFrame(this.exportScrollEventFrame);
       this.exportScrollEventFrame = null;
+    }
+    if (this.completedScrollFrame !== null) {
+      cancelAnimationFrame(this.completedScrollFrame);
+      this.completedScrollFrame = null;
     }
     this.pendingCompletedScroll = false;
     if (this.resizeDebounceTimer !== null) {
@@ -1636,6 +1642,7 @@ export class HardsubController {
     this.tabViewStyle = document.getElementById('hardsub-tab-view-style');
     this.tabViewExport = document.getElementById('hardsub-tab-view-export');
     this.exportScrollContainer = document.getElementById('hardsub-export-scroll');
+    this.actionDeck = document.getElementById('hardsub-action-deck');
 
     // Subtitle Editor Block List
     this.searchInput = document.getElementById('hardsub-search-input') as HTMLInputElement;
@@ -6228,6 +6235,10 @@ export class HardsubController {
     const wasCompleted = actionsBar?.getAttribute?.('data-export-state') === 'completed';
     if (!isCompleted) {
       this.pendingCompletedScroll = false;
+      if (this.completedScrollFrame !== null) {
+        cancelAnimationFrame(this.completedScrollFrame);
+        this.completedScrollFrame = null;
+      }
     } else if (!wasCompleted) {
       // Preserve across a same-frame follow-up updateEncodingUIState(false) (e.g. hardsub-status then finally).
       this.pendingCompletedScroll = true;
@@ -6352,34 +6363,57 @@ export class HardsubController {
       }
       this.exportScrollCueFrame = requestAnimationFrame(() => {
         this.exportScrollCueFrame = null;
-        const shouldScrollOnComplete = this.pendingCompletedScroll;
-        this.pendingCompletedScroll = false;
-        if (this.disposed) return;
-        this.updateExportScrollCue();
-        if (shouldScrollOnComplete && this.isExportCompletedState(this.isEncoding) && this.currentStudioTab === 'export') {
-          const panelHardsub = this.panelHardsub ?? document.getElementById('panel-hardsub');
-          if (
-            panelHardsub &&
-            typeof panelHardsub.scrollHeight === 'number' &&
-            typeof panelHardsub.clientHeight === 'number' &&
-            panelHardsub.scrollHeight > panelHardsub.clientHeight + 2
-          ) {
-            const remaining = panelHardsub.scrollHeight - panelHardsub.clientHeight - (panelHardsub.scrollTop || 0);
-            if (remaining <= 160) {
-              const prefersReduced =
-                typeof window !== 'undefined' &&
-                typeof window.matchMedia === 'function' &&
-                window.matchMedia('(prefers-reduced-motion: reduce)')?.matches;
-              panelHardsub.scrollTo?.({
-                top: panelHardsub.scrollHeight,
-                behavior: prefersReduced ? 'auto' : 'smooth',
-              });
-            }
-          }
-        }
+        if (!this.disposed) this.updateExportScrollCue();
       });
+
+      if (this.pendingCompletedScroll) {
+        if (this.completedScrollFrame !== null) {
+          cancelAnimationFrame(this.completedScrollFrame);
+        }
+        this.completedScrollFrame = requestAnimationFrame(() => {
+          this.completedScrollFrame = null;
+          const shouldScrollOnComplete = this.pendingCompletedScroll;
+          this.pendingCompletedScroll = false;
+          if (!this.disposed && shouldScrollOnComplete) {
+            this.scrollCompletedDeckIntoViewIfNeeded();
+          }
+        });
+      }
     } else {
       this.pendingCompletedScroll = false;
+    }
+  }
+
+  private scrollCompletedDeckIntoViewIfNeeded(): void {
+    if (!this.isExportCompletedState(this.isEncoding) || this.currentStudioTab !== 'export') return;
+    const panelHardsub = this.panelHardsub ?? document.getElementById('panel-hardsub');
+    const actionDeck = this.actionDeck ?? document.getElementById('hardsub-action-deck');
+    if (
+      !panelHardsub ||
+      !actionDeck ||
+      typeof panelHardsub.scrollHeight !== 'number' ||
+      typeof panelHardsub.clientHeight !== 'number' ||
+      panelHardsub.scrollHeight <= panelHardsub.clientHeight + 2 ||
+      typeof panelHardsub.getBoundingClientRect !== 'function' ||
+      typeof actionDeck.getBoundingClientRect !== 'function'
+    ) {
+      return;
+    }
+    const panelRect = panelHardsub.getBoundingClientRect();
+    const deckRect = actionDeck.getBoundingClientRect();
+    const overflowBottom = deckRect.bottom - panelRect.bottom;
+    // Only adjust in stacked layout when the newly expanded 2-row deck was near/in view and clipped below the fold.
+    if (overflowBottom > 2 && deckRect.top <= panelRect.bottom + 160) {
+      const maxScrollTop = Math.max(0, panelHardsub.scrollHeight - panelHardsub.clientHeight);
+      const targetTop = Math.min(maxScrollTop, Math.max(0, (panelHardsub.scrollTop || 0) + Math.ceil(overflowBottom) + 12));
+      const prefersReduced =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)')?.matches;
+      panelHardsub.scrollTo?.({
+        top: targetTop,
+        behavior: prefersReduced ? 'auto' : 'smooth',
+      });
     }
   }
 

@@ -87,7 +87,6 @@
   border-radius: 14px;
   box-shadow: var(--shadow-glass);
   box-sizing: border-box;
-  transform: translateZ(0);
 }
 
 .hardsub-export-scroll {
@@ -99,13 +98,10 @@
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
-  contain: layout paint;
-  will-change: scroll-position;
-  transform: translateZ(0);
   scrollbar-gutter: stable;
   padding-block: 16px;
   padding-inline-start: 16px;
-  padding-inline-end: 8px;
+  padding-inline-end: 12px;
   box-sizing: border-box;
 }
 
@@ -135,9 +131,7 @@
   border-radius: 0;
   position: relative;
   z-index: 2;
-  contain: layout paint style;
-  transform: translateZ(0);
-  backface-visibility: hidden;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .hardsub-export-tab.has-scroll-below .hardsub-action-deck {
@@ -831,20 +825,15 @@ body.rtl .transcribe-linear-fill,
   }
   .hardsub-export-tab {
     overflow: hidden !important;
-    transform: none !important;
   }
   .hardsub-export-scroll {
     flex: none !important;
     overflow: visible !important;
-    contain: none !important;
-    will-change: auto !important;
-    transform: none !important;
     scrollbar-gutter: auto !important;
     padding: 16px !important;
   }
-  .hardsub-action-deck {
-    contain: none !important;
-    transform: none !important;
+  .hardsub-export-tab.has-scroll-below .hardsub-action-deck {
+    box-shadow: none;
   }
   .hardsub-subtitle-viewport,
   #hardsub-subtitle-list {
