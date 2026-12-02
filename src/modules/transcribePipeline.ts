@@ -149,6 +149,21 @@ export function getIsTranscribing(): boolean {
   return isTranscribing;
 }
 
+export function getIsPreflightingTranscription(): boolean {
+  return isPreflightingTranscription;
+}
+
+function isBatchBusy(): boolean {
+  return Boolean(
+    batchProcessor.getIsExtracting() ||
+    (typeof (batchProcessor as any).getIsPreflighting === 'function' && (batchProcessor as any).getIsPreflighting())
+  );
+}
+
+function isSingleOrBatchBusy(): boolean {
+  return getIsTranscribing() || isPreflightingTranscription || isBatchBusy();
+}
+
 export function setIsTranscribing(val: boolean): void {
   isTranscribing = Boolean(val);
   if (!isTranscribing) {
@@ -227,9 +242,9 @@ export function setWizardStepCompleted(stepNum: number, isCompleted: boolean): v
 // ----------------- Media File Selection & Reset -----------------
 export function clearSingleMediaFile(): void {
   if (typeof document === 'undefined') return;
-  if (getIsTranscribing() || isPreflightingTranscription || batchProcessor.getIsExtracting()) {
+  if (isSingleOrBatchBusy()) {
     showNotification(
-      batchProcessor.getIsExtracting()
+      isBatchBusy()
         ? t('toasts.batchActiveSelectBlocked')
         : t('toasts.taskRunningWarning'),
       "info"
@@ -555,9 +570,9 @@ async function selectSingleMediaFile(filePath: string, hadPriorMedia: boolean): 
 }
 
 export async function browseMediaFile(): Promise<void> {
-  if (batchProcessor.getIsExtracting() || getIsTranscribing()) {
+  if (isSingleOrBatchBusy()) {
     showNotification(
-      batchProcessor.getIsExtracting()
+      isBatchBusy()
         ? t('toasts.batchActiveSelectBlocked')
         : t('toasts.taskRunningWarning'),
       "info"
@@ -565,6 +580,9 @@ export async function browseMediaFile(): Promise<void> {
     return;
   }
   const rawFiles = await invoke('select_files');
+  if (isSingleOrBatchBusy()) {
+    return;
+  }
   const files = Array.isArray(rawFiles)
     ? Array.from(new Set(rawFiles.map(f => (typeof f === 'string' ? f.trim() : '')).filter(f => f.length > 0)))
     : [];
@@ -736,7 +754,7 @@ export function toggleTelemetryHudCollapse(): void {
 // ----------------- Whisper Transcription Engine -----------------
 export async function runWhisperTranscription(): Promise<void> {
   if (typeof document === 'undefined') return;
-  if (getIsTranscribing() || isPreflightingTranscription || batchProcessor.getIsExtracting()) {
+  if (isSingleOrBatchBusy()) {
     showNotification(t('toasts.taskRunningWarning'), "info");
     return;
   }
@@ -1436,9 +1454,9 @@ export function setupTranscribeDragAndDrop(): void {
 }
 
 export async function handleDroppedFiles(rawFiles: string[]): Promise<void> {
-  if (batchProcessor.getIsExtracting() || getIsTranscribing()) {
+  if (isSingleOrBatchBusy()) {
     showNotification(
-      batchProcessor.getIsExtracting()
+      isBatchBusy()
         ? t('toasts.batchActiveDropBlocked')
         : t('toasts.taskRunningWarning'),
       "info"
@@ -1484,6 +1502,7 @@ export const transcribePipeline = {
   getWavPathForTranscription,
   setWavPathForTranscription,
   getIsTranscribing,
+  getIsPreflighting: getIsPreflightingTranscription,
   setIsTranscribing,
   getIsTranscriptionCancelActive,
   setIsTranscriptionCancelActive,

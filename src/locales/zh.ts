@@ -1335,6 +1335,7 @@ export const zh: Translations = {
     testCancelled: '已取消连接测试。',
     settingsSaved: '系统配置已成功保存。',
     settingsSaveError: '配置保存失败。请检查磁盘空间及写入权限。',
+    transcriptSaveError: '无法将转录编辑保存到磁盘。请检查磁盘空间及写入权限。',
     settingsReset: '所有设置已恢复至出厂默认值。',
     engineSettingsReset: '转录设置已恢复为默认值。',
     engineSettingsResetError: '重置转录设置失败：\n{error}',

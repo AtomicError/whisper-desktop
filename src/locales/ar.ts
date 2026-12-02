@@ -1340,6 +1340,7 @@ export const ar: Translations = {
     testCancelled: 'تم إلغاء اختبار الاتصال.',
     settingsSaved: 'تم حفظ الإعدادات بنجاح.',
     settingsSaveError: 'فشل حفظ الإعدادات. تحقق من سعة القرص والصلاحيات.',
+    transcriptSaveError: 'فشل حفظ تعديلات النص على القرص. تحقق من سعة القرص والصلاحيات.',
     settingsReset: 'تمت استعادة كافة الإعدادات إلى القيم الافتراضية.',
     engineSettingsReset: 'تمت استعادة إعدادات النسخ إلى القيم الافتراضية.',
     engineSettingsResetError: 'فشل في استعادة إعدادات النسخ:\n{error}',

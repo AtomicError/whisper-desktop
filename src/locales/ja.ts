@@ -1340,6 +1340,7 @@ export const ja: Translations = {
     testCancelled: '接続テストがキャンセルされました。',
     settingsSaved: '設定が正常に保存されました。',
     settingsSaveError: '設定の保存に失敗しました。ディスク容量と権限を確認してください。',
+    transcriptSaveError: '文字起こしの編集をディスクに保存できませんでした。ディスク容量と権限を確認してください。',
     settingsReset: 'すべての設定を出荷時デフォルトに戻しました。',
     engineSettingsReset: '文字起こし設定をデフォルト値に復元しました。',
     engineSettingsResetError: '文字起こし設定のリセットに失敗しました:\n{error}',

@@ -1335,6 +1335,7 @@ export const fr: Translations = {
     testCancelled: 'Test de connexion annulé.',
     settingsSaved: 'Paramètres enregistrés avec succès.',
     settingsSaveError: 'Échec de l\'enregistrement des paramètres. Vérifiez l\'espace disque et les permissions.',
+    transcriptSaveError: 'Échec de l\'enregistrement des modifications de transcription sur le disque. Vérifiez l\'espace disque et les permissions.',
     settingsReset: 'Tous les paramètres ont été réinitialisés aux valeurs d\'usine.',
     engineSettingsReset: 'Paramètres de transcription rétablis aux valeurs par défaut.',
     engineSettingsResetError: 'Échec de la réinitialisation des paramètres de transcription :\n{error}',

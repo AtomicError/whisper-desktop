@@ -1448,10 +1448,10 @@ it releases chemicals that hit your eyes
   it('enforces concurrency guards on queue reordering and sorting operations during batch extraction', () => {
     const batchContent = readFileSync(resolve(__dirname, 'modules/batchProcessor.ts'), 'utf-8');
 
-    // Verify moveBatchItemUp, moveBatchItemDown, sortBatchQueue are guarded against active extraction
-    expect(batchContent).toMatch(/(?:export\s+function\s+|window\.)moveBatchItemUp(?:\s*=\s*function)?\s*\([^)]*\)(?:\s*:\s*void)?\s*\{\s*if\s*\(\s*isBatchExtracting\s*\)\s*return;/);
-    expect(batchContent).toMatch(/(?:export\s+function\s+|window\.)moveBatchItemDown(?:\s*=\s*function)?\s*\([^)]*\)(?:\s*:\s*void)?\s*\{\s*if\s*\(\s*isBatchExtracting\s*\)\s*return;/);
-    expect(batchContent).toMatch(/(?:export\s+function\s+|window\.)sortBatchQueue(?:\s*=\s*function)?\s*\([^)]*\)(?:\s*:\s*void)?\s*\{\s*if\s*\(\s*isBatchExtracting\s*\)\s*return;/);
+    // Verify moveBatchItemUp, moveBatchItemDown, sortBatchQueue are guarded against active extraction and preflight
+    expect(batchContent).toMatch(/(?:export\s+function\s+|window\.)moveBatchItemUp(?:\s*=\s*function)?\s*\([^)]*\)(?:\s*:\s*void)?\s*\{\s*if\s*\(\s*isBatchExtracting\s*\|\|\s*isPreflightingBatch\s*\)\s*return;/);
+    expect(batchContent).toMatch(/(?:export\s+function\s+|window\.)moveBatchItemDown(?:\s*=\s*function)?\s*\([^)]*\)(?:\s*:\s*void)?\s*\{\s*if\s*\(\s*isBatchExtracting\s*\|\|\s*isPreflightingBatch\s*\)\s*return;/);
+    expect(batchContent).toMatch(/(?:export\s+function\s+|window\.)sortBatchQueue(?:\s*=\s*function)?\s*\([^)]*\)(?:\s*:\s*void)?\s*\{\s*if\s*\(\s*isBatchExtracting\s*\|\|\s*isPreflightingBatch\s*\)\s*return;/);
   });
 
   it('supports all fallback subtitle and text formats in batch extraction with single-mode parity', () => {

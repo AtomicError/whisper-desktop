@@ -1781,5 +1781,66 @@ describe('batchProcessor module', () => {
         (globalThis as any).document = prevDoc;
       }
     });
+
+    it('blocks queue reordering and sorting while batch preflight is awaiting', async () => {
+      const prevDoc = (globalThis as any).document;
+      const prevInvoke = (window as any).invoke;
+      const prevSettings = (window as any).settingsState;
+      const prevModels = (window as any).localScannedTransModels;
+
+      (globalThis as any).document = {
+        getElementById: () => null,
+        querySelector: () => null,
+        querySelectorAll: () => []
+      };
+      (window as any).settingsState = {
+        selectedBackend: 'Standard',
+        whisperSource: 'system',
+        modelPath: 'ggml-base.bin',
+        outputDirMode: 'input_dir'
+      };
+      (window as any).localScannedTransModels = ['ggml-base.bin'];
+
+      let resolvePreflight!: (val: any) => void;
+      (window as any).invoke = vi.fn((cmd: string) => {
+        if (cmd === 'get_whisper_status') {
+          return new Promise((resolve) => {
+            resolvePreflight = resolve;
+          });
+        }
+        if (cmd === 'convert_media_file') {
+          return Promise.reject(new Error('abort test early'));
+        }
+        return Promise.resolve(null);
+      });
+
+      try {
+        batchProcessor.setIsBatchMode(true);
+        batchProcessor.setItems([
+          { path: '/media/z.mp4', name: 'z.mp4', durationSec: 20, status: 'pending' },
+          { path: '/media/a.mp4', name: 'a.mp4', durationSec: 5, status: 'pending' }
+        ]);
+
+        const runPromise = runBatchExtraction();
+        await Promise.resolve();
+        expect(batchProcessor.getIsPreflighting()).toBe(true);
+
+        batchProcessor.moveDown(0);
+        batchProcessor.moveUp(1);
+        batchProcessor.sortQueue('name-asc');
+
+        expect(batchProcessor.getItems().map((i) => i.name)).toEqual(['z.mp4', 'a.mp4']);
+
+        resolvePreflight({ isAvailable: false, errorMessage: 'missing' });
+        await runPromise;
+        expect(batchProcessor.getIsPreflighting()).toBe(false);
+      } finally {
+        clearBatchQueue();
+        (window as any).localScannedTransModels = prevModels;
+        (window as any).settingsState = prevSettings;
+        (window as any).invoke = prevInvoke;
+        (globalThis as any).document = prevDoc;
+      }
+    });
   });
 });

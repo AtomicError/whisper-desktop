@@ -1342,6 +1342,7 @@ export const fa: Translations = {
     testCancelled: 'تست ارتباط لغو شد.',
     settingsSaved: 'تنظیمات با موفقیت ذخیره شد.',
     settingsSaveError: 'خطا در ذخیره‌سازی تنظیمات. دسترسی و فضای دیسک را بررسی کنید.',
+    transcriptSaveError: 'خطا در ذخیره‌سازی ویرایش‌های متن روی دیسک. دسترسی و فضای دیسک را بررسی کنید.',
     settingsReset: 'تمام تنظیمات به حالت پیش‌فرض کارخانه بازگردانده شد.',
     engineSettingsReset: 'تنظیمات رونویسی به مقادیر پیش‌فرض بازگردانده شد.',
     engineSettingsResetError: 'خطا در بازنشانی تنظیمات رونویسی:\n{error}',

@@ -1335,6 +1335,7 @@ export const es: Translations = {
     testCancelled: 'Prueba de conexión cancelada.',
     settingsSaved: 'Configuración guardada con éxito.',
     settingsSaveError: 'Error al guardar la configuración. Revisa el espacio en disco y permisos.',
+    transcriptSaveError: 'Error al guardar los cambios de la transcripción en disco. Revisa el espacio y los permisos.',
     settingsReset: 'Todos los ajustes se han restablecido a los valores de fábrica.',
     engineSettingsReset: 'Ajustes de transcripción restablecidos a los valores por defecto.',
     engineSettingsResetError: 'Error al restablecer los ajustes de transcripción:\n{error}',

@@ -1340,6 +1340,7 @@ export const de: Translations = {
     testCancelled: 'Verbindungstest abgebrochen.',
     settingsSaved: 'Einstellungen erfolgreich gespeichert.',
     settingsSaveError: 'Fehler beim Speichern der Einstellungen. Speicherplatz und Rechte prüfen.',
+    transcriptSaveError: 'Fehler beim Speichern der Transkriptänderungen. Speicherplatz und Rechte prüfen.',
     settingsReset: 'Alle Einstellungen wurden auf die Werkseinstellungen zurückgesetzt.',
     engineSettingsReset: 'Transkriptionseinstellungen auf Standardwerte zurückgesetzt.',
     engineSettingsResetError: 'Fehler beim Zurücksetzen der Transkriptionseinstellungen:\n{error}',

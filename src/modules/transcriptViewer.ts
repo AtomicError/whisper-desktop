@@ -1088,6 +1088,39 @@ async function writeTranscriptSnapshotToDisk(
   return anySuccess || errorCount === 0;
 }
 
+function handleTranscriptSaveOutcome(
+  saved: boolean,
+  targetFiles: string[],
+  linesSnapshot: TranscriptLine[]
+): void {
+  if (saved) return;
+
+  // Preserve pending dirty state only if the same target files are still active so we
+  // never overwrite a newly switched transcript or resurrect stale state after reset.
+  if (transcriptLines.length > 0 && !pendingTranscriptTargetFiles && !pendingTranscriptSnapshotLines) {
+    const activeTargets = collectActiveTranscriptTargetFiles();
+    const sameTargets =
+      activeTargets.length === targetFiles.length &&
+      targetFiles.every((f) => activeTargets.includes(f));
+    if (sameTargets) {
+      pendingTranscriptTargetFiles = targetFiles;
+      pendingTranscriptSnapshotLines = linesSnapshot;
+      transcriptDirty = true;
+    }
+  }
+
+  const win = getGlobal();
+  if (typeof win?.showNotification === 'function') {
+    const msg = t('toasts.transcriptSaveError');
+    win.showNotification(
+      msg && msg !== 'toasts.transcriptSaveError'
+        ? msg
+        : 'Failed to save transcript edits to disk. Check disk space and permissions.',
+      'error'
+    );
+  }
+}
+
 export async function persistTranscriptLinesToDisk(): Promise<void> {
   if (!transcriptDirty) return;
   const invoke = getTauriInvoke();
@@ -1114,10 +1147,7 @@ export async function persistTranscriptLinesToDisk(): Promise<void> {
   }
 
   const saved = await writeTranscriptSnapshotToDisk(targetFiles, linesSnapshot);
-  // If writes were attempted and all failed, keep dirty flag so pending changes are not lost
-  if (!saved && transcriptLines.length > 0) {
-    transcriptDirty = true;
-  }
+  handleTranscriptSaveOutcome(saved, targetFiles, linesSnapshot);
 }
 
 function scheduleTranscriptDiskSync(): void {
@@ -1142,9 +1172,12 @@ function scheduleTranscriptDiskSync(): void {
       }
       await persistTranscriptLinesToDisk();
     };
-    inFlightSavePromise = runSave().finally(() => {
-      inFlightSavePromise = null;
+    const savePromise = runSave().finally(() => {
+      if (inFlightSavePromise === savePromise) {
+        inFlightSavePromise = null;
+      }
     });
+    inFlightSavePromise = savePromise;
   }, TRANSCRIPT_SAVE_DEBOUNCE_MS);
 }
 
@@ -1182,9 +1215,7 @@ export async function flushPendingTranscriptEdits(): Promise<void> {
     }
     if (capturedTargets && capturedTargets.length > 0 && capturedSnapshot) {
       const saved = await writeTranscriptSnapshotToDisk(capturedTargets, capturedSnapshot);
-      if (!saved && transcriptLines.length > 0) {
-        transcriptDirty = true;
-      }
+      handleTranscriptSaveOutcome(saved, capturedTargets, capturedSnapshot);
     } else if (transcriptDirty) {
       await persistTranscriptLinesToDisk();
     }

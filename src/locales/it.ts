@@ -1342,6 +1342,7 @@ export const it: Translations = {
     testCancelled: 'Test di connessione annullato.',
     settingsSaved: 'Impostazioni salvate con successo.',
     settingsSaveError: 'Impossibile salvare le impostazioni. Controlla spazio su disco e permessi.',
+    transcriptSaveError: 'Impossibile salvare le modifiche alla trascrizione su disco. Controlla spazio su disco e permessi.',
     settingsReset: 'Tutte le impostazioni sono state ripristinate ai valori di fabbrica.',
     engineSettingsReset: 'Impostazioni di trascrizione ripristinate ai valori predefiniti.',
     engineSettingsResetError: 'Impossibile ripristinare le impostazioni di trascrizione:\n{error}',

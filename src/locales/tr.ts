@@ -1342,6 +1342,7 @@ export const tr: Translations = {
     testCancelled: 'Bağlantı testi iptal edildi.',
     settingsSaved: 'Ayarlar başarıyla kaydedildi.',
     settingsSaveError: 'Ayarlar kaydedilemedi. Disk alanını ve izinleri kontrol edin.',
+    transcriptSaveError: 'Transkript düzenlemeleri diske kaydedilemedi. Disk alanını ve izinleri kontrol edin.',
     settingsReset: 'Tüm ayarlar fabrika varsayılanlarına sıfırlandı.',
     engineSettingsReset: 'Transkripsiyon ayarları varsayılanlara geri yüklendi.',
     engineSettingsResetError: 'Transkripsiyon ayarları sıfırlanamadı:\n{error}',

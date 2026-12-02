@@ -4454,4 +4454,87 @@ describe('Modern Confidence Proofreading Workflow (Threshold, Review Bar, Filter
     expect(videoEl.currentTime).toBe(0);
     expect(playCount).toBe(0);
   });
+
+  it('keeps inFlightSavePromise intact across overlapping debounced save and flush, and notifies on write failure', async () => {
+    vi.useFakeTimers();
+    const prevTauri = (window as any).__TAURI__;
+    const prevNotify = (window as any).showNotification;
+    const prevSubtitlePath = (window as any).lastTranscribedSubtitlePath;
+    const prevOutputFiles = (window as any).lastTranscribedOutputFiles;
+    const prevBatchMode = (window as any).isBatchMode;
+    try {
+      await flushPendingTranscriptEdits();
+
+      const resolvers: Array<() => void> = [];
+      let shouldFailWrites = false;
+      (window as any).__TAURI__ = {
+        core: {
+          invoke: vi.fn((cmd: string) => {
+            if (cmd === 'write_text_file_content') {
+              if (shouldFailWrites) {
+                return Promise.reject(new Error('Disk full'));
+              }
+              return new Promise<void>((resolve) => {
+                resolvers.push(resolve);
+              });
+            }
+            return Promise.resolve(null);
+          })
+        }
+      };
+
+      const notifications: Array<{ msg: string; type: string }> = [];
+      (window as any).showNotification = (msg: string, type: string) => {
+        notifications.push({ msg, type });
+      };
+
+      (window as any).isBatchMode = false;
+      (window as any).lastTranscribedSubtitlePath = '/tmp/overlap.srt';
+      (window as any).lastTranscribedOutputFiles = [{ path: '/tmp/overlap.srt', type: 'subtitle' }];
+      transcriptViewer.lines = [
+        { id: 0, timeRange: '[00:00:00.000 --> 00:00:02.000]', text: 'Initial' }
+      ];
+
+      // 1. Trigger debounced save P1
+      updateTranscriptLineText(0, 'Edit 1');
+      vi.advanceTimersByTime(600);
+      await Promise.resolve();
+      expect(resolvers).toHaveLength(1);
+      expect(hasPendingTranscriptEdits()).toBe(true);
+
+      // 2. While P1 is still in flight, edit again and start flush P2
+      updateTranscriptLineText(0, 'Edit 2');
+      const flushPromise = flushPendingTranscriptEdits();
+      await Promise.resolve();
+
+      // 3. Resolve P1: P2 is still awaiting/writing, so hasPendingTranscriptEdits must stay true
+      resolvers[0]();
+      for (let i = 0; i < 8; i++) {
+        await Promise.resolve();
+      }
+      expect(resolvers).toHaveLength(2);
+      expect(hasPendingTranscriptEdits()).toBe(true);
+
+      // 4. Resolve P2: now everything is settled
+      resolvers[1]();
+      await flushPromise;
+      expect(hasPendingTranscriptEdits()).toBe(false);
+
+      // 5. Simulate write failure after transcriptLines is cleared: notifies user without resurrecting dirty flag
+      shouldFailWrites = true;
+      updateTranscriptLineText(0, 'Edit 3');
+      const failedFlush = flushPendingTranscriptEdits();
+      transcriptViewer.lines = [];
+      await failedFlush;
+      expect(hasPendingTranscriptEdits()).toBe(false);
+      expect(notifications.some((n) => n.type === 'error')).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      (window as any).__TAURI__ = prevTauri;
+      (window as any).showNotification = prevNotify;
+      (window as any).lastTranscribedSubtitlePath = prevSubtitlePath;
+      (window as any).lastTranscribedOutputFiles = prevOutputFiles;
+      (window as any).isBatchMode = prevBatchMode;
+    }
+  });
 });

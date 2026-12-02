@@ -99,6 +99,8 @@ describe('locale consistency for speed presets', () => {
       expect(toasts).toBeDefined();
       expect(typeof toasts.openVideoError).toBe('string');
       expect(toasts.openVideoError.length).toBeGreaterThan(0);
+      expect(typeof toasts.transcriptSaveError).toBe('string');
+      expect(toasts.transcriptSaveError.length).toBeGreaterThan(0);
     });
 
     it(`locale ${code} has all media metadata specification keys`, () => {

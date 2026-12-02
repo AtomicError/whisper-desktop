@@ -478,7 +478,7 @@ function resetBatchSortSelect(): void {
 }
 
 export function moveBatchItemUp(index: number): void {
-  if (isBatchExtracting) return;
+  if (isBatchExtracting || isPreflightingBatch) return;
   if (index <= 0 || index >= batchItems.length) return;
 
   if (transcriptViewer.hasPendingEdits()) {
@@ -504,7 +504,7 @@ export function moveBatchItemUp(index: number): void {
 }
 
 export function moveBatchItemDown(index: number): void {
-  if (isBatchExtracting) return;
+  if (isBatchExtracting || isPreflightingBatch) return;
   if (index < 0 || index >= batchItems.length - 1) return;
 
   if (transcriptViewer.hasPendingEdits()) {
@@ -530,7 +530,7 @@ export function moveBatchItemDown(index: number): void {
 }
 
 export function sortBatchQueue(criteria: string): void {
-  if (isBatchExtracting) return;
+  if (isBatchExtracting || isPreflightingBatch) return;
   if (batchItems.length <= 1) {
     resetBatchSortSelect();
     return;
@@ -1062,7 +1062,10 @@ export async function runBatchExtraction(): Promise<void> {
   const isSingleTranscribing = Boolean(
     win && (
       win.isTranscribing ||
-      (win.transcribePipeline && typeof win.transcribePipeline.getIsTranscribing === 'function' && win.transcribePipeline.getIsTranscribing())
+      (win.transcribePipeline && (
+        (typeof win.transcribePipeline.getIsTranscribing === 'function' && win.transcribePipeline.getIsTranscribing()) ||
+        (typeof win.transcribePipeline.getIsPreflighting === 'function' && win.transcribePipeline.getIsPreflighting())
+      ))
     )
   );
 
@@ -2043,6 +2046,7 @@ export const batchProcessor = {
   setIsBatchMode: (val: boolean) => { isBatchMode = Boolean(val); },
   resetQueueState: resetBatchQueueState,
   getIsExtracting: () => isBatchExtracting,
+  getIsPreflighting: () => isPreflightingBatch,
   setIsExtracting: (val: boolean) => {
     isBatchExtracting = Boolean(val);
     if (!isBatchExtracting) {

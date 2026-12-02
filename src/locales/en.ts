@@ -1340,6 +1340,7 @@ export const en = {
     testCancelled: 'Connection test cancelled.',
     settingsSaved: 'Settings saved successfully.',
     settingsSaveError: 'Failed to save settings. Check disk space and permissions.',
+    transcriptSaveError: 'Failed to save transcript edits to disk. Check disk space and permissions.',
     settingsReset: 'All settings have been restored to factory defaults.',
     engineSettingsReset: 'Transcription settings restored to defaults.',
     engineSettingsResetError: 'Failed to reset transcription settings:\n{error}',

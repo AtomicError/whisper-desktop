@@ -2492,6 +2492,9 @@ mod tests {
 
         // When video_codec falls back to a CPU encoder (e.g. vp9 or prores), VAAPI device
         // flags and hwupload must NOT be emitted even if hw_accel is "vaapi".
+        assert!(uses_vaapi_encoder("vaapi", "h264"));
+        assert!(!uses_vaapi_encoder("vaapi", "vp9"));
+        assert!(!uses_vaapi_encoder("vaapi", "prores"));
         settings.video_codec = "vp9".to_string();
         let vp9_args = build_hardsub_ffmpeg_args(
             &settings,
@@ -3193,7 +3196,7 @@ pub async fn run_hardsub_task(
         video_width,
         video_height,
     };
-    let vaapi_dev = if settings.hw_accel == "vaapi" {
+    let vaapi_dev = if uses_vaapi_encoder(&settings.hw_accel, &settings.video_codec) {
         find_vaapi_render_device()
     } else {
         None

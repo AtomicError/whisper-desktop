@@ -1325,5 +1325,66 @@ describe('transcribePipeline module', () => {
         resetQuickDeckState();
       }
     });
+
+    it('blocks browseMediaFile and handleDroppedFiles while transcription preflight is awaiting', async () => {
+      resetQuickDeckState();
+      setIsTranscribing(false);
+      setIsTranscriptionCancelActive(false);
+      setSelectedMediaFile('/media/initial.mp4');
+      setWavPathForTranscription(null);
+      setProbedMetadata({ exists: true, durationSec: 10, format: 'Video' });
+      (globalThis as any).window.localScannedTransModels = ['ggml-base.bin'];
+      setSettingsState({
+        selectedBackend: 'Standard',
+        whisperSource: 'system',
+        modelPath: 'ggml-base.bin',
+        inputFile: '/media/initial.mp4',
+        outputSrt: true
+      });
+
+      let resolvePreflight!: (val: any) => void;
+      let selectFilesCalls = 0;
+      const invokeMock = vi.fn().mockImplementation((cmd: string) => {
+        if (cmd === 'get_whisper_status') {
+          return new Promise((resolve) => {
+            resolvePreflight = resolve;
+          });
+        }
+        if (cmd === 'select_files') {
+          selectFilesCalls++;
+          return Promise.resolve(['/media/other.mp4']);
+        }
+        if (cmd === 'convert_media_file') {
+          setIsTranscriptionCancelActive(true);
+          return Promise.resolve('/tmp/initial.wav');
+        }
+        return Promise.resolve(null);
+      });
+      (globalThis as any).window.invoke = invokeMock;
+
+      try {
+        const runPromise = runWhisperTranscription();
+        await Promise.resolve();
+
+        expect(transcribePipeline.getIsPreflighting()).toBe(true);
+
+        await browseMediaFile();
+        await handleDroppedFiles(['/media/dropped1.mp4', '/media/dropped2.mp4']);
+
+        expect(selectFilesCalls).toBe(0);
+        expect(getSelectedMediaFile()).toBe('/media/initial.mp4');
+        expect(batchProcessor.getIsBatchMode()).toBe(false);
+
+        resolvePreflight({ isAvailable: true, configuredSource: 'bundled', resolvedPath: '/bin/whisper' });
+        await runPromise;
+
+        expect(transcribePipeline.getIsPreflighting()).toBe(false);
+      } finally {
+        setIsTranscribing(false);
+        setIsTranscriptionCancelActive(false);
+        batchProcessor.resetQueueState();
+        resetQuickDeckState();
+      }
+    });
   });
 });

@@ -1342,6 +1342,7 @@ export const ko: Translations = {
     testCancelled: '연결 테스트가 취소되었습니다.',
     settingsSaved: '설정이 성공적으로 저장되었습니다.',
     settingsSaveError: '설정을 저장하지 못했습니다. 디스크 여유 공간과 권한을 확인하세요.',
+    transcriptSaveError: '전사 편집 내용을 디스크에 저장하지 못했습니다. 디스크 여유 공간과 권한을 확인하세요.',
     settingsReset: '모든 설정이 공장 기본값으로 복원되었습니다.',
     engineSettingsReset: '전사 설정이 기본값으로 복원되었습니다.',
     engineSettingsResetError: '전사 설정 초기화 실패:\n{error}',
