@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadSourceFile } from './testUtils';
 import type { HardsubController } from './hardsub';
 
 let Controller: typeof HardsubController;
@@ -212,9 +213,17 @@ function fixture() {
   const btnResetAll = new Control();
   btnResetAll.style.display = 'none';
   const startBtn = new Control();
+  startBtn.classList.add('btn-primary');
   const startBtnSpan = new Control();
   (startBtnSpan as any).tagName = 'SPAN';
   startBtn.appendChild(startBtnSpan);
+  const actionsBar = new Control();
+  const exportIcon = new Control();
+  const reexportIcon = new Control();
+  reexportIcon.style.display = 'none';
+  doc.elements.set('hardsub-actions-bar', actionsBar);
+  doc.elements.set('hardsub-icon-export', exportIcon);
+  doc.elements.set('hardsub-icon-reexport', reexportIcon);
   doc.elements.set('btn-start-hardsub', startBtn);
   doc.elements.set('hardsub-output-location-modes', outputLocationModes);
   doc.elements.set('hardsub-output-mode-input', outputModeInputBtn);
@@ -305,7 +314,7 @@ function fixture() {
     if (active) controller.setPageActive(true);
     video.pause.mockClear();
   };
-  return { controller, video, slider, play, iconPlay, iconPause, label, badge, time, container, internal, load, cancel, retry, outputLocationModes, outputModeInputBtn, outputModeCustomBtn, outputCustomRow, outputDirText, btnOpenDir, btnBrowseDir, btnOpenFolder, btnPlayVideo, telemetryBox, volumeWrapper, volumeBtn, volumeSlider, btnClearVideo, btnClearSub, btnResetAll, fullscreenBtn, iconFsEnter, iconFsExit, fontSelect, boldBtn, italicBtn, startBtn, jumpBackBtn, jumpFwdBtn, speedBtn, speedLabel, timeCurrent, timeTotal, prevCueBtn, nextCueBtn };
+  return { controller, video, slider, play, iconPlay, iconPause, label, badge, time, container, internal, load, cancel, retry, outputLocationModes, outputModeInputBtn, outputModeCustomBtn, outputCustomRow, outputDirText, btnOpenDir, btnBrowseDir, btnOpenFolder, btnPlayVideo, telemetryBox, volumeWrapper, volumeBtn, volumeSlider, btnClearVideo, btnClearSub, btnResetAll, fullscreenBtn, iconFsEnter, iconFsExit, fontSelect, boldBtn, italicBtn, startBtn, actionsBar, exportIcon, reexportIcon, jumpBackBtn, jumpFwdBtn, speedBtn, speedLabel, timeCurrent, timeTotal, prevCueBtn, nextCueBtn };
 }
 
 beforeAll(async () => {
@@ -1454,6 +1463,247 @@ describe('hardsub output directory management', () => {
       expect((startBtn as any).title).toBe('Exporting Hardsub Video...');
       expect((startBtn as any).getAttribute('data-i18n-title')).toBe('hardsub.exportingVideo');
       expect(startBtnSpan?.getAttribute('data-i18n')).toBe('hardsub.exportingVideo');
+    });
+
+    it('transforms export button to secondary re-export and promotes play/folder actions upon completion', async () => {
+      const { controller, load, internal, startBtn, actionsBar, exportIcon, reexportIcon, btnPlayVideo, btnOpenFolder } = fixture();
+      const startBtnSpan = (startBtn as any).querySelector('span');
+
+      await load();
+      internal.state.subtitlePath = '/sub.srt';
+      internal.updateEncodingUIState(false);
+
+      expect(actionsBar.getAttribute('data-export-state')).toBe('idle');
+      expect(startBtn.classList.contains('btn-primary')).toBe(true);
+      expect(startBtn.classList.contains('btn-reexport-hardsub')).toBe(false);
+      expect(exportIcon.style.display).toBe('');
+      expect(reexportIcon.style.display).toBe('none');
+      expect(btnPlayVideo.style.display).toBe('none');
+      expect(btnOpenFolder.style.display).toBe('none');
+
+      // Simulate completion
+      (internal as any).lastExportedPath = '/video_hardsub.mp4';
+      (internal as any).lastStatusPayload = { stage: 'completed', progress: 1.0, message: 'Done', active: false };
+      internal.updateEncodingUIState(false);
+
+      expect(actionsBar.getAttribute('data-export-state')).toBe('completed');
+      expect(startBtn.classList.contains('btn-primary')).toBe(false);
+      expect(startBtn.classList.contains('btn-secondary')).toBe(true);
+      expect(startBtn.classList.contains('btn-reexport-hardsub')).toBe(true);
+      expect(startBtnSpan?.getAttribute('data-i18n')).toBe('hardsub.exportAgain');
+      expect(startBtnSpan?.textContent).toBe('Export Again');
+      expect(startBtn.getAttribute('data-i18n-title')).toBe('hardsub.exportAgain');
+      expect(exportIcon.style.display).toBe('none');
+      expect(reexportIcon.style.display).toBe('');
+      expect(btnPlayVideo.style.display).toBe('inline-flex');
+      expect(btnPlayVideo.classList.contains('btn-primary')).toBe(true);
+      expect(btnPlayVideo.classList.contains('btn-secondary')).toBe(false);
+      expect(btnOpenFolder.style.display).toBe('inline-flex');
+
+      // Starting another export restores encoding state
+      internal.updateEncodingUIState(true);
+      expect(actionsBar.getAttribute('data-export-state')).toBe('encoding');
+      expect(startBtn.classList.contains('btn-primary')).toBe(true);
+      expect(startBtn.classList.contains('btn-reexport-hardsub')).toBe(false);
+      expect(btnPlayVideo.style.display).toBe('none');
+      expect(btnPlayVideo.classList.contains('btn-secondary')).toBe(true);
+      expect(btnOpenFolder.style.display).toBe('none');
+
+      // Clearing video resets back to idle
+      (internal as any).isEncoding = false;
+      (internal as any).lastExportedPath = '/video_hardsub.mp4';
+      (internal as any).lastStatusPayload = { stage: 'completed', progress: 1.0, message: 'Done', active: false };
+      internal.updateEncodingUIState(false);
+      controller.clearVideoState();
+      expect(actionsBar.getAttribute('data-export-state')).toBe('idle');
+      expect(startBtn.classList.contains('btn-primary')).toBe(true);
+      expect(startBtn.classList.contains('btn-reexport-hardsub')).toBe(false);
+      expect(startBtnSpan?.getAttribute('data-i18n')).toBe('hardsub.exportHardsubVideo');
+
+      // Clearing subtitle also resets completed state back to idle
+      await load();
+      internal.state.subtitlePath = '/sub.srt';
+      (internal as any).lastExportedPath = '/video_hardsub.mp4';
+      (internal as any).lastStatusPayload = { stage: 'completed', progress: 1.0, message: 'Done', active: false };
+      internal.updateEncodingUIState(false);
+      expect(actionsBar.getAttribute('data-export-state')).toBe('completed');
+      controller.clearSubtitleState();
+      expect(actionsBar.getAttribute('data-export-state')).toBe('idle');
+      expect(startBtn.classList.contains('btn-primary')).toBe(true);
+      expect(startBtn.classList.contains('btn-reexport-hardsub')).toBe(false);
+    });
+
+    it('pins the export action deck outside the scrollable cards, matches DOM tab order, and updates scroll elevation cue', async () => {
+      const html = loadSourceFile('views/hardsub.html');
+      const exportTabStart = html.indexOf('id="hardsub-tab-view-export"');
+      const exportScrollStart = html.indexOf('id="hardsub-export-scroll"');
+      const actionDeckStart = html.indexOf('id="hardsub-action-deck"');
+      const ffmpegPreviewIdx = html.indexOf('id="hardsub-ffmpeg-cmd-preview"');
+      expect(exportTabStart).toBeGreaterThan(-1);
+      expect(exportScrollStart).toBeGreaterThan(exportTabStart);
+      expect(ffmpegPreviewIdx).toBeGreaterThan(exportScrollStart);
+      expect(actionDeckStart).toBeGreaterThan(ffmpegPreviewIdx);
+
+      // Completed row visual order matches DOM tab order: Play -> Open Folder -> Export Again -> Cancel
+      const playIdx = html.indexOf('id="btn-play-hardsub-video"');
+      const folderIdx = html.indexOf('id="btn-open-hardsub-folder"');
+      const startIdx = html.indexOf('id="btn-start-hardsub"');
+      const cancelIdx = html.indexOf('id="btn-cancel-hardsub"');
+      expect(playIdx).toBeGreaterThan(actionDeckStart);
+      expect(folderIdx).toBeGreaterThan(playIdx);
+      expect(startIdx).toBeGreaterThan(folderIdx);
+      expect(cancelIdx).toBeGreaterThan(startIdx);
+
+      // Open Folder button relies on visible label (WCAG 2.5.3 Label in Name) rather than mismatched aria-label
+      const openFolderTag = html.match(/<button[^>]*id="btn-open-hardsub-folder"[^>]*>/)?.[0] ?? '';
+      expect(openFolderTag).toContain('data-i18n-title="hardsub.openOutputFolder"');
+      expect(openFolderTag).not.toContain('data-i18n-aria=');
+      expect(openFolderTag).not.toContain('aria-label=');
+
+      // Scroll cue toggles has-scroll-below based on #hardsub-export-scroll overflow
+      const { internal } = fixture();
+      const tabViewExport = new Control();
+      const exportScroll = new Control() as Control & { scrollHeight: number; clientHeight: number; scrollTop: number };
+      exportScroll.scrollHeight = 700;
+      exportScroll.clientHeight = 400;
+      exportScroll.scrollTop = 0;
+      (internal as any).tabViewExport = tabViewExport;
+      (internal as any).exportScrollContainer = exportScroll;
+
+      (internal as any).updateExportScrollCue();
+      expect(tabViewExport.classList.contains('has-scroll-below')).toBe(true);
+
+      exportScroll.scrollTop = 298;
+      (internal as any).updateExportScrollCue();
+      expect(tabViewExport.classList.contains('has-scroll-below')).toBe(false);
+
+      // Updating FFmpeg command preview refreshes has-scroll-below if inner height changes
+      const cmdPreview = new Control();
+      (internal as any).ffmpegCmdPreview = cmdPreview;
+      exportScroll.scrollHeight = 760;
+      exportScroll.scrollTop = 300;
+      (internal as any).updateFfmpegCommandPreview();
+      expect(tabViewExport.classList.contains('has-scroll-below')).toBe(true);
+
+      // Unified Export frame contract: transparent outer frame preserving var(--bg-card) on inner cards & footer, isolated scroll compositing, no white border on scroll cue
+      const exportTabTag = html.match(/<div[^>]*id="hardsub-tab-view-export"[^>]*>/)?.[0] ?? '';
+      const actionDeckTag = html.match(/<div[^>]*id="hardsub-action-deck"[^>]*>/)?.[0] ?? '';
+      expect(exportTabTag).not.toContain('glass-card');
+      expect(exportTabTag).toContain('hardsub-export-tab');
+      expect(actionDeckTag).not.toContain('glass-card');
+
+      const hardsubCss = loadSourceFile('styles/views/hardsub.css');
+      const exportTabRule = hardsubCss.match(/\.hardsub-export-tab\s*\{[^}]*\}/)?.[0] ?? '';
+      expect(exportTabRule).toContain('background: transparent');
+      const exportCardRule = hardsubCss.match(/\.hardsub-export-card\s*\{[^}]*\}/)?.[0] ?? '';
+      expect(exportCardRule).toContain('background: var(--bg-card)');
+      const actionDeckRule = hardsubCss.match(/\.hardsub-action-deck\s*\{[^}]*\}/)?.[0] ?? '';
+      expect(actionDeckRule).toContain('background: var(--bg-card)');
+      const scrollCueRule = hardsubCss.match(/\.hardsub-export-tab\.has-scroll-below\s+\.hardsub-action-deck\s*\{[^}]*\}/)?.[0] ?? '';
+      expect(scrollCueRule).not.toContain('border-color');
+      const exportScrollRule = hardsubCss.match(/\.hardsub-export-scroll\s*\{[^}]*\}/)?.[0] ?? '';
+      expect(exportScrollRule).toContain('overscroll-behavior: contain');
+      expect(exportScrollRule).toContain('contain: layout paint');
+      expect(exportScrollRule).toContain('will-change: scroll-position');
+    });
+
+    it('preserves completed auto-scroll on #panel-hardsub when hardsub-status event precedes command resolution', async () => {
+      const notifySpy = vi.fn();
+      (window as any).showNotification = notifySpy;
+      let statusListener: ((event: { payload: any }) => void) | null = null;
+      (window as any).__TAURI__.event.listen = vi.fn(async (name: string, cb: (event: { payload: any }) => void) => {
+        if (name === 'hardsub-status') statusListener = cb;
+        return () => {};
+      });
+
+      const { load, internal } = fixture();
+      await load();
+      (internal as any).listenToProgressEvents();
+      await flush();
+      expect(statusListener).not.toBeNull();
+
+      const panelHardsub = new Control() as Control & {
+        scrollHeight: number;
+        clientHeight: number;
+        scrollTop: number;
+        scrollTo: ReturnType<typeof vi.fn>;
+      };
+      panelHardsub.scrollHeight = 900;
+      panelHardsub.clientHeight = 700;
+      panelHardsub.scrollTop = 100;
+      panelHardsub.scrollTo = vi.fn();
+      doc.elements.set('panel-hardsub', panelHardsub);
+
+      (internal as any).currentStudioTab = 'export';
+      (internal as any).subtitlePathInput = { value: '/sub.srt' };
+      internal.state.subtitlePath = '/sub.srt';
+      internal.subtitleCues = [{ text: 'Hello', startMs: 0, endMs: 1000 }];
+      (internal as any).sourceInfo = { displayWidth: 1920, displayHeight: 1080, width: 1920, height: 1080, durationMs: 5000 };
+
+      const base = invoke.getMockImplementation()!;
+      invoke.mockImplementation(async (command: string, args: any) => {
+        if (command === 'write_text_file_content') return undefined;
+        if (command === 'cleanup_hardsub_temp_ass') return undefined;
+        if (command === 'get_font_render_scale') return { scale: 1, ascentRatio: 0.8, descentRatio: 0.2 };
+        if (command === 'start_hardsub_task') {
+          statusListener?.({
+            payload: { progress: 1.0, message: 'Hardsub video exported successfully!', active: false, stage: 'completed' },
+          });
+          return { outputPath: '/video_hardsub.mp4', durationMs: 100, outputSizeMb: 4 };
+        }
+        return base(command, args);
+      });
+
+      await (internal as any).startHardsub();
+      vi.advanceTimersByTime(20);
+      expect(panelHardsub.scrollTo).toHaveBeenCalledTimes(1);
+      expect(panelHardsub.scrollTo).toHaveBeenCalledWith({ top: 900, behavior: 'smooth' });
+
+      // Respects prefers-reduced-motion: reduce on subsequent completion
+      panelHardsub.scrollTo.mockClear();
+      (window as any).matchMedia = vi.fn(() => ({ matches: true }));
+      await (internal as any).startHardsub();
+      vi.advanceTimersByTime(20);
+      expect(panelHardsub.scrollTo).toHaveBeenCalledTimes(1);
+      expect(panelHardsub.scrollTo).toHaveBeenCalledWith({ top: 900, behavior: 'auto' });
+    });
+
+    it('transitions end-to-end through startHardsub completion and resets to idle if a re-export fails', async () => {
+      const notifySpy = vi.fn();
+      (window as any).showNotification = notifySpy;
+      const { load, internal, actionsBar, startBtn, btnPlayVideo, btnOpenFolder } = fixture();
+      await load();
+      (internal as any).subtitlePathInput = { value: '/sub.srt' };
+      internal.state.subtitlePath = '/sub.srt';
+      internal.subtitleCues = [{ text: 'Hello', startMs: 0, endMs: 1000 }];
+      (internal as any).sourceInfo = { displayWidth: 1920, displayHeight: 1080, width: 1920, height: 1080, durationMs: 5000 };
+
+      let failNextTask = false;
+      const base = invoke.getMockImplementation()!;
+      invoke.mockImplementation(async (command: string, args: any) => {
+        if (command === 'write_text_file_content') return undefined;
+        if (command === 'cleanup_hardsub_temp_ass') return undefined;
+        if (command === 'get_font_render_scale') return { scale: 1, ascentRatio: 0.8, descentRatio: 0.2 };
+        if (command === 'start_hardsub_task') {
+          if (failNextTask) throw new Error('Disk full');
+          return { outputPath: '/video_hardsub.mp4', durationMs: 100, outputSizeMb: 4 };
+        }
+        return base(command, args);
+      });
+
+      await (internal as any).startHardsub();
+      expect(actionsBar.getAttribute('data-export-state')).toBe('completed');
+      expect(startBtn.classList.contains('btn-reexport-hardsub')).toBe(true);
+      expect(btnPlayVideo.style.display).toBe('inline-flex');
+      expect(btnOpenFolder.style.display).toBe('inline-flex');
+
+      failNextTask = true;
+      await (internal as any).startHardsub();
+      expect(actionsBar.getAttribute('data-export-state')).toBe('idle');
+      expect(startBtn.classList.contains('btn-primary')).toBe(true);
+      expect(startBtn.classList.contains('btn-reexport-hardsub')).toBe(false);
+      expect(btnPlayVideo.style.display).toBe('none');
+      expect(btnOpenFolder.style.display).toBe('none');
     });
 
     it('clearVideoState invalidates in-flight video preview loads via videoLoadGeneration', async () => {

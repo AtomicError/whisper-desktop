@@ -73,17 +73,75 @@
   color: var(--color-royal-blue);
 }
 
-/* Hardsub Action Deck & Progressive Telemetry HUD */
+/* Hardsub Export Tab Layout — Unified Frame Preserving Standard Card Colors */
+.hardsub-export-tab {
+  flex-direction: column;
+  gap: 0;
+  flex: 1 1 0%;
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
+  padding: 0;
+  background: transparent;
+  border: 1px solid var(--border-glass);
+  border-radius: 14px;
+  box-shadow: var(--shadow-glass);
+  box-sizing: border-box;
+  transform: translateZ(0);
+}
+
+.hardsub-export-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  contain: layout paint;
+  will-change: scroll-position;
+  transform: translateZ(0);
+  scrollbar-gutter: stable;
+  padding-block: 16px;
+  padding-inline-start: 16px;
+  padding-inline-end: 8px;
+  box-sizing: border-box;
+}
+
+.hardsub-export-card {
+  flex-shrink: 0;
+  min-width: 0;
+  background: var(--bg-card);
+  border: 1px solid var(--border-glass);
+  border-radius: 14px;
+  padding: 16px 18px;
+  box-sizing: border-box;
+}
+
+/* Hardsub Action Deck & Progressive Telemetry HUD (Docked Footer) */
 .hardsub-action-deck {
   display: flex;
   flex-direction: column;
   align-items: stretch;
+  gap: 12px;
+  flex-shrink: 0;
+  margin: 0;
+  padding: 14px 16px 16px;
   background: var(--bg-card);
-  border: 1px solid var(--border-glass);
-  box-shadow: var(--shadow-glass);
-  border-radius: 12px;
+  border: none;
+  border-top: 1px solid var(--border-glass);
+  box-shadow: none;
+  border-radius: 0;
   position: relative;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 2;
+  contain: layout paint style;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+
+.hardsub-export-tab.has-scroll-below .hardsub-action-deck {
+  box-shadow: 0 -10px 18px -10px rgba(0, 0, 0, 0.55);
 }
 
 .hardsub-actions-bar {
@@ -95,9 +153,16 @@
   flex-wrap: wrap;
 }
 
+.hardsub-actions-bar[data-export-state="completed"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  align-items: stretch;
+}
+
 .hardsub-actions-bar .btn-start-hardsub {
-  flex: 1 1 auto;
-  min-width: max-content;
+  flex: 1 1 180px;
+  min-width: 0;
   max-width: 100%;
   height: 42px;
   display: inline-flex;
@@ -110,9 +175,26 @@
   white-space: nowrap;
 }
 
+.hardsub-actions-bar .btn-start-hardsub svg,
+.hardsub-actions-bar .btn-play-hardsub svg,
+.hardsub-actions-bar .btn-open-hardsub-folder svg,
+.hardsub-actions-bar .btn-cancel-hardsub svg {
+  flex-shrink: 0;
+}
+
+.hardsub-actions-bar .btn-start-hardsub span,
+.hardsub-actions-bar .btn-play-hardsub span,
+.hardsub-actions-bar .btn-open-hardsub-folder span,
+.hardsub-actions-bar .btn-cancel-hardsub span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .hardsub-actions-bar .btn-cancel-hardsub {
-  flex: 1 1 auto;
-  min-width: max-content;
+  flex: 0 1 auto;
+  min-width: 0;
   max-width: 100%;
   height: 42px;
   display: inline-flex;
@@ -142,17 +224,60 @@
   cursor: not-allowed;
 }
 
+.hardsub-actions-bar .btn-start-hardsub:focus-visible,
+.hardsub-actions-bar .btn-play-hardsub:focus-visible,
+.hardsub-actions-bar .btn-open-hardsub-folder:focus-visible,
+.hardsub-actions-bar .btn-cancel-hardsub:focus-visible {
+  outline: 2px solid var(--accent-primary, #3b82f6);
+  outline-offset: 2px;
+}
+
 .hardsub-actions-bar .btn-play-hardsub,
 .hardsub-actions-bar .btn-open-hardsub-folder {
   height: 42px;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0 16px;
+  padding: 0 14px;
   font-size: 0.9rem;
   font-weight: 600;
-  gap: 6px;
+  gap: 8px;
   white-space: nowrap;
+}
+
+.hardsub-actions-bar[data-export-state="completed"] .btn-play-hardsub {
+  grid-column: 1;
+  grid-row: 1;
+  width: 100%;
+}
+
+.hardsub-actions-bar[data-export-state="completed"] .btn-open-hardsub-folder {
+  grid-column: 2;
+  grid-row: 1;
+  width: 100%;
+}
+
+.hardsub-actions-bar[data-export-state="completed"] .btn-start-hardsub.btn-reexport-hardsub {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  width: 100%;
+  height: 38px;
+  padding: 0 14px;
+  font-size: 0.85rem;
+  font-weight: 500;
+  gap: 8px;
+  background: var(--surface-faint, rgba(255, 255, 255, 0.025));
+  border-color: var(--border-glass);
+  color: var(--color-text-muted);
+  box-shadow: none;
+}
+
+.hardsub-actions-bar[data-export-state="completed"] .btn-start-hardsub.btn-reexport-hardsub:hover:not(:disabled) {
+  background: var(--surface-subtle-hover, rgba(255, 255, 255, 0.06));
+  border-color: var(--border-control-hover, rgba(255, 255, 255, 0.22));
+  color: var(--color-text);
+  box-shadow: none;
 }
 
 .hardsub-telemetry {
@@ -703,6 +828,23 @@ body.rtl .transcribe-linear-fill,
     min-height: auto !important;
     height: auto !important;
     overflow: visible !important;
+  }
+  .hardsub-export-tab {
+    overflow: hidden !important;
+    transform: none !important;
+  }
+  .hardsub-export-scroll {
+    flex: none !important;
+    overflow: visible !important;
+    contain: none !important;
+    will-change: auto !important;
+    transform: none !important;
+    scrollbar-gutter: auto !important;
+    padding: 16px !important;
+  }
+  .hardsub-action-deck {
+    contain: none !important;
+    transform: none !important;
   }
   .hardsub-subtitle-viewport,
   #hardsub-subtitle-list {

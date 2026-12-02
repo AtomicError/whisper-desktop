@@ -501,6 +501,7 @@ export const fa: Translations = {
     noSubLoadedNotice: 'هیچ زیرنویسی بارگذاری نشده است.<br>برای ویرایش، یک فایل زیرنویس انتخاب کنید.',
     exportHardsubVideo: 'چسباندن زیرنویس به ویدیو',
     exportingVideo: 'در حال چسباندن زیرنویس به ویدیو...',
+    exportAgain: 'چسباندن مجدد زیرنویس به ویدیو',
     hwCpu: 'پردازندهٔ اصلی (CPU)',
     hwVt: 'اپل VideoToolbox (مک)',
     hwNvenc: 'انویدیا NVENC (کارت‌های NVIDIA)',

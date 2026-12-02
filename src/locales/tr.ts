@@ -501,6 +501,7 @@ export const tr: Translations = {
     noSubLoadedNotice: 'Altyazı yüklenmedi.<br>Zaman parçalarını düzenlemek için yukarıdan bir altyazı dosyası seçin.',
     exportHardsubVideo: 'Hardsub Videosunu Dışa Aktar',
     exportingVideo: 'Hardsub Videosu Dışa Aktarılıyor...',
+    exportAgain: 'Tekrar Dışa Aktar',
     hwCpu: 'Standart CPU (Evrensel)',
     hwVt: 'Apple VideoToolbox (Apple Silicon / Mac GPU)',
     hwNvenc: 'NVIDIA NVENC (GPU Hızlandırma)',

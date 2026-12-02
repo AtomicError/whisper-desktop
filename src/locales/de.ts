@@ -501,6 +501,7 @@ export const de: Translations = {
     noSubLoadedNotice: 'Keine Untertitel geladen.<br>Wählen Sie oben eine Datei, um Cues zu bearbeiten.',
     exportHardsubVideo: 'Hardsub-Video Exportieren',
     exportingVideo: 'Hardsub-Video wird exportiert...',
+    exportAgain: 'Video erneut exportieren',
     hwCpu: 'Standard-CPU (Universell)',
     hwVt: 'Apple VideoToolbox (Apple Silicon / Mac GPU)',
     hwNvenc: 'NVIDIA NVENC (GPU-Beschleunigung)',

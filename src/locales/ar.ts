@@ -501,6 +501,7 @@ export const ar: Translations = {
     noSubLoadedNotice: 'لم يتم تحميل أي ترجمة.<br>اختر ملف ترجمة أعلاه لتحرير المقاطع.',
     exportHardsubVideo: 'تصدير الفيديو المدمج (هاردسب)',
     exportingVideo: 'جارٍ تصدير ودمج الفيديو...',
+    exportAgain: 'إعادة تصدير الفيديو',
     hwCpu: 'المعالج القياسي (CPU عام)',
     hwVt: 'Apple VideoToolbox (أجهزة ماك / معالجات Apple)',
     hwNvenc: 'NVIDIA NVENC (تسريع بطاقات NVIDIA)',

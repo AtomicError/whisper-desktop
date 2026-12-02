@@ -501,6 +501,7 @@ export const ko: Translations = {
     noSubLoadedNotice: '로드된 자막이 없습니다.<br>구간을 편집하려면 위에서 자막 파일을 선택하세요.',
     exportHardsubVideo: '자막 합성 비디오 내보내기',
     exportingVideo: '자막 합성 비디오 내보내는 중...',
+    exportAgain: '다시 내보내기',
     hwCpu: '표준 CPU (범용)',
     hwVt: 'Apple VideoToolbox (Apple Silicon / Mac GPU)',
     hwNvenc: 'NVIDIA NVENC (GPU 가속)',

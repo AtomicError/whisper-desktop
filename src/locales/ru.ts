@@ -501,6 +501,7 @@ export const ru: Translations = {
     noSubLoadedNotice: 'Субтитры не загружены.<br>Выберите файл выше для редактирования реплик.',
     exportHardsubVideo: 'Экспортировать видео с хардсабом',
     exportingVideo: 'Идет кодирование видео...',
+    exportAgain: 'Экспортировать снова',
     hwCpu: 'Стандартный CPU (Универсальный)',
     hwVt: 'Apple VideoToolbox (Mac GPU / Apple Silicon)',
     hwNvenc: 'NVIDIA NVENC (Аппаратное ускорение)',

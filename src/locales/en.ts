@@ -499,6 +499,7 @@ export const en = {
     noSubLoadedNotice: 'No subtitle loaded.<br>Select a subtitle file above to edit block cues.',
     exportHardsubVideo: 'Export Hardsub Video',
     exportingVideo: 'Exporting Hardsub Video...',
+    exportAgain: 'Export Again',
     hwCpu: 'Standard CPU (Universal)',
     hwVt: 'Apple VideoToolbox (Apple Silicon / Mac GPU)',
     hwNvenc: 'NVIDIA NVENC (GPU Acceleration)',

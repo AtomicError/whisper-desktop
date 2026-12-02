@@ -501,6 +501,7 @@ export const pt: Translations = {
     noSubLoadedNotice: 'Nenhuma legenda carregada.<br>Selecione um arquivo de legenda acima para editar os blocos.',
     exportHardsubVideo: 'Exportar Vídeo com Hardsub',
     exportingVideo: 'Exportando Vídeo com Hardsub...',
+    exportAgain: 'Exportar Novamente',
     hwCpu: 'CPU Padrão (Universal)',
     hwVt: 'Apple VideoToolbox (Apple Silicon / Mac GPU)',
     hwNvenc: 'NVIDIA NVENC (Aceleração por GPU)',

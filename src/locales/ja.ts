@@ -501,6 +501,7 @@ export const ja: Translations = {
     noSubLoadedNotice: '字幕が読み込まれていません。<br>字幕ブロックを編集するには、上の字幕ファイルを選択してください。',
     exportHardsubVideo: '焼き込み動画を書き出し',
     exportingVideo: '字幕焼き込み動画を出力中...',
+    exportAgain: 'もう一度書き出す',
     hwCpu: '標準 CPU (高互換性)',
     hwVt: 'Apple VideoToolbox (Mac GPU / Apple Silicon)',
     hwNvenc: 'NVIDIA NVENC (GeForce / RTX 加速)',

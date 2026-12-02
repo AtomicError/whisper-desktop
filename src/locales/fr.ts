@@ -501,6 +501,7 @@ export const fr: Translations = {
     noSubLoadedNotice: 'Aucun sous-titre chargé.<br>Sélectionnez un fichier pour éditer les répliques.',
     exportHardsubVideo: 'Exporter la Vidéo Hardsub',
     exportingVideo: 'Exportation de la Vidéo Hardsub...',
+    exportAgain: 'Réexporter la Vidéo',
     hwCpu: 'CPU Standard (Universel)',
     hwVt: 'Apple VideoToolbox (Apple Silicon / GPU Mac)',
     hwNvenc: 'NVIDIA NVENC (Accélération GPU)',

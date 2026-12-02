@@ -955,12 +955,17 @@ export class HardsubController {
   private lastThrottleSeekTime: number = 0;
 
   // Triple Tab Studio Navigation (Editor, Style, Export)
+  private panelHardsub: HTMLElement | null = null;
   private tabBtnEditor: HTMLButtonElement | null = null;
   private tabBtnStyle: HTMLButtonElement | null = null;
   private tabBtnExport: HTMLButtonElement | null = null;
   private tabViewEditor: HTMLElement | null = null;
   private tabViewStyle: HTMLElement | null = null;
   private tabViewExport: HTMLElement | null = null;
+  private exportScrollContainer: HTMLElement | null = null;
+  private exportScrollCueFrame: number | null = null;
+  private exportScrollEventFrame: number | null = null;
+  private pendingCompletedScroll: boolean = false;
   private currentStudioTab: 'editor' | 'style' | 'export' = 'editor';
 
   // Block Subtitle Editor Elements
@@ -1021,6 +1026,11 @@ export class HardsubController {
   private btnBrowseDir: HTMLButtonElement | null = null;
   private btnOpenFolder: HTMLButtonElement | null = null;
   private btnPlayVideo: HTMLButtonElement | null = null;
+  private actionsBar: HTMLElement | null = null;
+  private startBtn: HTMLButtonElement | null = null;
+  private startBtnSpan: HTMLElement | null = null;
+  private exportIcon: HTMLElement | null = null;
+  private reexportIcon: HTMLElement | null = null;
   private btnResetStyle: HTMLButtonElement | null = null;
   private bundledFontOptgroup: HTMLOptGroupElement | null = null;
   private systemFontOptgroup: HTMLOptGroupElement | null = null;
@@ -1176,6 +1186,8 @@ export class HardsubController {
         this.refreshLocalization();
       } else if (this.currentStudioTab === 'editor') {
         this.resizeAllCueTextareas();
+      } else if (this.currentStudioTab === 'export') {
+        this.updateExportScrollCue();
       }
       if (this.phase === 'ready') {
         this.updateVideoPreviewOverlayBounds();
@@ -1195,6 +1207,15 @@ export class HardsubController {
     this.phase = 'idle';
     this.resizeObserver?.disconnect();
     if (this.resizeFrame !== null) cancelAnimationFrame(this.resizeFrame);
+    if (this.exportScrollCueFrame !== null) {
+      cancelAnimationFrame(this.exportScrollCueFrame);
+      this.exportScrollCueFrame = null;
+    }
+    if (this.exportScrollEventFrame !== null) {
+      cancelAnimationFrame(this.exportScrollEventFrame);
+      this.exportScrollEventFrame = null;
+    }
+    this.pendingCompletedScroll = false;
     if (this.resizeDebounceTimer !== null) {
       clearTimeout(this.resizeDebounceTimer);
       this.resizeDebounceTimer = null;
@@ -1295,6 +1316,7 @@ export class HardsubController {
     this.lastExportedPath = null;
     this.lastStatusPayload = null;
     this.lastFailedErrorText = null;
+    this.pendingCompletedScroll = false;
     if (this.btnOpenFolder) {
       this.btnOpenFolder.style.display = 'none';
     }
@@ -1313,6 +1335,7 @@ export class HardsubController {
     if (this.progressStatusText) {
       this.progressStatusText.textContent = t('transcribe.standingBy');
     }
+    this.updateEncodingUIState(this.isEncoding);
   }
 
   private isInteractiveTarget(target: EventTarget | null): boolean {
@@ -1427,7 +1450,7 @@ export class HardsubController {
         }
       };
       const container = document.getElementById('hardsub-player-container');
-      if (container || this.subtitleListContainer) {
+      if (container || this.subtitleListContainer || this.exportScrollContainer || this.ffmpegCmdPreview || this.outputCustomRow) {
         this.resizeObserver = new ResizeObserver(() => {
           if (this.resizeFrame !== null) cancelAnimationFrame(this.resizeFrame);
           this.resizeFrame = requestAnimationFrame(() => {
@@ -1435,12 +1458,14 @@ export class HardsubController {
             if (!this.disposed) {
               this.updateVideoPreviewOverlayBounds(false);
               syncCueTextareaWidths();
+              this.updateExportScrollCue();
               if (this.resizeDebounceTimer !== null) clearTimeout(this.resizeDebounceTimer);
               this.resizeDebounceTimer = setTimeout(() => {
                 this.resizeDebounceTimer = null;
                 if (!this.disposed) {
                   this.updateVideoPreviewOverlayBounds(true);
                   syncCueTextareaWidths();
+                  this.updateExportScrollCue();
                 }
               }, 60);
             }
@@ -1454,6 +1479,15 @@ export class HardsubController {
         }
         if (this.subtitleListContainer) {
           this.resizeObserver.observe(this.subtitleListContainer);
+        }
+        if (this.exportScrollContainer) {
+          this.resizeObserver.observe(this.exportScrollContainer);
+        }
+        if (this.ffmpegCmdPreview) {
+          this.resizeObserver.observe(this.ffmpegCmdPreview);
+        }
+        if (this.outputCustomRow) {
+          this.resizeObserver.observe(this.outputCustomRow);
         }
       }
     };
@@ -1594,12 +1628,14 @@ export class HardsubController {
     this.btnClearSub = document.getElementById('btn-clear-hardsub-sub') as HTMLButtonElement | null;
 
     // Tabs (3 Dedicated Studio Panels)
+    this.panelHardsub = document.getElementById('panel-hardsub');
     this.tabBtnEditor = document.getElementById('hardsub-tab-btn-editor') as HTMLButtonElement;
     this.tabBtnStyle = document.getElementById('hardsub-tab-btn-style') as HTMLButtonElement;
     this.tabBtnExport = document.getElementById('hardsub-tab-btn-export') as HTMLButtonElement;
     this.tabViewEditor = document.getElementById('hardsub-tab-view-editor');
     this.tabViewStyle = document.getElementById('hardsub-tab-view-style');
     this.tabViewExport = document.getElementById('hardsub-tab-view-export');
+    this.exportScrollContainer = document.getElementById('hardsub-export-scroll');
 
     // Subtitle Editor Block List
     this.searchInput = document.getElementById('hardsub-search-input') as HTMLInputElement;
@@ -1625,6 +1661,11 @@ export class HardsubController {
     this.btnBrowseDir = document.getElementById('btn-browse-hardsub-dir') as HTMLButtonElement;
     this.btnOpenFolder = document.getElementById('btn-open-hardsub-folder') as HTMLButtonElement;
     this.btnPlayVideo = document.getElementById('btn-play-hardsub-video') as HTMLButtonElement;
+    this.actionsBar = document.getElementById('hardsub-actions-bar');
+    this.startBtn = document.getElementById('btn-start-hardsub') as HTMLButtonElement | null;
+    this.startBtnSpan = this.startBtn?.querySelector('span') ?? null;
+    this.exportIcon = document.getElementById('hardsub-icon-export');
+    this.reexportIcon = document.getElementById('hardsub-icon-reexport');
     this.btnResetStyle = document.getElementById('btn-reset-hardsub-style') as HTMLButtonElement | null;
   }
 
@@ -2406,7 +2447,7 @@ export class HardsubController {
     });
 
     // Start Hardsub Button
-    this.on(document.getElementById('btn-start-hardsub'), 'click', () => {
+    this.on(this.startBtn ?? document.getElementById('btn-start-hardsub'), 'click', () => {
       this.startHardsub();
     });
 
@@ -2483,6 +2524,10 @@ export class HardsubController {
     this.on(this.btnPlayVideo, 'click', () => {
       this.openExportedVideo();
     });
+
+    this.on(this.exportScrollContainer, 'scroll', () => {
+      this.scheduleExportScrollCue();
+    }, { passive: true });
   }
 
   private enforceContainerCompatibility(changedField: 'format' | 'codec' | 'audio', silent = false): void {
@@ -3183,6 +3228,7 @@ export class HardsubController {
     args.push(outputName);
 
     this.ffmpegCmdPreview.textContent = args.join(' ');
+    this.updateExportScrollCue();
   }
 
   private loadExportSettingsFromStorage() {
@@ -3487,6 +3533,17 @@ export class HardsubController {
 
       if (tab === 'editor') {
         this.resizeAllCueTextareas();
+      } else if (tab === 'export') {
+        this.updateExportScrollCue();
+        if (typeof requestAnimationFrame === 'function') {
+          if (this.exportScrollCueFrame !== null) {
+            cancelAnimationFrame(this.exportScrollCueFrame);
+          }
+          this.exportScrollCueFrame = requestAnimationFrame(() => {
+            this.exportScrollCueFrame = null;
+            if (!this.disposed) this.updateExportScrollCue();
+          });
+        }
       }
     };
 
@@ -5549,6 +5606,35 @@ export class HardsubController {
         this.outputDirText.classList.remove('has-custom-path');
       }
     }
+    this.updateExportScrollCue();
+  }
+
+  private scheduleExportScrollCue(): void {
+    if (this.disposed || !this.tabViewExport) return;
+    if (typeof requestAnimationFrame !== 'function') {
+      this.updateExportScrollCue();
+      return;
+    }
+    if (this.exportScrollEventFrame !== null) return;
+    this.exportScrollEventFrame = requestAnimationFrame(() => {
+      this.exportScrollEventFrame = null;
+      this.updateExportScrollCue();
+    });
+  }
+
+  private updateExportScrollCue(): void {
+    if (this.disposed || !this.tabViewExport) return;
+    const scrollEl = this.exportScrollContainer ?? document.getElementById('hardsub-export-scroll');
+    if (!scrollEl || typeof scrollEl.scrollHeight !== 'number' || typeof scrollEl.clientHeight !== 'number') {
+      if (this.tabViewExport.classList?.contains?.('has-scroll-below')) {
+        this.tabViewExport.classList?.toggle?.('has-scroll-below', false);
+      }
+      return;
+    }
+    const hasOverflowBelow = scrollEl.scrollHeight - scrollEl.clientHeight - (scrollEl.scrollTop || 0) > 6;
+    if (this.tabViewExport.classList?.contains?.('has-scroll-below') !== hasOverflowBelow) {
+      this.tabViewExport.classList?.toggle?.('has-scroll-below', hasOverflowBelow);
+    }
   }
 
   public async openOutputFolder() {
@@ -6125,17 +6211,53 @@ export class HardsubController {
     }
   }
 
+  private isExportCompletedState(active: boolean): boolean {
+    if (active) return false;
+    if (this.lastExportedPath) return true;
+    if (!this.lastStatusPayload) return false;
+    if (this.lastStatusPayload.stage === 'failed' || this.lastStatusPayload.stage === 'cancelled') {
+      return false;
+    }
+    return this.lastStatusPayload.stage === 'completed' || this.lastStatusPayload.progress >= 1.0;
+  }
+
   private updateEncodingUIState(active: boolean) {
     this.isEncoding = active;
+    const isCompleted = this.isExportCompletedState(active);
+    const actionsBar = this.actionsBar ?? document.getElementById('hardsub-actions-bar');
+    const wasCompleted = actionsBar?.getAttribute?.('data-export-state') === 'completed';
+    if (!isCompleted) {
+      this.pendingCompletedScroll = false;
+    } else if (!wasCompleted) {
+      // Preserve across a same-frame follow-up updateEncodingUIState(false) (e.g. hardsub-status then finally).
+      this.pendingCompletedScroll = true;
+    }
+    if (actionsBar) {
+      actionsBar.setAttribute?.('data-export-state', active ? 'encoding' : (isCompleted ? 'completed' : 'idle'));
+    }
 
-    const startBtn = document.getElementById('btn-start-hardsub') as HTMLButtonElement;
-    const startBtnSpan = startBtn?.querySelector('span');
+    const startBtn = (this.startBtn ?? document.getElementById('btn-start-hardsub')) as HTMLButtonElement | null;
+    const startBtnSpan = this.startBtnSpan ?? startBtn?.querySelector('span') ?? null;
+    const exportIcon = this.exportIcon ?? document.getElementById('hardsub-icon-export');
+    const reexportIcon = this.reexportIcon ?? document.getElementById('hardsub-icon-reexport');
     if (startBtn) {
       const canStart = !active && !!this.state.videoPath && !!this.state.subtitlePath;
       startBtn.disabled = !canStart;
+      startBtn.classList?.toggle('btn-primary', !isCompleted);
+      startBtn.classList?.toggle('btn-secondary', isCompleted);
+      startBtn.classList?.toggle('btn-reexport-hardsub', isCompleted);
+      const labelKey = active
+        ? 'hardsub.exportingVideo'
+        : (isCompleted ? 'hardsub.exportAgain' : 'hardsub.exportHardsubVideo');
       if (startBtnSpan) {
-        startBtnSpan.textContent = active ? t('hardsub.exportingVideo') : t('hardsub.exportHardsubVideo');
-        startBtnSpan.setAttribute?.('data-i18n', active ? 'hardsub.exportingVideo' : 'hardsub.exportHardsubVideo');
+        startBtnSpan.textContent = t(labelKey);
+        startBtnSpan.setAttribute?.('data-i18n', labelKey);
+      }
+      if (exportIcon) {
+        exportIcon.style.display = isCompleted ? 'none' : '';
+      }
+      if (reexportIcon) {
+        reexportIcon.style.display = isCompleted ? '' : 'none';
       }
       startBtn.style.opacity = canStart ? '1' : '0.5';
       startBtn.style.cursor = canStart ? 'pointer' : 'not-allowed';
@@ -6145,12 +6267,9 @@ export class HardsubController {
       } else if (!this.state.subtitlePath) {
         startBtn.title = t('hardsub.selectSubFirst');
         startBtn.setAttribute?.('data-i18n-title', 'hardsub.selectSubFirst');
-      } else if (active) {
-        startBtn.title = t('hardsub.exportingVideo');
-        startBtn.setAttribute?.('data-i18n-title', 'hardsub.exportingVideo');
       } else {
-        startBtn.title = t('hardsub.exportHardsubVideo');
-        startBtn.setAttribute?.('data-i18n-title', 'hardsub.exportHardsubVideo');
+        startBtn.title = t(labelKey);
+        startBtn.setAttribute?.('data-i18n-title', labelKey);
       }
     }
 
@@ -6193,11 +6312,13 @@ export class HardsubController {
       this.btnResetAll.disabled = active;
     }
     this.syncCueEditorControlsState();
-    if (active && this.btnOpenFolder) {
-      this.btnOpenFolder.style.display = 'none';
+    if (this.btnOpenFolder) {
+      this.btnOpenFolder.style.display = isCompleted ? 'inline-flex' : 'none';
     }
-    if (active && this.btnPlayVideo) {
-      this.btnPlayVideo.style.display = 'none';
+    if (this.btnPlayVideo) {
+      this.btnPlayVideo.style.display = isCompleted ? 'inline-flex' : 'none';
+      this.btnPlayVideo.classList?.toggle('btn-primary', isCompleted);
+      this.btnPlayVideo.classList?.toggle('btn-secondary', !isCompleted);
     }
 
     if (this.telemetryBox) {
@@ -6222,6 +6343,43 @@ export class HardsubController {
         this.hudPulseDot.classList.remove('active');
         this.hudPulseDot.style.backgroundColor = 'var(--color-text-dim)';
       }
+    }
+
+    this.updateExportScrollCue();
+    if (typeof requestAnimationFrame === 'function') {
+      if (this.exportScrollCueFrame !== null) {
+        cancelAnimationFrame(this.exportScrollCueFrame);
+      }
+      this.exportScrollCueFrame = requestAnimationFrame(() => {
+        this.exportScrollCueFrame = null;
+        const shouldScrollOnComplete = this.pendingCompletedScroll;
+        this.pendingCompletedScroll = false;
+        if (this.disposed) return;
+        this.updateExportScrollCue();
+        if (shouldScrollOnComplete && this.isExportCompletedState(this.isEncoding) && this.currentStudioTab === 'export') {
+          const panelHardsub = this.panelHardsub ?? document.getElementById('panel-hardsub');
+          if (
+            panelHardsub &&
+            typeof panelHardsub.scrollHeight === 'number' &&
+            typeof panelHardsub.clientHeight === 'number' &&
+            panelHardsub.scrollHeight > panelHardsub.clientHeight + 2
+          ) {
+            const remaining = panelHardsub.scrollHeight - panelHardsub.clientHeight - (panelHardsub.scrollTop || 0);
+            if (remaining <= 160) {
+              const prefersReduced =
+                typeof window !== 'undefined' &&
+                typeof window.matchMedia === 'function' &&
+                window.matchMedia('(prefers-reduced-motion: reduce)')?.matches;
+              panelHardsub.scrollTo?.({
+                top: panelHardsub.scrollHeight,
+                behavior: prefersReduced ? 'auto' : 'smooth',
+              });
+            }
+          }
+        }
+      });
+    } else {
+      this.pendingCompletedScroll = false;
     }
   }
 
@@ -6296,12 +6454,6 @@ export class HardsubController {
         }
         if (this.progressPctText) {
           this.progressPctText.textContent = '100%';
-        }
-        if (this.btnOpenFolder) {
-          this.btnOpenFolder.style.display = 'inline-flex';
-        }
-        if (this.btnPlayVideo) {
-          this.btnPlayVideo.style.display = 'inline-flex';
         }
       }
 
@@ -6487,6 +6639,8 @@ ${events}`;
         this.progressStatusText.textContent = t('transcribe.standingBy');
       }
     };
+    this.lastExportedPath = null;
+    this.lastStatusPayload = null;
     this.lastFailedErrorText = null;
     this.cancelRetryPending = false;
     let completedSuccessfully = false;
@@ -6693,6 +6847,12 @@ ${events}`;
       });
       if (!isCurrentEncode()) return;
       completedSuccessfully = true;
+      this.lastStatusPayload = {
+        progress: 1,
+        message: t('hardsub.statusExportSuccess'),
+        active: false,
+        stage: 'completed',
+      };
       if (result?.outputPath) {
         this.lastExportedPath = result.outputPath;
       }
@@ -6701,12 +6861,6 @@ ${events}`;
       }
       if (this.progressPctText) {
         this.progressPctText.textContent = '100%';
-      }
-      if (this.btnOpenFolder) {
-        this.btnOpenFolder.style.display = 'inline-flex';
-      }
-      if (this.btnPlayVideo) {
-        this.btnPlayVideo.style.display = 'inline-flex';
       }
       if (this.progressStatusText) {
         this.progressStatusText.textContent = t('hardsub.statusExportSuccess');

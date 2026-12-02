@@ -50,6 +50,7 @@ describe('locale consistency for speed presets', () => {
       expect(typeof hardsub.cueAriaLabel).toBe('string');
       expect(hardsub.cueAriaLabel).toContain('{id}');
       for (const extraKey of [
+        'exportAgain',
         'failedLoadSub',
         'studioTabsAria',
         'boxFillColor',

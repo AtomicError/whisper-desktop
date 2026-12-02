@@ -501,6 +501,7 @@ export const es: Translations = {
     noSubLoadedNotice: 'Ningún subtítulo cargado.<br>Selecciona un archivo de subtítulos arriba para editar los fragmentos.',
     exportHardsubVideo: 'Exportar Video con Hardsub',
     exportingVideo: 'Exportando Video con Hardsub...',
+    exportAgain: 'Volver a Exportar',
     hwCpu: 'CPU Estándar (Universal)',
     hwVt: 'Apple VideoToolbox (Apple Silicon / GPU Mac)',
     hwNvenc: 'NVIDIA NVENC (Aceleración GPU)',

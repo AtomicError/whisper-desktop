@@ -501,6 +501,7 @@ export const zh: Translations = {
     noSubLoadedNotice: '暂未加载字幕文件。<br>请在上方选择字幕以查看和编辑字幕时间轴。',
     exportHardsubVideo: '开始导出压制视频',
     exportingVideo: '正在压制并导出视频...',
+    exportAgain: '重新导出视频',
     hwCpu: 'CPU 软解软编 (通用兼容)',
     hwVt: 'Apple VideoToolbox (Mac / M系列芯片加速)',
     hwNvenc: 'NVIDIA NVENC (GeForce/RTX 硬件加速)',
