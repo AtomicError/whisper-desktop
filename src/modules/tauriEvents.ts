@@ -133,7 +133,8 @@ export const invoke = async function(cmd: string, args: any = {}): Promise<any> 
       vadMinSil: 100,
       vadMaxSpeech: 30.0,
       vadSpeechPad: 30,
-      vadOverlap: 0.10
+      vadOverlap: 0.10,
+      autoCheckUpdates: true
     };
   }
 

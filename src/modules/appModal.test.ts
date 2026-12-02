@@ -268,6 +268,14 @@ describe('appModal & Feedback Module', () => {
       expect(compareSemver('1.0.0-beta', '1.0.0')).toBe(-1);
       expect(compareSemver('1.0.0', '1.0.0-beta')).toBe(1);
       expect(compareSemver('1.0.0-alpha', '1.0.0-beta')).toBe(-1);
+      expect(compareSemver('3.2.0-rc-2', '3.2.0-rc-1')).toBe(1);
+      expect(compareSemver('1.0.0-1a', '1.0.0-1b')).toBe(-1);
+      expect(compareSemver('1.0.0-2', '1.0.0-10')).toBe(-1);
+    });
+
+    it('ignores SemVer build metadata (+...) during comparison', () => {
+      expect(compareSemver('3.1.0+build.5', '3.1.0')).toBe(0);
+      expect(compareSemver('3.2.0-rc.1+2026', '3.2.0-rc.2')).toBe(-1);
     });
 
     it('safely handles empty or missing version segments', () => {
@@ -602,6 +610,20 @@ describe('appModal & Feedback Module', () => {
       await expect(fetchLatestRelease()).rejects.toThrow('No release found');
     });
 
+    it('falls back to default releases URL when html_url is malformed https', async () => {
+      (globalThis as any).fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          tag_name: 'v3.2.0',
+          html_url: 'https://'
+        })
+      });
+
+      const res = await fetchLatestRelease();
+      expect(res.releaseUrl).toBe('https://github.com/AtomicError/whisper-desktop/releases/latest');
+    });
+
     it('executes consecutive update checks smoothly when button is clicked again', async () => {
       // Arrange DOM tree for update checker card
       const card = new MockNode('DIV');
@@ -924,6 +946,35 @@ describe('appModal & Feedback Module', () => {
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       expect(getUpdateCheckerState().status).toBe('up-to-date');
       expect(getUpdateCheckerState().latestVersion).toBe('v3.1.0');
+    });
+
+    it('rejects cached payloads with malformed https:// URL lacking a host', async () => {
+      // Arrange
+      setupSidebarAndAboutDom();
+      memStorage.set(
+        'whisper_update_check_cache',
+        JSON.stringify({
+          checkedAt: Date.now(),
+          latestVersion: 'v9.9.9',
+          releaseUrl: 'https://'
+        })
+      );
+      const fetchSpy = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          tag_name: 'v3.1.0',
+          html_url: 'https://github.com/AtomicError/whisper-desktop/releases/tag/v3.1.0'
+        })
+      });
+      (globalThis as any).fetch = fetchSpy;
+
+      // Act
+      await runStartupUpdateCheck(true);
+
+      // Assert
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(getUpdateCheckerState().status).toBe('up-to-date');
     });
 
     it('aborts an in-flight silent startup check when a manual check is triggered', async () => {

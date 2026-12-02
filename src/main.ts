@@ -120,7 +120,6 @@ let deferredSettingsSearchFilterTimer: ReturnType<typeof setTimeout> | null = nu
 
 window.addEventListener('whisper:languageChanged', (e: Event) => {
   const isAnimated = Boolean((e as CustomEvent)?.detail?.animated);
-  renderUpdateCheckerUI();
   updateFilterCounts();
   const currentSettings = getSettingsState();
   if (currentSettings) {

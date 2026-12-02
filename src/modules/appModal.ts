@@ -593,9 +593,20 @@ export function resetUpdateCheckerState(clearStorage = false): void {
 }
 
 export function compareSemver(v1: string, v2: string): number {
-  const clean = (v: string) => String(v || '').trim().replace(/^v/i, '');
-  const [clean1, pre1] = clean(v1).split('-');
-  const [clean2, pre2] = clean(v2).split('-');
+  const splitSemver = (v: string): { core: string; pre: string } => {
+    const withoutBuild = String(v || '').trim().replace(/^v/i, '').split('+')[0];
+    const dashIdx = withoutBuild.indexOf('-');
+    if (dashIdx === -1) {
+      return { core: withoutBuild, pre: '' };
+    }
+    return {
+      core: withoutBuild.slice(0, dashIdx),
+      pre: withoutBuild.slice(dashIdx + 1)
+    };
+  };
+
+  const { core: clean1, pre: pre1 } = splitSemver(v1);
+  const { core: clean2, pre: pre2 } = splitSemver(v2);
   const parts1 = clean1.split('.').map(n => parseInt(n, 10) || 0);
   const parts2 = clean2.split('.').map(n => parseInt(n, 10) || 0);
 
@@ -617,14 +628,18 @@ export function compareSemver(v1: string, v2: string): number {
       const seg2 = p2[i];
       if (seg1 === undefined) return -1;
       if (seg2 === undefined) return 1;
-      const n1 = parseInt(seg1, 10);
-      const n2 = parseInt(seg2, 10);
-      if (!isNaN(n1) && !isNaN(n2)) {
+      const isNum1 = /^\d+$/.test(seg1);
+      const isNum2 = /^\d+$/.test(seg2);
+      if (isNum1 && isNum2) {
+        const n1 = Number(seg1);
+        const n2 = Number(seg2);
         if (n1 > n2) return 1;
         if (n1 < n2) return -1;
-      } else {
-        const cmp = seg1.localeCompare(seg2);
-        if (cmp !== 0) return cmp > 0 ? 1 : -1;
+      } else if (isNum1 !== isNum2) {
+        // SemVer 2.0.0: numeric identifiers always have lower precedence than non-numeric
+        return isNum1 ? -1 : 1;
+      } else if (seg1 !== seg2) {
+        return seg1 > seg2 ? 1 : -1;
       }
     }
   }
@@ -839,7 +854,15 @@ function removeStorageItem(key: string): void {
 const DEFAULT_RELEASES_URL = 'https://github.com/AtomicError/whisper-desktop/releases/latest';
 
 function isSafeHttpsUrl(url: string | undefined | null): url is string {
-  return typeof url === 'string' && url.trim().startsWith('https://');
+  if (typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' && parsed.hostname.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 function formatReleaseTag(tag: string): string {

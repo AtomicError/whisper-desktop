@@ -719,8 +719,10 @@ html[dir="rtl"] .about-modal-close-btn {
   height: 16px;
 }
 
-.about-update-icon.icon-checking {
-  animation: about-spin 0.9s linear infinite;
+@media (prefers-reduced-motion: no-preference) {
+  .about-update-icon.icon-checking {
+    animation: about-spin 0.9s linear infinite;
+  }
 }
 
 @keyframes about-spin {
