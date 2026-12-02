@@ -3108,6 +3108,33 @@ describe('settingsManager module', () => {
       }
     });
 
+    it('blocks confirmResetWhisperEngine while single or batch preflight is active', async () => {
+      const confirmSpy = vi.mocked(showConfirmModal);
+      confirmSpy.mockClear();
+      const invokeMock = vi.fn().mockResolvedValue(undefined);
+      (globalThis as any).__TAURI__.core.invoke = invokeMock;
+
+      const win = globalThis as any;
+      const prevPipeline = win.transcribePipeline;
+      const prevBatchProcessor = win.batchProcessor;
+      try {
+        win.transcribePipeline = { getIsTranscribing: () => false, getIsPreflighting: () => true };
+        win.batchProcessor = { getIsExtracting: () => false, getIsPreflighting: () => false };
+        await confirmResetWhisperEngine();
+        expect(confirmSpy).not.toHaveBeenCalled();
+        expect(invokeMock).not.toHaveBeenCalledWith('reset_whisper_core_settings', expect.anything());
+
+        win.transcribePipeline = { getIsTranscribing: () => false, getIsPreflighting: () => false };
+        win.batchProcessor = { getIsExtracting: () => false, getIsPreflighting: () => true };
+        await confirmResetWhisperEngine();
+        expect(confirmSpy).not.toHaveBeenCalled();
+        expect(invokeMock).not.toHaveBeenCalledWith('reset_whisper_core_settings', expect.anything());
+      } finally {
+        win.transcribePipeline = prevPipeline;
+        win.batchProcessor = prevBatchProcessor;
+      }
+    });
+
     it('discards stale FFmpeg, Whisper, and build status responses resolved out of order', async () => {
       const prevSettings = getSettingsState();
       const ffBadge = new MockElement('SPAN');

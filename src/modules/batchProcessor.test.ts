@@ -1782,14 +1782,26 @@ describe('batchProcessor module', () => {
       }
     });
 
-    it('blocks queue reordering and sorting while batch preflight is awaiting', async () => {
+    it('blocks queue reordering and sorting and disables queue controls while batch preflight is awaiting', async () => {
       const prevDoc = (globalThis as any).document;
       const prevInvoke = (window as any).invoke;
       const prevSettings = (window as any).settingsState;
       const prevModels = (window as any).localScannedTransModels;
+      const prevCustomSelects = (window as any).customSelectsMap;
+
+      const sortSelect = { id: 'batch-sort-select', value: '', disabled: false };
+      const clearBtn = { id: 'btn-clear-batch', disabled: false };
+      const syncDisabledState = vi.fn();
+      (window as any).customSelectsMap = new Map([
+        ['batch-sort-select', { syncSelectedValue: vi.fn(), syncDisabledState }]
+      ]);
 
       (globalThis as any).document = {
-        getElementById: () => null,
+        getElementById: (id: string) => {
+          if (id === 'batch-sort-select') return sortSelect;
+          if (id === 'btn-clear-batch') return clearBtn;
+          return null;
+        },
         querySelector: () => null,
         querySelectorAll: () => []
       };
@@ -1824,6 +1836,9 @@ describe('batchProcessor module', () => {
         const runPromise = runBatchExtraction();
         await Promise.resolve();
         expect(batchProcessor.getIsPreflighting()).toBe(true);
+        expect(sortSelect.disabled).toBe(true);
+        expect(clearBtn.disabled).toBe(true);
+        expect(syncDisabledState).toHaveBeenCalled();
 
         batchProcessor.moveDown(0);
         batchProcessor.moveUp(1);
@@ -1834,8 +1849,11 @@ describe('batchProcessor module', () => {
         resolvePreflight({ isAvailable: false, errorMessage: 'missing' });
         await runPromise;
         expect(batchProcessor.getIsPreflighting()).toBe(false);
+        expect(sortSelect.disabled).toBe(false);
+        expect(clearBtn.disabled).toBe(false);
       } finally {
         clearBatchQueue();
+        (window as any).customSelectsMap = prevCustomSelects;
         (window as any).localScannedTransModels = prevModels;
         (window as any).settingsState = prevSettings;
         (window as any).invoke = prevInvoke;

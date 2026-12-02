@@ -18,6 +18,8 @@ import {
   getIsHardsubRunning,
   getIsDownloadingModelRunning,
   getIsTranscribingActive,
+  getIsBatchExtracting,
+  getIsPreflightingActive,
   showInFolder,
   openFileInEditor
 } from './nativeWindow';
@@ -249,6 +251,46 @@ describe('nativeWindow & OS Module', () => {
       (window as any).isTranscribing = false;
       expect(getIsTranscribingActive()).toBe(false);
       expect(hasActiveBackgroundJob()).toBe(false);
+
+      const prevPipeline = (window as any).transcribePipeline;
+      const prevBatch = (window as any).batchProcessor;
+      try {
+        (window as any).transcribePipeline = {
+          getIsTranscribing: () => false,
+          getIsPreflighting: () => true
+        };
+        (window as any).batchProcessor = {
+          getIsExtracting: () => false,
+          getIsPreflighting: () => false
+        };
+        expect(getIsPreflightingActive()).toBe(true);
+        expect(getIsTranscribingActive()).toBe(false);
+        expect(getIsBatchExtracting()).toBe(false);
+        expect(hasActiveBackgroundJob()).toBe(true);
+
+        (window as any).transcribePipeline = {
+          getIsTranscribing: () => false,
+          getIsPreflighting: () => false
+        };
+        (window as any).batchProcessor = {
+          getIsExtracting: () => false,
+          getIsPreflighting: () => true
+        };
+        expect(getIsPreflightingActive()).toBe(true);
+        expect(getIsTranscribingActive()).toBe(false);
+        expect(getIsBatchExtracting()).toBe(false);
+        expect(hasActiveBackgroundJob()).toBe(true);
+
+        (window as any).batchProcessor = {
+          getIsExtracting: () => false,
+          getIsPreflighting: () => false
+        };
+        expect(getIsPreflightingActive()).toBe(false);
+        expect(hasActiveBackgroundJob()).toBe(false);
+      } finally {
+        (window as any).transcribePipeline = prevPipeline;
+        (window as any).batchProcessor = prevBatch;
+      }
     });
 
     it('synchronizes window job properties with module state without recursive loops', () => {

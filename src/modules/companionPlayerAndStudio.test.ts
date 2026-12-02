@@ -4633,4 +4633,98 @@ describe('Modern Confidence Proofreading Workflow (Threshold, Review Bar, Filter
       (window as any).isBatchMode = prevBatchMode;
     }
   });
+
+  it('does not double-retry a failing in-flight save during flush and clears debounce timer when a new edit arrives mid-flush', async () => {
+    vi.useFakeTimers();
+    const prevTauri = (window as any).__TAURI__;
+    const prevNotify = (window as any).showNotification;
+    const prevSubtitlePath = (window as any).lastTranscribedSubtitlePath;
+    const prevOutputFiles = (window as any).lastTranscribedOutputFiles;
+    const prevBatchMode = (window as any).isBatchMode;
+    try {
+      await flushPendingTranscriptEdits();
+
+      const writtenContents: string[] = [];
+      let rejectFirstWrite!: (err: Error) => void;
+      const resolvers: Array<() => void> = [];
+      let writeCalls = 0;
+
+      (window as any).__TAURI__ = {
+        core: {
+          invoke: vi.fn((cmd: string, args: any) => {
+            if (cmd === 'write_text_file_content') {
+              writeCalls++;
+              if (writeCalls === 1) {
+                return new Promise<void>((_resolve, reject) => {
+                  rejectFirstWrite = reject;
+                });
+              }
+              writtenContents.push(args.content);
+              return new Promise<void>((resolve) => {
+                resolvers.push(resolve);
+              });
+            }
+            return Promise.resolve(null);
+          })
+        }
+      };
+
+      const notifications: Array<{ msg: string; type: string }> = [];
+      (window as any).showNotification = (msg: string, type: string) => {
+        notifications.push({ msg, type });
+      };
+
+      (window as any).isBatchMode = false;
+      (window as any).lastTranscribedSubtitlePath = '/tmp/midflush.srt';
+      (window as any).lastTranscribedOutputFiles = [{ path: '/tmp/midflush.srt', type: 'subtitle' }];
+      transcriptViewer.lines = [
+        { id: 0, timeRange: '[00:00:00.000 --> 00:00:02.000]', text: 'Initial' }
+      ];
+
+      // 1. Failing in-flight auto-save awaited by flushPendingTranscriptEdits (no new edit):
+      // must NOT retry immediately or emit duplicate error notifications.
+      updateTranscriptLineText(0, 'Edit 1');
+      vi.advanceTimersByTime(600);
+      await Promise.resolve();
+      expect(writeCalls).toBe(1);
+
+      const flushDuringFail = flushPendingTranscriptEdits();
+      await Promise.resolve();
+      rejectFirstWrite(new Error('Disk full'));
+      await flushDuringFail;
+
+      expect(writeCalls).toBe(1);
+      expect(notifications.filter((n) => n.type === 'error')).toHaveLength(1);
+      expect(hasPendingTranscriptEdits()).toBe(true);
+
+      // 2. Recover cleanly and start a new in-flight save P2, then flush while a new edit arrives mid-await:
+      // must flush Edit 3, clear its debounce timer, and leave hasPendingTranscriptEdits() === false.
+      const recoveryFlush = flushPendingTranscriptEdits();
+      await Promise.resolve();
+      expect(writeCalls).toBe(2);
+      const flushWithMidEdit = flushPendingTranscriptEdits();
+      await Promise.resolve();
+
+      updateTranscriptLineText(0, 'Edit 3');
+      resolvers[0]();
+      for (let i = 0; i < 8; i++) {
+        await Promise.resolve();
+      }
+      expect(writeCalls).toBe(3);
+      resolvers[1]();
+      await recoveryFlush;
+      await flushWithMidEdit;
+
+      expect(hasPendingTranscriptEdits()).toBe(false);
+      expect(writtenContents[writtenContents.length - 1]).toContain('Edit 3');
+    } finally {
+      vi.useRealTimers();
+      transcriptViewer.lines = [];
+      (window as any).__TAURI__ = prevTauri;
+      (window as any).showNotification = prevNotify;
+      (window as any).lastTranscribedSubtitlePath = prevSubtitlePath;
+      (window as any).lastTranscribedOutputFiles = prevOutputFiles;
+      (window as any).isBatchMode = prevBatchMode;
+    }
+  });
 });

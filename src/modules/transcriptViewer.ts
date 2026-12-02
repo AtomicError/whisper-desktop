@@ -1213,6 +1213,10 @@ export async function flushPendingTranscriptEdits(): Promise<void> {
     transcriptSaveTimer = null;
   }
 
+  if (!transcriptDirty && !inFlightSavePromise) {
+    return;
+  }
+
   // Capture any pending edits synchronously BEFORE awaiting inFlightSavePromise so a
   // caller that resets transcriptLines right after starting flushEdits() never drops them.
   let capturedTargets: string[] | null = null;
@@ -1230,6 +1234,7 @@ export async function flushPendingTranscriptEdits(): Promise<void> {
     transcriptDirty = false;
     capturedGeneration = ++transcriptSaveGeneration;
   }
+  const generationBeforeAwait = transcriptSaveGeneration;
 
   const runFlush = async () => {
     if (inFlightSavePromise) {
@@ -1240,7 +1245,14 @@ export async function flushPendingTranscriptEdits(): Promise<void> {
     if (capturedTargets && capturedTargets.length > 0 && capturedSnapshot) {
       const saved = await writeTranscriptSnapshotToDisk(capturedTargets, capturedSnapshot);
       handleTranscriptSaveOutcome(saved, capturedTargets, capturedSnapshot, capturedGeneration);
-    } else if (transcriptDirty) {
+    } else if (transcriptDirty && transcriptSaveGeneration !== generationBeforeAwait) {
+      // Only flush if a genuinely new edit arrived while awaiting inFlightSavePromise;
+      // if the awaited save failed and restored its own snapshot (same generation),
+      // avoid immediately retrying the failed write and emitting a duplicate toast.
+      if (transcriptSaveTimer !== null) {
+        clearTimeout(transcriptSaveTimer);
+        transcriptSaveTimer = null;
+      }
       await persistTranscriptLinesToDisk();
     }
   };

@@ -367,10 +367,21 @@ export function getIsTranscribingActive(): boolean {
   );
 }
 
+export function getIsPreflightingActive(): boolean {
+  const win = getGlobal();
+  return Boolean(
+    win && (
+      (win.transcribePipeline && typeof win.transcribePipeline.getIsPreflighting === 'function' && win.transcribePipeline.getIsPreflighting()) ||
+      (win.batchProcessor && typeof win.batchProcessor.getIsPreflighting === 'function' && win.batchProcessor.getIsPreflighting())
+    )
+  );
+}
+
 export function hasActiveBackgroundJob(): boolean {
   return !!(
     getIsTranscriptionRunning() ||
     getIsTranscribingActive() ||
+    getIsPreflightingActive() ||
     getIsTranslationRunning() ||
     getIsHardsubRunning() ||
     getIsDownloadingModelRunning() ||
@@ -541,6 +552,7 @@ export function syncNativeWindowBindings(): void {
   win.hasActiveBackgroundJob = hasActiveBackgroundJob;
   win.getIsBatchExtracting = getIsBatchExtracting;
   win.getIsTranscribingActive = getIsTranscribingActive;
+  win.getIsPreflightingActive = getIsPreflightingActive;
   win.updateTaskbarProgress = updateTaskbarProgress;
   win.setupTitlebar = setupTitlebar;
 
@@ -600,6 +612,7 @@ export const nativeWindow = {
   setIsDownloadingModelRunning,
   getIsBatchExtracting,
   getIsTranscribingActive,
+  getIsPreflightingActive,
   hasActiveJob: hasActiveBackgroundJob,
   updateTaskbarProgress,
   setupTitlebar,

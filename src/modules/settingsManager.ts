@@ -1995,8 +1995,11 @@ export async function confirmResetWhisperEngine(): Promise<void> {
   const win = getGlobal();
   const isBusy = Boolean(
     win.isTranscribing ||
+    win.transcribePipeline?.getIsTranscribing?.() ||
+    win.transcribePipeline?.getIsPreflighting?.() ||
     win.isBatchExtracting ||
-    win.batchProcessor?.getIsExtracting?.()
+    win.batchProcessor?.getIsExtracting?.() ||
+    win.batchProcessor?.getIsPreflighting?.()
   );
   if (isBusy) {
     showNotification(t('toasts.taskRunningWarning'), 'warning');

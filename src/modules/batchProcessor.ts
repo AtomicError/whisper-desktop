@@ -795,7 +795,7 @@ function renderBatchQueueTable(): void {
   if (countChip) countChip.textContent = String(batchItems.length);
 
   container.innerHTML = '';
-  const isRunning = isBatchExtracting;
+  const isRunning = isBatchExtracting || isPreflightingBatch;
 
   batchItems.forEach((item, index) => {
     const card = document.createElement('div');
@@ -982,6 +982,31 @@ function renderBatchQueueTable(): void {
   updateDeckScrollCue();
 }
 
+function setBatchQueueControlsDisabled(
+  disabled: boolean,
+  sortSelect?: HTMLSelectElement | null,
+  clearBtn?: HTMLButtonElement | null
+): void {
+  const activeSortSelect = sortSelect || (typeof document !== 'undefined' ? (document.getElementById('batch-sort-select') as HTMLSelectElement | null) : null);
+  if (activeSortSelect) {
+    try {
+      activeSortSelect.disabled = disabled;
+      const win = getGlobal();
+      const customSelect = win?.customSelectsMap?.get?.('batch-sort-select');
+      if (customSelect && typeof customSelect.syncDisabledState === 'function') {
+        customSelect.syncDisabledState();
+      }
+    } catch (_) {}
+  }
+
+  const activeClearBtn = clearBtn || (typeof document !== 'undefined' ? (document.getElementById('btn-clear-batch') as HTMLButtonElement | null) : null);
+  if (activeClearBtn) {
+    try {
+      activeClearBtn.disabled = disabled;
+    } catch (_) {}
+  }
+}
+
 function cleanupBatchExtractionState(
   cancelBtn: HTMLButtonElement | null,
   sortSelect: HTMLSelectElement | null,
@@ -1024,19 +1049,7 @@ function cleanupBatchExtractionState(
     } catch (_) {}
   }
 
-  const activeSortSelect = sortSelect || (typeof document !== 'undefined' ? (document.getElementById('batch-sort-select') as HTMLSelectElement | null) : null);
-  if (activeSortSelect) {
-    try {
-      activeSortSelect.disabled = false;
-    } catch (_) {}
-  }
-
-  const activeClearBtn = clearBtn || (typeof document !== 'undefined' ? (document.getElementById('btn-clear-batch') as HTMLButtonElement | null) : null);
-  if (activeClearBtn) {
-    try {
-      activeClearBtn.disabled = false;
-    } catch (_) {}
-  }
+  setBatchQueueControlsDisabled(false, sortSelect, clearBtn);
 
   try {
     const fillBar = typeof document !== 'undefined' ? document.getElementById('progress-linear-fill') : null;
@@ -1113,6 +1126,8 @@ export async function runBatchExtraction(): Promise<void> {
   // Hold re-entrancy guard before awaiting async preflight so double-clicks cannot start concurrent runs.
   isPreflightingBatch = true;
   if (runBatchBtn) runBatchBtn.disabled = true;
+  setBatchQueueControlsDisabled(true, sortSelect, clearBtn);
+  renderBatchQueueTable();
   try {
     if (!(await validateExecutionEnginesPreflight(backend))) {
       return;
@@ -1138,16 +1153,19 @@ export async function runBatchExtraction(): Promise<void> {
     }
   } finally {
     isPreflightingBatch = false;
-    if (!isBatchExtracting && typeof window !== 'undefined' && typeof window.updateTranscribeActionButtons === 'function') {
-      window.updateTranscribeActionButtons(false);
+    if (!isBatchExtracting) {
+      setBatchQueueControlsDisabled(false, sortSelect, clearBtn);
+      renderBatchQueueTable();
+      if (typeof window !== 'undefined' && typeof window.updateTranscribeActionButtons === 'function') {
+        window.updateTranscribeActionButtons(false);
+      }
     }
   }
   try {
     if (typeof window !== 'undefined' && typeof window.updateTranscribeActionButtons === 'function') {
       window.updateTranscribeActionButtons(true);
     }
-    if (sortSelect) sortSelect.disabled = true;
-    if (clearBtn) clearBtn.disabled = true;
+    setBatchQueueControlsDisabled(true, sortSelect, clearBtn);
 
     if (cancelBtn) {
       cancelBtn.style.display = 'inline-flex';
