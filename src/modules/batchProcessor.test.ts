@@ -1788,9 +1788,13 @@ describe('batchProcessor module', () => {
       const prevSettings = (window as any).settingsState;
       const prevModels = (window as any).localScannedTransModels;
       const prevCustomSelects = (window as any).customSelectsMap;
+      const hadUpdateActionBtns = Object.prototype.hasOwnProperty.call(window, 'updateTranscribeActionButtons');
+      const prevUpdateActionBtns = (window as any).updateTranscribeActionButtons;
+      delete (window as any).updateTranscribeActionButtons;
 
       const sortSelect = { id: 'batch-sort-select', value: '', disabled: false };
       const clearBtn = { id: 'btn-clear-batch', disabled: false };
+      const runBatchBtn = { id: 'btn-run-batch', disabled: false };
       const syncDisabledState = vi.fn();
       (window as any).customSelectsMap = new Map([
         ['batch-sort-select', { syncSelectedValue: vi.fn(), syncDisabledState }]
@@ -1800,8 +1804,26 @@ describe('batchProcessor module', () => {
         getElementById: (id: string) => {
           if (id === 'batch-sort-select') return sortSelect;
           if (id === 'btn-clear-batch') return clearBtn;
+          if (id === 'btn-run-batch') return runBatchBtn;
           return null;
         },
+        createElement: () => ({
+          id: '',
+          className: '',
+          innerHTML: '',
+          textContent: '',
+          style: {},
+          dataset: {},
+          setAttribute: vi.fn(),
+          removeAttribute: vi.fn(),
+          addEventListener: vi.fn(),
+          appendChild: vi.fn(),
+          remove: vi.fn(),
+          querySelector: () => null,
+          querySelectorAll: () => [],
+          classList: { add: vi.fn(), remove: vi.fn(), toggle: vi.fn(), contains: () => false }
+        }),
+        body: { appendChild: vi.fn() },
         querySelector: () => null,
         querySelectorAll: () => []
       };
@@ -1838,6 +1860,7 @@ describe('batchProcessor module', () => {
         expect(batchProcessor.getIsPreflighting()).toBe(true);
         expect(sortSelect.disabled).toBe(true);
         expect(clearBtn.disabled).toBe(true);
+        expect(runBatchBtn.disabled).toBe(true);
         expect(syncDisabledState).toHaveBeenCalled();
 
         batchProcessor.moveDown(0);
@@ -1851,8 +1874,14 @@ describe('batchProcessor module', () => {
         expect(batchProcessor.getIsPreflighting()).toBe(false);
         expect(sortSelect.disabled).toBe(false);
         expect(clearBtn.disabled).toBe(false);
+        expect(runBatchBtn.disabled).toBe(false);
       } finally {
         clearBatchQueue();
+        if (hadUpdateActionBtns) {
+          (window as any).updateTranscribeActionButtons = prevUpdateActionBtns;
+        } else {
+          delete (window as any).updateTranscribeActionButtons;
+        }
         (window as any).customSelectsMap = prevCustomSelects;
         (window as any).localScannedTransModels = prevModels;
         (window as any).settingsState = prevSettings;
@@ -1903,6 +1932,147 @@ describe('batchProcessor module', () => {
         clearBatchQueue();
         (window as any).transcribePipeline = prevPipeline;
         (window as any).isTranscribing = prevIsTranscribing;
+      }
+    });
+
+    it('re-enables #btn-run-batch via fallback when updateTranscribeActionButtons is absent during post-run cleanup', async () => {
+      const prevDoc = (globalThis as any).document;
+      const prevInvoke = (window as any).invoke;
+      const prevSettings = (window as any).settingsState;
+      const prevModels = (window as any).localScannedTransModels;
+      const hadUpdateActionBtns = Object.prototype.hasOwnProperty.call(window, 'updateTranscribeActionButtons');
+      const prevUpdateActionBtns = (window as any).updateTranscribeActionButtons;
+      delete (window as any).updateTranscribeActionButtons;
+
+      const runBatchBtn = { id: 'btn-run-batch', disabled: false };
+      (globalThis as any).document = {
+        getElementById: (id: string) => (id === 'btn-run-batch' ? runBatchBtn : null),
+        querySelector: () => null,
+        querySelectorAll: () => []
+      };
+      (window as any).settingsState = {
+        selectedBackend: 'Standard',
+        whisperSource: 'system',
+        modelPath: 'ggml-base.bin',
+        outputDirMode: 'input_dir'
+      };
+      (window as any).localScannedTransModels = ['ggml-base.bin'];
+      let disabledDuringRun: boolean | undefined;
+      (window as any).invoke = vi.fn((cmd: string) => {
+        if (cmd === 'get_whisper_status') {
+          return Promise.resolve({ isAvailable: true, configuredSource: 'bundled', resolvedPath: '/bin/whisper' });
+        }
+        if (cmd === 'convert_media_file') {
+          return Promise.resolve('/media/b1.wav');
+        }
+        if (cmd === 'start_transcription_task') {
+          disabledDuringRun = runBatchBtn.disabled;
+          return Promise.resolve({
+            internalJsonPath: null,
+            outputDir: '/media',
+            generatedFiles: ['b1.srt'],
+            durationMs: 100,
+            speedFactor: 10.0
+          });
+        }
+        return Promise.resolve(null);
+      });
+
+      try {
+        batchProcessor.setIsBatchMode(true);
+        batchProcessor.setItems([
+          { path: '/media/b1.mp4', name: 'b1.mp4', durationSec: 10, status: 'pending' }
+        ]);
+
+        await runBatchExtraction();
+        expect(disabledDuringRun).toBe(true);
+        expect(batchProcessor.getItems()[0].status).toBe('completed');
+        expect(runBatchBtn.disabled).toBe(false);
+      } finally {
+        if (hadUpdateActionBtns) {
+          (window as any).updateTranscribeActionButtons = prevUpdateActionBtns;
+        } else {
+          delete (window as any).updateTranscribeActionButtons;
+        }
+        clearBatchQueue();
+        (window as any).localScannedTransModels = prevModels;
+        (window as any).settingsState = prevSettings;
+        (window as any).invoke = prevInvoke;
+        (globalThis as any).document = prevDoc;
+      }
+    });
+
+    it('falls back to re-enabling #btn-run-batch if updateTranscribeActionButtons throws during idle sync', async () => {
+      const prevDoc = (globalThis as any).document;
+      const prevInvoke = (window as any).invoke;
+      const prevSettings = (window as any).settingsState;
+      const prevModels = (window as any).localScannedTransModels;
+      const hadUpdateActionBtns = Object.prototype.hasOwnProperty.call(window, 'updateTranscribeActionButtons');
+      const prevUpdateActionBtns = (window as any).updateTranscribeActionButtons;
+
+      const runBatchBtn = { id: 'btn-run-batch', disabled: false };
+      (globalThis as any).document = {
+        getElementById: (id: string) => (id === 'btn-run-batch' ? runBatchBtn : null),
+        createElement: () => ({
+          id: '',
+          className: '',
+          innerHTML: '',
+          textContent: '',
+          style: {},
+          dataset: {},
+          setAttribute: vi.fn(),
+          removeAttribute: vi.fn(),
+          addEventListener: vi.fn(),
+          appendChild: vi.fn(),
+          remove: vi.fn(),
+          querySelector: () => null,
+          querySelectorAll: () => [],
+          classList: { add: vi.fn(), remove: vi.fn(), toggle: vi.fn(), contains: () => false }
+        }),
+        body: { appendChild: vi.fn() },
+        querySelector: () => null,
+        querySelectorAll: () => []
+      };
+      (window as any).settingsState = {
+        selectedBackend: 'Standard',
+        whisperSource: 'system',
+        modelPath: 'ggml-base.bin',
+        outputDirMode: 'input_dir'
+      };
+      (window as any).localScannedTransModels = ['ggml-base.bin'];
+      (window as any).updateTranscribeActionButtons = vi.fn(() => {
+        throw new Error('UI bridge failure');
+      });
+      let disabledDuringPreflight: boolean | undefined;
+      (window as any).invoke = vi.fn((cmd: string) => {
+        if (cmd === 'get_whisper_status') {
+          disabledDuringPreflight = runBatchBtn.disabled;
+          return Promise.resolve({ isAvailable: false, errorMessage: 'missing' });
+        }
+        return Promise.resolve(null);
+      });
+
+      try {
+        batchProcessor.setIsBatchMode(true);
+        batchProcessor.setItems([
+          { path: '/media/b1.mp4', name: 'b1.mp4', durationSec: 10, status: 'pending' }
+        ]);
+
+        await runBatchExtraction();
+        expect(disabledDuringPreflight).toBe(true);
+        expect((window as any).updateTranscribeActionButtons).toHaveBeenCalledWith(false);
+        expect(runBatchBtn.disabled).toBe(false);
+      } finally {
+        if (hadUpdateActionBtns) {
+          (window as any).updateTranscribeActionButtons = prevUpdateActionBtns;
+        } else {
+          delete (window as any).updateTranscribeActionButtons;
+        }
+        clearBatchQueue();
+        (window as any).localScannedTransModels = prevModels;
+        (window as any).settingsState = prevSettings;
+        (window as any).invoke = prevInvoke;
+        (globalThis as any).document = prevDoc;
       }
     });
   });

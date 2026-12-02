@@ -1007,10 +1007,30 @@ function setBatchQueueControlsDisabled(
   }
 }
 
+function syncBatchActionButtonsIdle(runBatchBtn?: HTMLButtonElement | null): void {
+  const win = getGlobal();
+  if (win && typeof win.updateTranscribeActionButtons === 'function') {
+    try {
+      win.updateTranscribeActionButtons(false);
+      return;
+    } catch (_) {}
+  }
+
+  const activeRunBtn =
+    runBatchBtn ||
+    (typeof document !== 'undefined' ? (document.getElementById('btn-run-batch') as HTMLButtonElement | null) : null);
+  if (activeRunBtn) {
+    try {
+      activeRunBtn.disabled = batchItems.length === 0;
+    } catch (_) {}
+  }
+}
+
 function cleanupBatchExtractionState(
   cancelBtn: HTMLButtonElement | null,
   sortSelect: HTMLSelectElement | null,
-  clearBtn: HTMLButtonElement | null
+  clearBtn: HTMLButtonElement | null,
+  runBatchBtn?: HTMLButtonElement | null
 ): void {
   isBatchExtracting = false;
   batchCancelActive = false;
@@ -1022,16 +1042,14 @@ function cleanupBatchExtractionState(
       win.isBatchExtracting = false;
       win.batchProcessingIndex = -1;
     } catch (_) {}
-    if (typeof win.updateTranscribeActionButtons === 'function') {
-      try {
-        win.updateTranscribeActionButtons(false);
-      } catch (_) {}
-    }
-    if (typeof win.updateTranscribeWorkflowButtons === 'function') {
-      try {
-        win.updateTranscribeWorkflowButtons();
-      } catch (_) {}
-    }
+  }
+
+  syncBatchActionButtonsIdle(runBatchBtn);
+
+  if (win && typeof win.updateTranscribeWorkflowButtons === 'function') {
+    try {
+      win.updateTranscribeWorkflowButtons();
+    } catch (_) {}
   }
 
   const activeCancelBtn = cancelBtn || (typeof document !== 'undefined' ? (document.getElementById('btn-cancel-batch') as HTMLButtonElement | null) : null);
@@ -1156,16 +1174,13 @@ export async function runBatchExtraction(): Promise<void> {
     if (!isBatchExtracting) {
       setBatchQueueControlsDisabled(false, sortSelect, clearBtn);
       renderBatchQueueTable();
-      if (typeof window !== 'undefined' && typeof window.updateTranscribeActionButtons === 'function') {
-        window.updateTranscribeActionButtons(false);
-      }
+      syncBatchActionButtonsIdle(runBatchBtn);
     }
   }
   try {
     if (typeof window !== 'undefined' && typeof window.updateTranscribeActionButtons === 'function') {
       window.updateTranscribeActionButtons(true);
     }
-    setBatchQueueControlsDisabled(true, sortSelect, clearBtn);
 
     if (cancelBtn) {
       cancelBtn.style.display = 'inline-flex';
@@ -1731,7 +1746,7 @@ export async function runBatchExtraction(): Promise<void> {
       console.warn('Failed to update HUD on batch error:', hudErr);
     }
   } finally {
-    cleanupBatchExtractionState(cancelBtn, sortSelect, clearBtn);
+    cleanupBatchExtractionState(cancelBtn, sortSelect, clearBtn, runBatchBtn);
   }
 }
 
