@@ -486,7 +486,7 @@ async fn run_process(binary: &Path, arguments: &[std::ffi::OsString], cancel: Ca
     let mut status = None;
     let started = Instant::now();
     let mut active_at = started;
-    let mut emitted_at = started - Duration::from_millis(150);
+    let mut emitted_at: Option<Instant> = None;
     let mut highest = 0.0f64;
     let mut finalizing = false;
     let result = loop {
@@ -517,9 +517,9 @@ async fn run_process(binary: &Path, arguments: &[std::ffi::OsString], cancel: Ca
                                         if let Some(value) = fraction { highest = highest.max(value); }
                                         // Only the explicit faststart second-pass notice
                                         // disables inactivity timing, never duration estimates.
-                                        if emitted_at.elapsed() >= Duration::from_millis(150) {
+                                        if emitted_at.map_or(true, |t| t.elapsed() >= Duration::from_millis(150)) {
                                             progress(fraction.map(|_| highest), finalizing);
-                                            emitted_at = Instant::now();
+                                            emitted_at = Some(Instant::now());
                                         }
                                     }
                                     line.clear();
@@ -542,9 +542,9 @@ async fn run_process(binary: &Path, arguments: &[std::ffi::OsString], cancel: Ca
                         if *byte == b'\n' || *byte == b'\r' {
                             if matches!(mode, ProcessMode::Encode(_)) && diagnostic_line.windows(b"Starting second pass: moving the moov atom".len()).any(|w| w == b"Starting second pass: moving the moov atom") {
                                 finalizing = true;
-                                if emitted_at.elapsed() >= Duration::from_millis(150) {
+                                if emitted_at.map_or(true, |t| t.elapsed() >= Duration::from_millis(150)) {
                                     progress(None, true);
-                                    emitted_at = Instant::now();
+                                    emitted_at = Some(Instant::now());
                                 }
                             }
                             diagnostic_line.clear();

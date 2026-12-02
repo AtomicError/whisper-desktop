@@ -104,6 +104,10 @@ fn find_bundled_binary(app: Option<&tauri::AppHandle>, binary_name: &str) -> Opt
 // Drain both pipes concurrently: a verbose/broken executable must neither block
 // discovery on a full pipe nor retain unbounded output. Reap before returning.
 fn binary_version_output(binary: &Path) -> Option<Vec<u8>> {
+    binary_version_output_with_timeout(binary, Duration::from_secs(5))
+}
+
+fn binary_version_output_with_timeout(binary: &Path, timeout: Duration) -> Option<Vec<u8>> {
     struct ChildDropGuard(Option<std::process::Child>);
     impl Drop for ChildDropGuard {
         fn drop(&mut self) {
@@ -145,7 +149,7 @@ fn binary_version_output(binary: &Path) -> Option<Vec<u8>> {
     let stderr = guard.0.as_mut().unwrap().stderr.take()?;
     let out = std::thread::spawn(move || drain(stdout));
     let err = std::thread::spawn(move || drain(stderr));
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + timeout;
     let success = loop {
         match guard.0.as_mut().unwrap().try_wait() {
             Ok(Some(status)) => break status.success(),
@@ -153,17 +157,21 @@ fn binary_version_output(binary: &Path) -> Option<Vec<u8>> {
             _ => break false,
         }
     };
-    let output = out.join().ok();
-    let _ = err.join();
     if success {
         let _ = guard.0.as_mut().unwrap().wait();
         guard.0.take();
+        let output = out.join().ok();
+        let _ = err.join();
         output
     } else {
+        // Kill and wait for the child BEFORE joining pipe reader threads so open
+        // stdout/stderr descriptors reach EOF and do not deadlock join().
         if let Some(mut child) = guard.0.take() {
             let _ = child.kill();
             let _ = child.wait();
         }
+        let _ = out.join();
+        let _ = err.join();
         None
     }
 }
@@ -396,5 +404,19 @@ pub fn get_current_ffmpeg_status(app: Option<&tauri::AppHandle>, source_override
                 error_message: Some("FFmpeg could not be found (neither internal standalone in resources nor in system PATH).".to_string()),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn binary_version_output_kills_hanging_child_without_deadlocking() {
+        let started = Instant::now();
+        let result = binary_version_output_with_timeout(Path::new("/bin/sleep"), Duration::from_millis(120));
+        assert!(result.is_none());
+        assert!(started.elapsed() < Duration::from_secs(2), "timeout kill should not deadlock");
     }
 }

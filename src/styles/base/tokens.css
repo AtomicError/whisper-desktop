@@ -380,8 +380,14 @@ html {
   --space-4: 16px;
   --space-6: 24px;
   --z-dropdown: 50;
+  --z-titlebar: 9999;
+  --z-theme-wipe-overlay: 99998;
+  --z-theme-wipe-svg: 99999;
+  --z-fullscreen-player: 999999;
+  --z-fullscreen-controls: 1000000;
   --z-modal-overlay: 1000005; /* Above hardsub overlays (1000000), below portal dropdowns (1000010) */
   --z-portal-dropdown: 1000010; /* Above hardsub overlays (1000000), below toasts (9999999) */
+  --z-toast: 9999999;
   --z-context-menu: 10000010; /* Above modals, portal dropdowns, and toast notifications */
 
   /* Surfaces & Typography Design Tokens */
@@ -989,7 +995,7 @@ html {
   width: 100vw;
   height: 100vh;
   border-radius: 12px;
-  z-index: 99998;
+  z-index: var(--z-theme-wipe-overlay);
   pointer-events: none;
   overflow: hidden;
   background-color: var(--bg-space);
@@ -1020,7 +1026,7 @@ html {
   inset: 0;
   width: 100vw;
   height: 100vh;
-  z-index: 99999;
+  z-index: var(--z-theme-wipe-svg);
   pointer-events: none;
   overflow: visible;
 }

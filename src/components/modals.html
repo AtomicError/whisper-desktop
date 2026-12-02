@@ -16,11 +16,11 @@
           <pre class="modal-details-box" id="app-modal-details"></pre>
         </div>
         <div class="modal-footer" id="app-modal-ok-footer">
-          <button class="btn-primary" id="app-modal-close-btn" onclick="closeAppModal()" style="width: 100%; justify-content: center;" data-i18n="modals.ok">OK</button>
+          <button type="button" class="btn-primary" id="app-modal-close-btn" onclick="closeAppModal()" style="width: 100%; justify-content: center;" data-i18n="modals.ok">OK</button>
         </div>
         <div class="modal-footer" id="app-modal-confirm-footer" style="display: none; gap: 12px; width: 100%;">
-          <button class="btn-primary" id="app-modal-delete-btn" onclick="resolveAppConfirm(true)" style="flex: 1; justify-content: center; background: linear-gradient(135deg, #b91c1c, #991b1b); border-color: #b91c1c; padding: 8px 20px;" data-i18n="modals.deleteBtn">Delete</button>
-          <button class="btn-secondary" id="app-modal-cancel-btn" onclick="resolveAppConfirm(false)" style="flex: 1; justify-content: center; padding: 8px 20px;" data-i18n="modals.cancelBtn">Cancel</button>
+          <button type="button" class="btn-primary" id="app-modal-delete-btn" onclick="resolveAppConfirm(true)" style="flex: 1; justify-content: center; background: linear-gradient(135deg, #b91c1c, #991b1b); border-color: #b91c1c; padding: 8px 20px;" data-i18n="modals.deleteBtn">Delete</button>
+          <button type="button" class="btn-secondary" id="app-modal-cancel-btn" onclick="resolveAppConfirm(false)" style="flex: 1; justify-content: center; padding: 8px 20px;" data-i18n="modals.cancelBtn">Cancel</button>
         </div>
       </div>
     </div>
@@ -107,10 +107,10 @@
         </div>
         <div class="modal-footer" style="display: flex; gap: 8px; flex-direction: column; width: 100%; margin-top: 16px;">
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%;">
-            <button class="btn-primary" onclick="resolveBatchError('retry')" style="justify-content: center; font-size: 0.9rem;" data-i18n="modals.retryBtn">Retry Translation</button>
-            <button class="btn-secondary" onclick="resolveBatchError('skip')" style="justify-content: center; font-size: 0.9rem;" data-i18n="modals.skipBtn">Skip Item</button>
+            <button type="button" class="btn-primary" onclick="resolveBatchError('retry')" style="justify-content: center; font-size: 0.9rem;" data-i18n="modals.retryBtn">Retry Translation</button>
+            <button type="button" class="btn-secondary" onclick="resolveBatchError('skip')" style="justify-content: center; font-size: 0.9rem;" data-i18n="modals.skipBtn">Skip Item</button>
           </div>
-          <button class="btn-secondary" onclick="resolveBatchError('abort')" style="width: 100%; justify-content: center; border-color: var(--color-red); color: var(--color-red); font-size: 0.9rem;" data-i18n="modals.abortBtn">Abort Batch Job</button>
+          <button type="button" class="btn-secondary" onclick="resolveBatchError('abort')" style="width: 100%; justify-content: center; border-color: var(--color-red); color: var(--color-red); font-size: 0.9rem;" data-i18n="modals.abortBtn">Abort Batch Job</button>
         </div>
       </div>
     </div>
@@ -151,7 +151,7 @@
     <div class="modal-overlay" id="about-modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="about-modal-title">
       <div class="about-modal-card" tabindex="-1">
         <!-- Close Button -->
-        <button class="about-modal-close-btn" onclick="closeAboutModal()" aria-label="Close" data-i18n-aria="common.close">
+        <button type="button" class="about-modal-close-btn" onclick="closeAboutModal()" aria-label="Close" data-i18n-aria="common.close">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18"/>
             <line x1="6" y1="6" x2="18" y2="18"/>

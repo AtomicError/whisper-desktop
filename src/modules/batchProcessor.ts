@@ -110,6 +110,7 @@ let selectedMediaFiles: string[] = [];
 let batchItems: BatchItem[] = [];
 let isBatchMode = false;
 let isBatchExtracting = false;
+let isPreflightingBatch = false;
 let batchCancelActive = false;
 let activeBatchViewerIndex = -1;
 let activeBatchSelectSeq = 0;
@@ -183,8 +184,43 @@ export function updateBatchSpecs(): void {
   }
 }
 
+function resetBatchTranscriptViewport(win: any): void {
+  transcriptViewer.lines = [];
+  if (win) win.transcriptLines = [];
+
+  if (typeof document !== 'undefined') {
+    const viewport = document.getElementById('transcript-viewport');
+    if (viewport) {
+      viewport.innerHTML = `
+              <div class="transcript-placeholder" id="transcript-placeholder">
+                <svg class="transcript-empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                  <polyline points="14 2 14 8 20 8"></polyline>
+                  <line x1="16" y1="13" x2="8" y2="13"></line>
+                  <line x1="16" y1="17" x2="8" y2="17"></line>
+                  <polyline points="10 9 9 9 8 9"></polyline>
+                </svg>
+                <div class="transcript-empty-title" data-i18n="transcribe.liveViewerTitle">${escapeHTML(t('transcribe.liveViewerTitle') || 'Live Transcript Viewer')}</div>
+                <div class="transcript-empty-desc" data-i18n="transcribe.streamNotice">${escapeHTML(t('transcribe.streamNotice') || 'Start transcription to stream live text preview.')}</div>
+              </div>
+            `;
+    }
+    const btnCopy = document.getElementById('btn-copy-transcript');
+    if (btnCopy) btnCopy.disabled = true;
+  }
+
+  window.lastTranscribedSubtitlePath = null;
+  window.lastTranscribedVideoPath = null;
+  window.lastTranscribedOutputDir = null;
+  window.lastTranscribedOutputFiles = [];
+
+  if (typeof window.updateTranscribeWorkflowButtons === 'function') {
+    window.updateTranscribeWorkflowButtons();
+  }
+}
+
 export function removeFileFromBatch(index: number): void {
-  if (isBatchExtracting) return;
+  if (isBatchExtracting || isPreflightingBatch) return;
   if (index < 0 || index >= batchItems.length) return;
 
   if (transcriptViewer.hasPendingEdits()) {
@@ -209,38 +245,7 @@ export function removeFileFromBatch(index: number): void {
         if (typeof win.unloadCompanionPlayer === 'function') {
           win.unloadCompanionPlayer();
         }
-        transcriptViewer.lines = [];
-        if (win) win.transcriptLines = [];
-
-        if (typeof document !== 'undefined') {
-          const viewport = document.getElementById('transcript-viewport');
-          if (viewport) {
-            viewport.innerHTML = `
-              <div class="transcript-placeholder" id="transcript-placeholder">
-                <svg class="transcript-empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                  <polyline points="14 2 14 8 20 8"></polyline>
-                  <line x1="16" y1="13" x2="8" y2="13"></line>
-                  <line x1="16" y1="17" x2="8" y2="17"></line>
-                  <polyline points="10 9 9 9 8 9"></polyline>
-                </svg>
-                <div class="transcript-empty-title" data-i18n="transcribe.liveViewerTitle">${escapeHTML(t('transcribe.liveViewerTitle') || 'Live Transcript Viewer')}</div>
-                <div class="transcript-empty-desc" data-i18n="transcribe.streamNotice">${escapeHTML(t('transcribe.streamNotice') || 'Start transcription to stream live text preview.')}</div>
-              </div>
-            `;
-          }
-          const btnCopy = document.getElementById('btn-copy-transcript');
-          if (btnCopy) btnCopy.disabled = true;
-        }
-
-        window.lastTranscribedSubtitlePath = null;
-        window.lastTranscribedVideoPath = null;
-        window.lastTranscribedOutputDir = null;
-        window.lastTranscribedOutputFiles = [];
-
-        if (typeof window.updateTranscribeWorkflowButtons === 'function') {
-          window.updateTranscribeWorkflowButtons();
-        }
+        resetBatchTranscriptViewport(win);
       }
     } else if (activeBatchViewerIndex > index) {
       activeBatchViewerIndex--;
@@ -260,7 +265,7 @@ export function removeFileFromBatch(index: number): void {
 };
 
 export function clearBatchQueue(): void {
-  if (isBatchExtracting) return;
+  if (isBatchExtracting || isPreflightingBatch) return;
   if (transcriptViewer.hasPendingEdits()) {
     void transcriptViewer.flushEdits();
   }
@@ -1061,7 +1066,7 @@ export async function runBatchExtraction(): Promise<void> {
     )
   );
 
-  if (isBatchExtracting || isSingleTranscribing) {
+  if (isBatchExtracting || isPreflightingBatch || isSingleTranscribing) {
     if (typeof win.showNotification === 'function') {
       win.showNotification(t('toasts.taskRunningWarning'), "info");
     }
@@ -1087,32 +1092,44 @@ export async function runBatchExtraction(): Promise<void> {
 
   const runSettings: SettingsState = { ...(getSettingsState() || {}) };
   const backend = runSettings.selectedBackend || 'Standard';
-  if (!(await validateExecutionEnginesPreflight(backend))) {
-    return;
-  }
-
-  const scannedModels = localScannedTransModels.length > 0 ? localScannedTransModels : (win.localScannedTransModels || []);
-  const modelExists = scannedModels.includes(runSettings.modelPath);
-  if (!modelExists) {
-    if (typeof win.showNotification === 'function') {
-      win.showNotification(t('toasts.noModelFound'), "error");
-    }
-    if (!scannedModels || scannedModels.length === 0) {
-      if (typeof win.switchView === 'function') win.switchView('models');
-    }
-    return;
-  }
 
   const cancelBtn = document.getElementById('btn-cancel-batch') as HTMLButtonElement | null;
   const cancelBtnSpan = cancelBtn?.querySelector('span');
   const sortSelect = document.getElementById('batch-sort-select') as HTMLSelectElement | null;
   const clearBtn = document.getElementById('btn-clear-batch') as HTMLButtonElement | null;
+  const runBatchBtn = document.getElementById('btn-run-batch') as HTMLButtonElement | null;
 
-  isBatchExtracting = true;
-  if (win) {
-    try {
-      win.isBatchExtracting = true;
-    } catch (_) {}
+  // Hold re-entrancy guard before awaiting async preflight so double-clicks cannot start concurrent runs.
+  isPreflightingBatch = true;
+  if (runBatchBtn) runBatchBtn.disabled = true;
+  try {
+    if (!(await validateExecutionEnginesPreflight(backend))) {
+      return;
+    }
+
+    const scannedModels = localScannedTransModels.length > 0 ? localScannedTransModels : (win.localScannedTransModels || []);
+    const modelExists = scannedModels.includes(runSettings.modelPath);
+    if (!modelExists) {
+      if (typeof win.showNotification === 'function') {
+        win.showNotification(t('toasts.noModelFound'), "error");
+      }
+      if (!scannedModels || scannedModels.length === 0) {
+        if (typeof win.switchView === 'function') win.switchView('models');
+      }
+      return;
+    }
+
+    isBatchExtracting = true;
+    if (win) {
+      try {
+        win.isBatchExtracting = true;
+      } catch (_) {}
+    }
+  } finally {
+    isPreflightingBatch = false;
+    if (!isBatchExtracting && typeof window !== 'undefined' && typeof window.updateTranscribeActionButtons === 'function') {
+      window.updateTranscribeActionButtons(false);
+    }
   }
   try {
     if (typeof window !== 'undefined' && typeof window.updateTranscribeActionButtons === 'function') {
@@ -1752,7 +1769,7 @@ export async function abortBatchExtraction(): Promise<void> {
 };
 
 export async function addBatchFiles(files: string[]): Promise<boolean> {
-  if (isBatchExtracting) return false;
+  if (isBatchExtracting || isPreflightingBatch) return false;
   const rawList = Array.isArray(files)
     ? files.map(f => (typeof f === 'string' ? f.trim() : '')).filter(f => f.length > 0)
     : [];
@@ -1859,6 +1876,9 @@ export async function addBatchFiles(files: string[]): Promise<boolean> {
   }
 
   // Case 2: Entering Batch Mode (either initial multi-selection or replacing single file)
+  if (transcriptViewer.hasPendingEdits()) {
+    void transcriptViewer.flushEdits();
+  }
   const hadPriorSingle = Boolean(win.selectedMediaFile);
   batchQueueEpoch++;
   activeBatchSelectSeq++;
@@ -1878,6 +1898,7 @@ export async function addBatchFiles(files: string[]): Promise<boolean> {
   }));
   selectedMediaFiles = batchItems.map(item => item.path);
   resetBatchSortSelect();
+  resetBatchTranscriptViewport(win);
 
   if (typeof win.unloadCompanionPlayer === 'function') {
     win.unloadCompanionPlayer();

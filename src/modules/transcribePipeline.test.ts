@@ -1261,5 +1261,69 @@ describe('transcribePipeline module', () => {
         resetQuickDeckState();
       }
     });
+
+    it('blocks duplicate runWhisperTranscription invocations while preflight check is still awaiting', async () => {
+      resetQuickDeckState();
+      setIsTranscribing(false);
+      setIsTranscriptionCancelActive(false);
+      setSelectedMediaFile('/media/race.mp4');
+      setWavPathForTranscription(null);
+      setProbedMetadata({ exists: true, durationSec: 12, format: 'Video' });
+      (globalThis as any).window.localScannedTransModels = ['ggml-base.bin'];
+      setSettingsState({
+        selectedBackend: 'Standard',
+        whisperSource: 'system',
+        modelPath: 'ggml-base.bin',
+        inputFile: '/media/race.mp4',
+        outputSrt: true
+      });
+
+      const runBtn = new MockElement('BUTTON');
+      runBtn.id = 'btn-run-transcribe';
+      domMap.set('btn-run-transcribe', runBtn);
+
+      let resolvePreflight!: (val: any) => void;
+      let preflightCalls = 0;
+      let convertCalls = 0;
+      const invokeMock = vi.fn().mockImplementation((cmd: string) => {
+        if (cmd === 'get_whisper_status') {
+          preflightCalls++;
+          return new Promise((resolve) => {
+            resolvePreflight = resolve;
+          });
+        }
+        if (cmd === 'convert_media_file') {
+          convertCalls++;
+          setIsTranscriptionCancelActive(true);
+          return Promise.resolve('/tmp/race.wav');
+        }
+        return Promise.resolve(null);
+      });
+      (globalThis as any).window.invoke = invokeMock;
+
+      try {
+        const firstRun = runWhisperTranscription();
+        await Promise.resolve();
+
+        expect(runBtn.disabled).toBe(true);
+        expect(preflightCalls).toBe(1);
+
+        // Second rapid click while preflight is still pending must be rejected immediately
+        const secondRun = runWhisperTranscription();
+        await secondRun;
+
+        expect(preflightCalls).toBe(1);
+        expect((document.body as any).children.length).toBeGreaterThan(0);
+
+        resolvePreflight({ isAvailable: true, configuredSource: 'bundled', resolvedPath: '/bin/whisper' });
+        await firstRun;
+
+        expect(convertCalls).toBe(1);
+      } finally {
+        setIsTranscribing(false);
+        setIsTranscriptionCancelActive(false);
+        resetQuickDeckState();
+      }
+    });
   });
 });

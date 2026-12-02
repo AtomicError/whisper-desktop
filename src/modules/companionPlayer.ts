@@ -33,7 +33,9 @@ let isVideoSeeking = false;
 let seekWatchdogTimer: ReturnType<typeof setTimeout> | null = null;
 let currentHighlightedLineId: number | null = null;
 let pendingSeekTargetSec: number | null = null;
-let hasMetadataSeekListener = false;
+let pendingSeekShouldPlay: boolean | null = null;
+let activeMetadataSeekVideoEl: HTMLVideoElement | null = null;
+let activeMetadataSeekHandler: (() => void) | null = null;
 let companionSubtitleCanvas: HTMLCanvasElement | null = null;
 let companionCanvasCtx: CanvasRenderingContext2D | null = null;
 let companionResizeObserver: ResizeObserver | null = null;
@@ -680,20 +682,35 @@ export function seekCompanionPlayer(
     }
   } else {
     pendingSeekTargetSec = targetSec;
-    if (!hasMetadataSeekListener) {
-      hasMetadataSeekListener = true;
-      videoEl.addEventListener('loadedmetadata', () => {
-        hasMetadataSeekListener = false;
-        if (pendingSeekTargetSec !== null) {
-          videoEl.currentTime = pendingSeekTargetSec;
-          pendingSeekTargetSec = null;
+    pendingSeekShouldPlay = shouldPlay;
+    if (activeMetadataSeekVideoEl !== videoEl || !activeMetadataSeekHandler) {
+      if (
+        activeMetadataSeekVideoEl &&
+        activeMetadataSeekHandler &&
+        typeof activeMetadataSeekVideoEl.removeEventListener === 'function'
+      ) {
+        activeMetadataSeekVideoEl.removeEventListener('loadedmetadata', activeMetadataSeekHandler);
+      }
+      const onLoadedMetadata = () => {
+        if (activeMetadataSeekHandler !== onLoadedMetadata) return;
+        activeMetadataSeekVideoEl = null;
+        activeMetadataSeekHandler = null;
+        const target = pendingSeekTargetSec;
+        const applyPlay = pendingSeekShouldPlay ?? false;
+        pendingSeekTargetSec = null;
+        pendingSeekShouldPlay = null;
+        if (target !== null) {
+          videoEl.currentTime = target;
         }
-        if (shouldPlay && videoEl.paused) {
+        if (applyPlay && videoEl.paused) {
           videoEl.play().catch(e => console.warn('Autoplay error:', e));
-        } else if (!shouldPlay && !videoEl.paused) {
+        } else if (!applyPlay && !videoEl.paused) {
           videoEl.pause();
         }
-      }, { once: true });
+      };
+      activeMetadataSeekVideoEl = videoEl;
+      activeMetadataSeekHandler = onLoadedMetadata;
+      videoEl.addEventListener('loadedmetadata', onLoadedMetadata, { once: true });
     }
   }
   if (switchToMediaDeck && activeMediaInfo) {
@@ -724,7 +741,16 @@ export function unloadCompanionPlayer(): void {
   isSeeking = false;
   isVideoSeeking = false;
   pendingSeekTargetSec = null;
-  hasMetadataSeekListener = false;
+  pendingSeekShouldPlay = null;
+  if (
+    activeMetadataSeekVideoEl &&
+    activeMetadataSeekHandler &&
+    typeof activeMetadataSeekVideoEl.removeEventListener === 'function'
+  ) {
+    activeMetadataSeekVideoEl.removeEventListener('loadedmetadata', activeMetadataSeekHandler);
+  }
+  activeMetadataSeekVideoEl = null;
+  activeMetadataSeekHandler = null;
   currentHighlightedLineId = null;
   explicitTargetLineId = null;
   lastRenderedSubtitleText = '';

@@ -1143,5 +1143,35 @@ describe('appModal & Feedback Module', () => {
         (document as any).querySelector = prevQs;
       }
     });
+
+    it('cancels pending batch-error close timeout when showBatchErrorDialog re-opens within 300ms', () => {
+      vi.useFakeTimers();
+      try {
+        const modal = new MockNode('DIV');
+        modal.id = 'batch-error-modal';
+        const msg = new MockNode('P');
+        msg.id = 'batch-error-message';
+        body.appendChild(modal);
+        body.appendChild(msg);
+
+        void showBatchErrorDialog('clip1.mp4', 'Error 1');
+        vi.advanceTimersByTime(20);
+        expect(modal.classList.contains('show')).toBe(true);
+        expect(modal.style.display).toBe('flex');
+
+        (window as any).resolveBatchError('skip');
+        expect(modal.classList.contains('show')).toBe(false);
+
+        vi.advanceTimersByTime(100);
+        void showBatchErrorDialog('clip2.mp4', 'Error 2');
+        vi.advanceTimersByTime(300);
+
+        expect(modal.style.display).toBe('flex');
+        expect(modal.classList.contains('show')).toBe(true);
+        (window as any).resolveBatchError('abort');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });

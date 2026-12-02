@@ -1061,6 +1061,33 @@ function collectActiveTranscriptTargetFiles(): string[] {
   return Array.from(targets);
 }
 
+async function writeTranscriptSnapshotToDisk(
+  targetFiles: string[],
+  linesSnapshot: TranscriptLine[]
+): Promise<boolean> {
+  const invoke = getTauriInvoke();
+  if (!invoke || targetFiles.length === 0) {
+    return true;
+  }
+
+  let anySuccess = false;
+  let errorCount = 0;
+  for (const filePath of targetFiles) {
+    const content = serializeTranscriptLinesForFile(linesSnapshot, filePath);
+    if (content !== null) {
+      try {
+        await invoke('write_text_file_content', { filePath, content });
+        anySuccess = true;
+      } catch (err) {
+        errorCount++;
+        console.warn('Failed to persist transcript edits to file:', filePath, err);
+      }
+    }
+  }
+
+  return anySuccess || errorCount === 0;
+}
+
 export async function persistTranscriptLinesToDisk(): Promise<void> {
   if (!transcriptDirty) return;
   const invoke = getTauriInvoke();
@@ -1080,31 +1107,15 @@ export async function persistTranscriptLinesToDisk(): Promise<void> {
 
   pendingTranscriptTargetFiles = null;
   pendingTranscriptSnapshotLines = null;
+  transcriptDirty = false;
 
   if (targetFiles.length === 0) {
-    transcriptDirty = false;
     return;
   }
 
-  transcriptDirty = false;
-
-  let anySuccess = false;
-  let errorCount = 0;
-  for (const filePath of targetFiles) {
-    const content = serializeTranscriptLinesForFile(linesSnapshot, filePath);
-    if (content !== null) {
-      try {
-        await invoke('write_text_file_content', { filePath, content });
-        anySuccess = true;
-      } catch (err) {
-        errorCount++;
-        console.warn('Failed to persist transcript edits to file:', filePath, err);
-      }
-    }
-  }
-
+  const saved = await writeTranscriptSnapshotToDisk(targetFiles, linesSnapshot);
   // If writes were attempted and all failed, keep dirty flag so pending changes are not lost
-  if (!anySuccess && errorCount > 0) {
+  if (!saved && transcriptLines.length > 0) {
     transcriptDirty = true;
   }
 }
@@ -1146,15 +1157,46 @@ export async function flushPendingTranscriptEdits(): Promise<void> {
     clearTimeout(transcriptSaveTimer);
     transcriptSaveTimer = null;
   }
-  if (inFlightSavePromise) {
-    await inFlightSavePromise;
-  }
+
+  // Capture any pending edits synchronously BEFORE awaiting inFlightSavePromise so a
+  // caller that resets transcriptLines right after starting flushEdits() never drops them.
+  let capturedTargets: string[] | null = null;
+  let capturedSnapshot: TranscriptLine[] | null = null;
   if (transcriptDirty) {
-    inFlightSavePromise = persistTranscriptLinesToDisk().finally(() => {
-      inFlightSavePromise = null;
-    });
-    await inFlightSavePromise;
+    capturedTargets = (pendingTranscriptTargetFiles && pendingTranscriptTargetFiles.length > 0)
+      ? pendingTranscriptTargetFiles
+      : collectActiveTranscriptTargetFiles();
+    capturedSnapshot = (pendingTranscriptSnapshotLines && pendingTranscriptSnapshotLines.length > 0)
+      ? pendingTranscriptSnapshotLines
+      : cloneTranscriptLines(transcriptLines);
+    pendingTranscriptTargetFiles = null;
+    pendingTranscriptSnapshotLines = null;
+    transcriptDirty = false;
   }
+
+  const runFlush = async () => {
+    if (inFlightSavePromise) {
+      try {
+        await inFlightSavePromise;
+      } catch (_) {}
+    }
+    if (capturedTargets && capturedTargets.length > 0 && capturedSnapshot) {
+      const saved = await writeTranscriptSnapshotToDisk(capturedTargets, capturedSnapshot);
+      if (!saved && transcriptLines.length > 0) {
+        transcriptDirty = true;
+      }
+    } else if (transcriptDirty) {
+      await persistTranscriptLinesToDisk();
+    }
+  };
+
+  const flushPromise = runFlush().finally(() => {
+    if (inFlightSavePromise === flushPromise) {
+      inFlightSavePromise = null;
+    }
+  });
+  inFlightSavePromise = flushPromise;
+  await flushPromise;
 }
 
 export function updateTranscriptLineText(

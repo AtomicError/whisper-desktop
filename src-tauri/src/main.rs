@@ -161,105 +161,7 @@ async fn start_transcription_task(
 
 #[tauri::command]
 async fn cancel_transcription(session_state: State<'_, TranscriptionState>) -> Result<(), String> {
-    let (pid_to_kill, stale_wav) = {
-        let mut lock = session_state.0.lock().map_err(|e| format!("Lock error: {}", e))?;
-        let pending_wav = lock.pending_wav_path.take();
-        if lock.phase == SessionPhase::Idle {
-            if let Some(wav_path) = pending_wav {
-                let _ = std::fs::remove_file(&wav_path);
-                return Ok(());
-            }
-            return Err("No active transcription or translation session".to_string());
-        }
-        lock.cancel_requested = true;
-        (lock.child_pid, pending_wav)
-    };
-
-    if let Some(wav_path) = stale_wav {
-        let _ = std::fs::remove_file(&wav_path);
-    }
-
-    if let Some(pid) = pid_to_kill {
-        // Graceful escalation: ask the process to terminate gracefully first (SIGTERM / taskkill),
-        // then escalate to hard-kill (SIGKILL / taskkill /F) if the session does not transition to Idle.
-        const GRACE_DURATION: std::time::Duration = std::time::Duration::from_millis(1500);
-
-        #[cfg(unix)]
-        {
-            // Terminate the process group (-PID) and individual PID using POSIX '--' argument separator
-            let _ = tokio::process::Command::new("kill")
-                .args(["-TERM", "--", &format!("-{}", pid), &pid.to_string()])
-                .status()
-                .await;
-        }
-
-        #[cfg(windows)]
-        {
-            let mut cmd = tokio::process::Command::new("taskkill");
-            cmd.creation_flags(0x08000000);
-            let _ = cmd
-                .args(["/T", "/PID", &pid.to_string()])
-                .status()
-                .await;
-        }
-
-        // Poll session state instead of raw PID to avoid zombie process traps on Unix
-        // and localized string parsing bugs from `tasklist` on non-English Windows.
-        let deadline = std::time::Instant::now() + GRACE_DURATION;
-        let mut session_ended = false;
-
-        while std::time::Instant::now() < deadline {
-            tokio::time::sleep(std::time::Duration::from_millis(75)).await;
-            if let Ok(lock) = session_state.0.lock() {
-                if lock.phase == SessionPhase::Idle {
-                    session_ended = true;
-                    break;
-                }
-            }
-        }
-
-        if !session_ended {
-            // The child may have exited during the grace window and its PID been
-            // recycled by an unrelated process. Only hard-kill if the process
-            // still exists AND still belongs to our session (phase not Idle).
-            let pid_still_ours = if let Ok(lock) = session_state.0.lock() {
-                lock.phase != SessionPhase::Idle && lock.child_pid == Some(pid)
-            } else {
-                false
-            };
-
-            #[cfg(unix)]
-            let process_alive = {
-                // kill -0 is POSIX-compliant across Linux, macOS, and BSD
-                tokio::process::Command::new("kill")
-                    .args(["-0", &pid.to_string()])
-                    .status()
-                    .await
-                    .map(|s| s.success())
-                    .unwrap_or(false)
-            };
-
-            #[cfg(unix)]
-            if pid_still_ours && process_alive {
-                let _ = tokio::process::Command::new("kill")
-                    .args(["-KILL", "--", &format!("-{}", pid), &pid.to_string()])
-                    .status()
-                    .await;
-            }
-
-            #[cfg(windows)]
-            if pid_still_ours {
-                let mut cmd = tokio::process::Command::new("taskkill");
-                cmd.creation_flags(0x08000000);
-                let _ = cmd
-                    .args(["/F", "/T", "/PID", &pid.to_string()])
-                    .status()
-                    .await;
-            }
-        }
-    }
-
-    Ok(())
+    transcribe::terminate_transcription_session(&session_state.0, false).await
 }
 
 #[tauri::command]
@@ -872,7 +774,13 @@ fn copy_to_clipboard(app: AppHandle, text: String) -> Result<(), String> {
 
 pub(crate) fn ensure_directory_exists_if_folder(file_path: &str) {
     let path = std::path::Path::new(file_path);
-    if !path.exists() && (path.extension().is_none() || file_path.contains("whisper.cpp") || file_path.ends_with('/') || file_path.ends_with('\\')) {
+    let is_whisper_cpp_dir = path.file_name().and_then(|n| n.to_str()) == Some("whisper.cpp");
+    if !path.exists()
+        && (path.extension().is_none()
+            || is_whisper_cpp_dir
+            || file_path.ends_with('/')
+            || file_path.ends_with('\\'))
+    {
         let _ = std::fs::create_dir_all(path);
     }
 }
@@ -1021,7 +929,13 @@ fn try_spawn_linux_process(bin: &str, args: &[&str]) -> bool {
         std::thread::sleep(std::time::Duration::from_millis(60));
         match child.try_wait() {
             Ok(Some(status)) if status.success() => return true,
-            Ok(None) => return true,
+            Ok(None) => {
+                // Reap the detached GUI/opener child on exit so it never accumulates as <defunct>.
+                std::thread::spawn(move || {
+                    let _ = child.wait();
+                });
+                return true;
+            }
             _ => {}
         }
     }
@@ -1732,6 +1646,7 @@ fn main() {
             let app = app.clone();
             let exit_state = exit_state.clone();
             tauri::async_runtime::spawn(async move {
+                transcribe::shutdown_transcription(&app.state::<TranscriptionState>().0).await;
                 downloader::shutdown_downloads(&app.state::<DownloadState>().0).await;
                 hardsub::shutdown_hardsub(&app, &app.state::<LogState>().0, &app.state::<HardsubState>().0).await;
                 app.state::<media_preview::PreviewState>().shutdown().await;
@@ -1760,6 +1675,16 @@ mod main_tests {
         assert!(!temp_dir.exists());
         ensure_directory_exists_if_folder(&path_str);
         assert!(temp_dir.exists() && temp_dir.is_dir());
+
+        // Leaf directory named "whisper.cpp" must be treated as a folder, whereas a missing file
+        // nested under a parent folder containing "whisper.cpp" must NOT create a directory.
+        let nested_root = temp_dir.join("whisper.cpp");
+        ensure_directory_exists_if_folder(&nested_root.to_string_lossy());
+        assert!(nested_root.exists() && nested_root.is_dir());
+
+        let missing_sub = nested_root.join("models").join("missing.srt");
+        ensure_directory_exists_if_folder(&missing_sub.to_string_lossy());
+        assert!(!missing_sub.exists());
 
         let _ = std::fs::remove_dir_all(&temp_dir);
     }

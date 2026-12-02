@@ -582,7 +582,7 @@
   border: 1px solid var(--border-glass);
   border-radius: 12px;
   padding: 14px 14px 12px;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   position: relative;
   transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;

@@ -1262,7 +1262,7 @@ body.rtl .transcribe-linear-fill,
   left: 0 !important;
   right: 0 !important;
   bottom: 0 !important;
-  z-index: 999999 !important;
+  z-index: var(--z-fullscreen-player, 999999) !important;
   border: none !important;
   border-radius: 0 !important;
   box-shadow: none !important;
@@ -1328,7 +1328,7 @@ body.hardsub-fullscreen-active #hardsub-video-controls {
   bottom: 0 !important;
   left: 0 !important;
   right: 0 !important;
-  z-index: 1000000 !important;
+  z-index: var(--z-fullscreen-controls, 1000000) !important;
   background: linear-gradient(to top, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.4) 75%, transparent 100%) !important;
   border-top: none !important;
   border-radius: 0 !important;

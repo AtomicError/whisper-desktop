@@ -7,7 +7,7 @@
   flex-direction: column-reverse; /* Newest toast at the bottom */
   align-items: flex-end;
   gap: 12px;
-  z-index: 9999999;
+  z-index: var(--z-toast, 9999999);
   pointer-events: none;
   max-width: calc(100vw - 48px);
 }

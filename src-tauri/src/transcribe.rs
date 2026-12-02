@@ -153,6 +153,122 @@ impl Drop for ActiveSessionGuard {
     }
 }
 
+/// Terminates any active transcription or translation session, escalates to force-kill if
+/// needed, and cleans up any unconsumed temporary WAV file.
+pub async fn terminate_transcription_session(
+    session: &std::sync::Arc<std::sync::Mutex<crate::TranscriptionSession>>,
+    wait_after_force_kill: bool,
+) -> Result<(), String> {
+    let (pid_to_kill, stale_wav) = {
+        let mut lock = session.lock().map_err(|e| format!("Lock error: {}", e))?;
+        let pending_wav = lock.pending_wav_path.take();
+        if lock.phase == crate::SessionPhase::Idle {
+            if let Some(wav_path) = pending_wav {
+                let _ = fs::remove_file(&wav_path);
+                return Ok(());
+            }
+            return Err("No active transcription or translation session".to_string());
+        }
+        lock.cancel_requested = true;
+        (lock.child_pid, pending_wav)
+    };
+
+    if let Some(wav_path) = stale_wav {
+        let _ = fs::remove_file(&wav_path);
+    }
+
+    if let Some(pid) = pid_to_kill {
+        const GRACE_DURATION: std::time::Duration = std::time::Duration::from_millis(1500);
+
+        #[cfg(unix)]
+        {
+            let _ = tokio::process::Command::new("kill")
+                .args(["-TERM", "--", &format!("-{}", pid), &pid.to_string()])
+                .status()
+                .await;
+        }
+
+        #[cfg(windows)]
+        {
+            let mut cmd = tokio::process::Command::new("taskkill");
+            cmd.creation_flags(0x08000000);
+            let _ = cmd
+                .args(["/T", "/PID", &pid.to_string()])
+                .status()
+                .await;
+        }
+
+        // Poll session state instead of raw PID to avoid zombie process traps on Unix
+        // and localized string parsing bugs from `tasklist` on non-English Windows.
+        let deadline = std::time::Instant::now() + GRACE_DURATION;
+        let mut session_ended = false;
+
+        while std::time::Instant::now() < deadline {
+            tokio::time::sleep(std::time::Duration::from_millis(75)).await;
+            if let Ok(lock) = session.lock() {
+                if lock.phase == crate::SessionPhase::Idle {
+                    session_ended = true;
+                    break;
+                }
+            }
+        }
+
+        if !session_ended {
+            let pid_still_ours = if let Ok(lock) = session.lock() {
+                lock.phase != crate::SessionPhase::Idle && lock.child_pid == Some(pid)
+            } else {
+                false
+            };
+
+            #[cfg(unix)]
+            let process_alive = tokio::process::Command::new("kill")
+                .args(["-0", &pid.to_string()])
+                .status()
+                .await
+                .map(|s| s.success())
+                .unwrap_or(false);
+
+            #[cfg(unix)]
+            if pid_still_ours && process_alive {
+                let _ = tokio::process::Command::new("kill")
+                    .args(["-KILL", "--", &format!("-{}", pid), &pid.to_string()])
+                    .status()
+                    .await;
+            }
+
+            #[cfg(windows)]
+            if pid_still_ours {
+                let mut cmd = tokio::process::Command::new("taskkill");
+                cmd.creation_flags(0x08000000);
+                let _ = cmd
+                    .args(["/F", "/T", "/PID", &pid.to_string()])
+                    .status()
+                    .await;
+            }
+        }
+    }
+
+    if wait_after_force_kill {
+        let settle_deadline = std::time::Instant::now() + std::time::Duration::from_millis(1500);
+        while std::time::Instant::now() < settle_deadline {
+            let ended = session.lock().map(|lock| lock.phase == crate::SessionPhase::Idle).unwrap_or(true);
+            if ended {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    }
+
+    Ok(())
+}
+
+/// Cancels any active transcription or translation session during application shutdown and awaits cleanup.
+pub async fn shutdown_transcription(
+    session: &std::sync::Arc<std::sync::Mutex<crate::TranscriptionSession>>,
+) {
+    let _ = terminate_transcription_session(session, true).await;
+}
+
 pub fn build_wav_conversion_args<'a>(input: &'a str, output: &'a str, diarize: bool) -> Vec<&'a str> {
     let audio_channels = if diarize { "2" } else { "1" };
     vec![
@@ -566,7 +682,6 @@ pub async fn run_transcription(
 ) -> Result<TranscriptionResult, String> {
     settings.sanitize_and_validate();
     let wav_path_buf = std::path::PathBuf::from(&wav_path);
-    let _wav_guard = FileGuard(wav_path_buf.clone());
     let stale_wav = {
         let mut lock = session.lock().map_err(|e| format!("Session lock error: {}", e))?;
         if lock.phase != crate::SessionPhase::Idle {
@@ -577,6 +692,9 @@ pub async fn run_transcription(
         lock.child_pid = None;
         lock.pending_wav_path.take()
     };
+    // Register FileGuard only AFTER claiming ownership of the Idle session so a
+    // rejected concurrent invocation cannot delete the active session's WAV file.
+    let _wav_guard = FileGuard(wav_path_buf.clone());
     if let Some(old_wav) = stale_wav {
         if old_wav != wav_path_buf {
             let _ = fs::remove_file(old_wav);
@@ -1918,6 +2036,39 @@ mod tests {
         assert!(missing_err.contains("ggml-silero-v9.9.9.bin"));
 
         let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[tokio::test]
+    async fn test_terminate_transcription_session_sets_cancel_and_removes_pending_wav() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let temp_wav = std::env::temp_dir().join(format!("whisper_term_test_{}_{}.wav", std::process::id(), nonce));
+        std::fs::write(&temp_wav, b"wav").unwrap();
+
+        let session = Arc::new(std::sync::Mutex::new(crate::TranscriptionSession {
+            child_pid: None,
+            phase: crate::SessionPhase::Transcribing,
+            cancel_requested: false,
+            pending_wav_path: Some(temp_wav.clone()),
+        }));
+
+        let session_clone = session.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+            let mut lock = session_clone.lock().unwrap();
+            lock.phase = crate::SessionPhase::Idle;
+        });
+
+        terminate_transcription_session(&session, true)
+            .await
+            .expect("session termination should succeed");
+
+        assert!(!temp_wav.exists(), "pending WAV must be cleaned up during termination");
+        let lock = session.lock().unwrap();
+        assert!(lock.cancel_requested);
+        assert_eq!(lock.phase, crate::SessionPhase::Idle);
     }
 }
 

@@ -9,7 +9,7 @@
   align-items: center;
   padding: 0 16px;
   border-bottom: 1px solid var(--border-glass);
-  z-index: 9999;
+  z-index: var(--z-titlebar, 9999);
   flex-shrink: 0;
 }
 

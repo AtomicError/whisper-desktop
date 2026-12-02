@@ -1233,6 +1233,10 @@ pub fn get_preset_quality_value(hw: &str, codec: &str, preset: &str) -> i32 {
     }
 }
 
+fn uses_vaapi_encoder(hw: &str, codec: &str) -> bool {
+    matches!((hw, codec), ("vaapi", "h264") | ("vaapi", "h265") | ("vaapi", "av1"))
+}
+
 /// Builds dynamic video encoder and quality/speed arguments based on codec, hardware accelerator, and quality mode
 pub fn build_video_encoder_flags(settings: &HardsubSettings) -> Vec<String> {
     let mut args = Vec::new();
@@ -1511,8 +1515,10 @@ pub fn build_hardsub_ffmpeg_args(
     ffmpeg_args.push("-progress".to_string());
     ffmpeg_args.push("pipe:1".to_string());
 
+    let use_vaapi_hw = uses_vaapi_encoder(&settings.hw_accel, &settings.video_codec);
+
     // 1. Hardware acceleration flags before -i
-    if settings.hw_accel == "vaapi" {
+    if use_vaapi_hw {
         if let Some(dev) = vaapi_device {
             ffmpeg_args.push("-vaapi_device".to_string());
             ffmpeg_args.push(dev.to_string());
@@ -1555,7 +1561,7 @@ pub fn build_hardsub_ffmpeg_args(
     }
 
     // If using VA-API hardware encoder, upload processed frames to VAAPI GPU surface
-    if settings.hw_accel == "vaapi" {
+    if use_vaapi_hw {
         vf_filters.push("format=nv12,hwupload".to_string());
     }
 
@@ -2483,6 +2489,20 @@ mod tests {
         assert!(!args.contains(&"-vaapi_device".to_string()), "must not include -vaapi_device when None");
         let vf_idx = args.iter().position(|a| a == "-vf").expect("must have -vf");
         assert!(args[vf_idx + 1].ends_with("format=nv12,hwupload"));
+
+        // When video_codec falls back to a CPU encoder (e.g. vp9 or prores), VAAPI device
+        // flags and hwupload must NOT be emitted even if hw_accel is "vaapi".
+        settings.video_codec = "vp9".to_string();
+        let vp9_args = build_hardsub_ffmpeg_args(
+            &settings,
+            &stream_info,
+            "subtitles='sub.srt'",
+            Some("/dev/dri/renderD128"),
+        );
+        assert!(!vp9_args.contains(&"-vaapi_device".to_string()), "must omit -vaapi_device on CPU codec fallback");
+        let vp9_vf_idx = vp9_args.iter().position(|a| a == "-vf").expect("must have -vf");
+        assert!(!vp9_args[vp9_vf_idx + 1].contains("hwupload"), "must omit hwupload on CPU codec fallback");
+        assert!(vp9_args.contains(&"libvpx-vp9".to_string()));
     }
 
     #[test]
@@ -3258,7 +3278,7 @@ pub async fn run_hardsub_task(
     let mut current_speed = String::new();
     let mut current_fps = String::new();
     let mut max_progress: f64 = 0.0;
-    let mut last_emit_time = Instant::now() - std::time::Duration::from_secs(1);
+    let mut last_emit_time: Option<Instant> = None;
     let mut last_emitted_percent: Option<u32> = None;
 
     while !stdout_done || !stderr_done {
@@ -3292,12 +3312,12 @@ pub async fn run_hardsub_task(
                                     let percent = (p * 100.0) as u32;
 
                                     let now = Instant::now();
-                                    let time_since_last_emit = now.duration_since(last_emit_time);
+                                    let elapsed_since_last_emit = last_emit_time.map(|t| now.duration_since(t));
                                     let percent_changed = last_emitted_percent != Some(percent);
 
                                     // Throttle IPC events to at most every 150ms or on integer percentage changes
-                                    if percent_changed || time_since_last_emit >= std::time::Duration::from_millis(150) {
-                                        last_emit_time = now;
+                                    if percent_changed || elapsed_since_last_emit.map_or(true, |d| d >= std::time::Duration::from_millis(150)) {
+                                        last_emit_time = Some(now);
                                         last_emitted_percent = Some(percent);
 
                                         let speed_opt = if !current_speed.is_empty() && current_speed != "N/A" {

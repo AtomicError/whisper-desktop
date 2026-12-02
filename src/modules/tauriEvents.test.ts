@@ -625,5 +625,27 @@ describe('tauriEvents module', () => {
 
       (globalThis as any).document.querySelector = origQuerySelector;
     });
+
+    it('unsubscribes late-resolving listen handles if cleanupTauriListeners runs before registration finishes', async () => {
+      const deferredResolvers: Array<(fn: () => void) => void> = [];
+      const lateUnlisteners = [vi.fn(), vi.fn(), vi.fn()];
+      let callIdx = 0;
+
+      setOriginalListen(vi.fn(() => new Promise<() => void>((resolve) => {
+        const fn = lateUnlisteners[callIdx++] || vi.fn();
+        deferredResolvers.push(() => resolve(fn));
+      })));
+
+      setupTauriListeners();
+      cleanupTauriListeners();
+
+      // Resolve pending listen promises after cleanup has already run
+      deferredResolvers.forEach((finish) => finish(() => {}));
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(getUnlistenFns()).toHaveLength(0);
+      expect(lateUnlisteners[0]).toHaveBeenCalledTimes(1);
+    });
   });
 });

@@ -119,6 +119,7 @@ export let probedMetadata: ProbedMediaMetadata | null = null;
 export let wavPathForTranscription: string | null = null;
 export let isTranscribing: boolean = false;
 export let isTranscriptionCancelActive: boolean = false;
+let isPreflightingTranscription: boolean = false;
 
 export function getSelectedMediaFile(): string | null {
   return selectedMediaFile;
@@ -226,7 +227,7 @@ export function setWizardStepCompleted(stepNum: number, isCompleted: boolean): v
 // ----------------- Media File Selection & Reset -----------------
 export function clearSingleMediaFile(): void {
   if (typeof document === 'undefined') return;
-  if (getIsTranscribing() || batchProcessor.getIsExtracting()) {
+  if (getIsTranscribing() || isPreflightingTranscription || batchProcessor.getIsExtracting()) {
     showNotification(
       batchProcessor.getIsExtracting()
         ? t('toasts.batchActiveSelectBlocked')
@@ -506,6 +507,9 @@ export function applySingleFileSelectedUI(filePath: string): void {
 }
 
 async function selectSingleMediaFile(filePath: string, hadPriorMedia: boolean): Promise<void> {
+  if (transcriptViewer.hasPendingEdits()) {
+    void (transcriptViewer.flushEdits ? transcriptViewer.flushEdits() : flushPendingTranscriptEdits());
+  }
   // Invalidate any in-flight batch probes and clear stale batch items before entering single-file mode
   batchProcessor.resetQueueState();
   batchProcessor.setSelectedFiles([filePath]);
@@ -732,7 +736,7 @@ export function toggleTelemetryHudCollapse(): void {
 // ----------------- Whisper Transcription Engine -----------------
 export async function runWhisperTranscription(): Promise<void> {
   if (typeof document === 'undefined') return;
-  if (getIsTranscribing() || batchProcessor.getIsExtracting()) {
+  if (getIsTranscribing() || isPreflightingTranscription || batchProcessor.getIsExtracting()) {
     showNotification(t('toasts.taskRunningWarning'), "info");
     return;
   }
@@ -766,23 +770,34 @@ export async function runWhisperTranscription(): Promise<void> {
   const liveSettings = getSettingsState();
   const currentSettings = liveSettings ? { ...liveSettings } : null;
   const backend = currentSettings?.selectedBackend || 'Standard';
-  if (!(await validateExecutionEnginesPreflight(backend))) {
-    return;
-  }
 
-  const scannedModels = localScannedTransModels.length > 0 ? localScannedTransModels : (win.localScannedTransModels || []);
-  const modelExists = scannedModels.includes(currentSettings?.modelPath);
-  if (!modelExists) {
-    showNotification(t('toasts.noModelFound'), "error");
-    if (!scannedModels || scannedModels.length === 0) {
-      if (typeof win.switchView === 'function') win.switchView('models');
+  // Hold re-entrancy guard before awaiting async preflight so double-clicks cannot start concurrent runs.
+  isPreflightingTranscription = true;
+  if (btn) btn.disabled = true;
+  try {
+    if (!(await validateExecutionEnginesPreflight(backend))) {
+      return;
     }
-    return;
-  }
 
-  setIsTranscribing(true);
-  setIsTranscriptionCancelActive(false);
-  updateTranscribeActionButtons(true);
+    const scannedModels = localScannedTransModels.length > 0 ? localScannedTransModels : (win.localScannedTransModels || []);
+    const modelExists = scannedModels.includes(currentSettings?.modelPath);
+    if (!modelExists) {
+      showNotification(t('toasts.noModelFound'), "error");
+      if (!scannedModels || scannedModels.length === 0) {
+        if (typeof win.switchView === 'function') win.switchView('models');
+      }
+      return;
+    }
+
+    setIsTranscribing(true);
+    setIsTranscriptionCancelActive(false);
+    updateTranscribeActionButtons(true);
+  } finally {
+    isPreflightingTranscription = false;
+    if (!getIsTranscribing()) {
+      updateTranscribeActionButtons(false);
+    }
+  }
   if (typeof win.pauseCompanionPlayer === 'function') {
     win.pauseCompanionPlayer();
   }

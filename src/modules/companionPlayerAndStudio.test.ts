@@ -4404,4 +4404,54 @@ describe('Modern Confidence Proofreading Workflow (Threshold, Review Bar, Filter
     expect(cssSource).toMatch(/\.transcript-word:focus-visible\s*\{[^}]*outline:/);
     expect(cssSource).toMatch(/\.transcript-word\.confidence-word-focused:focus-visible\s*\{[^}]*outline:\s*2px solid transparent;/);
   });
+
+  it('applies latest pre-metadata seek intent and detaches loadedmetadata listener on unloadCompanionPlayer', () => {
+    const videoEl = registerMockEl('companion-media-element', 'VIDEO') as any;
+    const listeners = new Map<string, Set<() => void>>();
+    videoEl.readyState = 0;
+    videoEl.currentTime = 0;
+    videoEl.paused = true;
+    let playCount = 0;
+    videoEl.play = async () => { playCount++; videoEl.paused = false; };
+    videoEl.pause = () => { videoEl.paused = true; };
+    videoEl.load = () => {};
+    videoEl.removeAttribute = () => {};
+    videoEl.addEventListener = (evt: string, fn: () => void, opts?: any) => {
+      if (!listeners.has(evt)) listeners.set(evt, new Set());
+      const wrapped = opts?.once
+        ? () => {
+            listeners.get(evt)?.delete(wrapped);
+            fn();
+          }
+        : fn;
+      (fn as any).__wrapped = wrapped;
+      listeners.get(evt)!.add(wrapped);
+    };
+    videoEl.removeEventListener = (evt: string, fn: () => void) => {
+      const target = (fn as any).__wrapped || fn;
+      listeners.get(evt)?.delete(target);
+    };
+
+    // Two consecutive seeks before metadata loads: second seek overrides shouldPlay=false -> true
+    seekCompanionPlayer(4000, false);
+    seekCompanionPlayer(9000, true);
+    expect(listeners.get('loadedmetadata')?.size).toBe(1);
+
+    // Trigger metadata load: must seek to 9s and play (not stale 4s / pause)
+    Array.from(listeners.get('loadedmetadata') || []).forEach((fn) => fn());
+    expect(videoEl.currentTime).toBe(9);
+    expect(playCount).toBe(1);
+
+    // Another seek while not loaded, followed immediately by unloadCompanionPlayer
+    videoEl.currentTime = 0;
+    playCount = 0;
+    seekCompanionPlayer(15000, true);
+    expect(listeners.get('loadedmetadata')?.size).toBe(1);
+    unloadCompanionPlayer();
+    expect(listeners.get('loadedmetadata')?.size).toBe(0);
+    // Even if a stray event fired, unloaded seek must NOT apply to the next media element
+    Array.from(listeners.get('loadedmetadata') || []).forEach((fn) => fn());
+    expect(videoEl.currentTime).toBe(0);
+    expect(playCount).toBe(0);
+  });
 });

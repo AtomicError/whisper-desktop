@@ -1647,5 +1647,139 @@ describe('batchProcessor module', () => {
         (globalThis as any).document = prevDoc;
       }
     });
+
+    it('flushes pending edits and clears stale single-file transcript state when transitioning to batch mode', async () => {
+      const prevDoc = (globalThis as any).document;
+      const prevInvoke = (window as any).invoke;
+
+      const viewport = { innerHTML: '<div class="transcript-card">stale line</div>' };
+      const btnCopy = { disabled: false };
+      (globalThis as any).document = {
+        getElementById: (id: string) => {
+          if (id === 'transcript-viewport') return viewport;
+          if (id === 'btn-copy-transcript') return btnCopy;
+          return null;
+        },
+        querySelector: () => null,
+        querySelectorAll: () => []
+      };
+
+      const writes: Array<{ filePath: string; content: string }> = [];
+      (window as any).invoke = vi.fn((cmd: string, args: any) => {
+        if (cmd === 'write_text_file_content') {
+          writes.push({ filePath: args.filePath, content: args.content });
+          return Promise.resolve(null);
+        }
+        return Promise.resolve({ exists: false });
+      });
+
+      try {
+        (window as any).selectedMediaFile = '/media/old_single.mp4';
+        (window as any).lastTranscribedSubtitlePath = '/media/old_single.srt';
+        (window as any).lastTranscribedVideoPath = '/media/old_single.mp4';
+        (window as any).lastTranscribedOutputDir = '/media';
+        (window as any).lastTranscribedOutputFiles = [{ path: '/media/old_single.srt', name: 'old_single.srt', type: 'subtitle' }];
+
+        const editedLine = { id: 0, text: 'edited single text', timeRange: '[00:00:00.000 --> 00:00:02.000]' };
+        transcriptViewer.lines = [editedLine];
+        transcriptViewer.updateLineText(0, 'updated single text');
+        expect(transcriptViewer.hasPendingEdits()).toBe(true);
+
+        const ok = await addBatchFiles(['/media/b1.mp4', '/media/b2.mp4']);
+        expect(ok).toBe(true);
+        await new Promise((r) => setTimeout(r, 10));
+
+        expect(writes.length).toBe(1);
+        expect(writes[0].filePath).toBe('/media/old_single.srt');
+        expect(writes[0].content).toContain('updated single text');
+        expect(transcriptViewer.lines).toEqual([]);
+        expect((window as any).lastTranscribedSubtitlePath).toBeNull();
+        expect((window as any).lastTranscribedVideoPath).toBeNull();
+        expect((window as any).lastTranscribedOutputDir).toBeNull();
+        expect((window as any).lastTranscribedOutputFiles).toEqual([]);
+        expect(viewport.innerHTML).toContain('transcript-placeholder');
+        expect(btnCopy.disabled).toBe(true);
+      } finally {
+        clearBatchQueue();
+        (window as any).invoke = prevInvoke;
+        (globalThis as any).document = prevDoc;
+      }
+    });
+
+    it('blocks duplicate runBatchExtraction invocations while preflight check is still awaiting', async () => {
+      const prevDoc = (globalThis as any).document;
+      const prevInvoke = (window as any).invoke;
+      const prevSettings = (window as any).settingsState;
+      const prevModels = (window as any).localScannedTransModels;
+
+      const runBatchBtn = { disabled: false };
+      (globalThis as any).document = {
+        getElementById: (id: string) => (id === 'btn-run-batch' ? runBatchBtn : null),
+        querySelector: () => null,
+        querySelectorAll: () => []
+      };
+      (window as any).settingsState = {
+        selectedBackend: 'Standard',
+        whisperSource: 'system',
+        modelPath: 'ggml-base.bin',
+        outputDirMode: 'input_dir'
+      };
+      (window as any).localScannedTransModels = ['ggml-base.bin'];
+
+      let resolvePreflight!: (val: any) => void;
+      let preflightCalls = 0;
+      let convertCalls = 0;
+      (window as any).invoke = vi.fn((cmd: string) => {
+        if (cmd === 'get_whisper_status') {
+          preflightCalls++;
+          return new Promise((resolve) => {
+            resolvePreflight = resolve;
+          });
+        }
+        if (cmd === 'convert_media_file') {
+          convertCalls++;
+          return Promise.resolve('/media/b1.wav');
+        }
+        if (cmd === 'start_transcription_task') {
+          return Promise.resolve({
+            internalJsonPath: null,
+            outputDir: '/media',
+            generatedFiles: ['b1.srt'],
+            durationMs: 100,
+            speedFactor: 10.0
+          });
+        }
+        return Promise.resolve(null);
+      });
+
+      try {
+        batchProcessor.setIsBatchMode(true);
+        batchProcessor.setItems([
+          { path: '/media/b1.mp4', name: 'b1.mp4', durationSec: 10, status: 'pending' }
+        ]);
+
+        const firstRun = runBatchExtraction();
+        await Promise.resolve();
+
+        expect(runBatchBtn.disabled).toBe(true);
+        expect(preflightCalls).toBe(1);
+
+        const secondRun = runBatchExtraction();
+        await secondRun;
+
+        expect(preflightCalls).toBe(1);
+
+        resolvePreflight({ isAvailable: true, configuredSource: 'bundled', resolvedPath: '/bin/whisper' });
+        await firstRun;
+
+        expect(convertCalls).toBe(1);
+      } finally {
+        clearBatchQueue();
+        (window as any).localScannedTransModels = prevModels;
+        (window as any).settingsState = prevSettings;
+        (window as any).invoke = prevInvoke;
+        (globalThis as any).document = prevDoc;
+      }
+    });
   });
 });

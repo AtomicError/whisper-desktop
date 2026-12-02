@@ -1350,12 +1350,17 @@ export function setupAboutModalEvents(): void {
 
 // ----------------- Batch Error Dialog -----------------
 let _batchErrorModalTrap: { release: () => void } | null = null;
+let _batchErrorCloseTimer: ReturnType<typeof setTimeout> | null = null;
 
 export function showBatchErrorDialog(fileName: string, errorMsg: string): Promise<string> {
   return new Promise((resolve) => {
     if (typeof document === 'undefined') {
       resolve('abort');
       return;
+    }
+    if (_batchErrorCloseTimer !== null) {
+      clearTimeout(_batchErrorCloseTimer);
+      _batchErrorCloseTimer = null;
     }
     if (_batchErrorModalTrap) {
       _batchErrorModalTrap.release();
@@ -1387,7 +1392,13 @@ export function showBatchErrorDialog(fileName: string, errorMsg: string): Promis
       }
       if (modal) {
         modal.classList.remove('show');
-        setTimeout(() => { modal.style.display = 'none'; }, 300);
+        if (_batchErrorCloseTimer !== null) {
+          clearTimeout(_batchErrorCloseTimer);
+        }
+        _batchErrorCloseTimer = setTimeout(() => {
+          _batchErrorCloseTimer = null;
+          modal.style.display = 'none';
+        }, 300);
       }
       resolve(choice);
     };

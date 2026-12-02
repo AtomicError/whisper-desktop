@@ -275,6 +275,7 @@ export function mapTranscribeStatusKey(payload: any): string | null {
 }
 
 let _unlistenFns: Array<() => void> = [];
+let _listenerEpoch = 0;
 const _activeModelDownloads = new Map<string, number>();
 
 export function getActiveModelDownloadsCount(): number {
@@ -299,6 +300,7 @@ function getAggregateModelDownloadProgress(): number {
 }
 
 export function cleanupTauriListeners(): void {
+  _listenerEpoch++;
   _unlistenFns.forEach(fn => {
     try { fn(); } catch (_) {}
   });
@@ -320,13 +322,17 @@ export function getUnlistenFns(): Array<() => void> {
  */
 export function setupTauriListeners(): void {
   cleanupTauriListeners();
+  const registrationEpoch = _listenerEpoch;
 
   const on = (event: string, handler: (event: any) => void) => {
     listen(event, handler)
       .then(fn => {
-        if (typeof fn === 'function') {
-          _unlistenFns.push(fn);
+        if (typeof fn !== 'function') return;
+        if (registrationEpoch !== _listenerEpoch) {
+          try { fn(); } catch (_) {}
+          return;
         }
+        _unlistenFns.push(fn);
       })
       .catch(() => {});
   };

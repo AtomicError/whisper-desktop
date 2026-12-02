@@ -45,17 +45,27 @@ pub const CONNECT_TIMEOUT_SECS: u64 = 15;
 pub const PREVIEW_TIMEOUT_SECS: u64 = 25;
 pub const PREVIEW_CONNECT_TIMEOUT_SECS: u64 = 10;
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 
-static PREVIEW_CANCELLED: AtomicBool = AtomicBool::new(false);
+static PREVIEW_GENERATION: AtomicU64 = AtomicU64::new(0);
 static PREVIEW_NOTIFY: OnceLock<tokio::sync::Notify> = OnceLock::new();
 
 fn preview_notify() -> &'static tokio::sync::Notify {
     PREVIEW_NOTIFY.get_or_init(tokio::sync::Notify::new)
 }
 
+fn begin_preview_request() -> u64 {
+    let gen = PREVIEW_GENERATION.fetch_add(1, Ordering::SeqCst).wrapping_add(1);
+    preview_notify().notify_waiters();
+    gen
+}
+
+fn is_preview_cancelled(request_gen: u64) -> bool {
+    PREVIEW_GENERATION.load(Ordering::SeqCst) != request_gen
+}
+
 pub fn cancel_preview_request() {
-    PREVIEW_CANCELLED.store(true, Ordering::SeqCst);
+    PREVIEW_GENERATION.fetch_add(1, Ordering::SeqCst);
     preview_notify().notify_waiters();
 }
 
@@ -2340,7 +2350,7 @@ pub async fn preview_translate(
     settings: WhisperSettings,
     file_content: String,
 ) -> Result<Vec<PreviewLine>, String> {
-    PREVIEW_CANCELLED.store(false, Ordering::SeqCst);
+    let request_gen = begin_preview_request();
 
     let providers_list: Vec<AiProvider> = serde_json::from_str(&settings.translate_ai_providers)
         .map_err(|e| format!("Failed to parse providers: {}", e))?;
@@ -2391,11 +2401,17 @@ pub async fn preview_translate(
     let api_format = ApiFormat::parse(&provider.api_format)?;
 
     let api_key = if provider.use_keyring {
-        get_keyring_key(&provider.name)
+        let provider_name = provider.name.clone();
+        tokio::task::spawn_blocking(move || get_keyring_key(&provider_name))
+            .await
+            .map_err(|e| format!("Could not retrieve key from system keyring: {}", e))?
             .map_err(|e| format!("Could not retrieve key from system keyring: {}", e))?
     } else {
         provider.api_key.clone()
     };
+    if is_preview_cancelled(request_gen) {
+        return Err("Connection test cancelled by user.".to_string());
+    }
 
     let format = detect_preview_subtitle_format(&file_content);
 
@@ -2436,7 +2452,7 @@ pub async fn preview_translate(
 
     let cancel_watcher = async {
         loop {
-            if PREVIEW_CANCELLED.load(Ordering::SeqCst) {
+            if is_preview_cancelled(request_gen) {
                 return;
             }
             tokio::select! {
@@ -2449,7 +2465,7 @@ pub async fn preview_translate(
     let request_task = async {
         let mut attempt: usize = 0;
         loop {
-            if PREVIEW_CANCELLED.load(Ordering::SeqCst) {
+            if is_preview_cancelled(request_gen) {
                 return Err("Connection test cancelled by user.".to_string());
             }
             let request_body = provider.format_request_body_ext(
@@ -2762,12 +2778,12 @@ mod tests {
 
     #[tokio::test]
     async fn test_preview_cancel_request() {
-        PREVIEW_CANCELLED.store(false, Ordering::SeqCst);
-        assert!(!PREVIEW_CANCELLED.load(Ordering::SeqCst));
+        let gen1 = begin_preview_request();
+        assert!(!is_preview_cancelled(gen1));
 
-        let handle = tokio::spawn(async {
+        let handle = tokio::spawn(async move {
             loop {
-                if PREVIEW_CANCELLED.load(Ordering::SeqCst) {
+                if is_preview_cancelled(gen1) {
                     return true;
                 }
                 preview_notify().notified().await;
@@ -2776,7 +2792,11 @@ mod tests {
 
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         cancel_preview_request();
-        assert!(PREVIEW_CANCELLED.load(Ordering::SeqCst));
+        // Starting a new request right after cancel must keep gen1 cancelled while gen2 stays active.
+        let gen2 = begin_preview_request();
+        assert!(is_preview_cancelled(gen1));
+        assert!(!is_preview_cancelled(gen2));
+
         let notified = tokio::time::timeout(std::time::Duration::from_secs(1), handle)
             .await
             .expect("timeout")
