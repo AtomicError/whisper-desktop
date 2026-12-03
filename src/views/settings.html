@@ -3,7 +3,7 @@
             <div class="presets-container">
               <div>
                 <h3 style="font-size:1.2rem; margin-bottom:4px;" data-i18n="settings.title">Settings & Preferences</h3>
-                <p style="font-size:0.8rem; color:var(--color-text-muted);" data-i18n="settings.subtitle">Configure application preferences, transcription engine, AI translation and performance options</p>
+                <p style="font-size:0.8rem; color:var(--color-text-muted);" data-i18n="settings.subtitle">Configure application preferences, transcription engine, subtitle translation and performance options</p>
               </div>
               <div class="settings-search-wrapper app-search-box">
                 <svg class="app-search-icon settings-search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -27,7 +27,7 @@
                   <button type="button" role="tab" aria-selected="false" aria-controls="group-outputs" class="settings-cat-btn" id="cat-btn-outputs" onclick="switchSettingsCategory('outputs')" data-i18n="settings.catOutputs">Outputs</button>
                   <button type="button" role="tab" aria-selected="false" aria-controls="group-gpu" class="settings-cat-btn" id="cat-btn-gpu" onclick="switchSettingsCategory('gpu')" data-i18n="settings.catGpu">GPU Execution</button>
                   <button type="button" role="tab" aria-selected="false" aria-controls="group-vad" class="settings-cat-btn" id="cat-btn-vad" onclick="switchSettingsCategory('vad')" data-i18n="settings.catVad">Silero VAD</button>
-                  <button type="button" role="tab" aria-selected="false" aria-controls="group-translation" class="settings-cat-btn" id="cat-btn-translation" onclick="switchSettingsCategory('translation')" data-i18n="settings.catTranslation">AI Translation</button>
+                  <button type="button" role="tab" aria-selected="false" aria-controls="group-translation" class="settings-cat-btn" id="cat-btn-translation" onclick="switchSettingsCategory('translation')" data-i18n="settings.catTranslation">Subtitle Translation</button>
                 </div>
                 <div class="settings-sidebar-footer">
                   <button type="button" class="btn-settings-reset-engine" id="btn-reset-whisper-engine" onclick="confirmResetWhisperEngine()">
@@ -723,7 +723,7 @@
                   <div class="setting-card" data-search-tags="-tdrz --tinydiarize">
                     <div class="setting-info">
                       <div class="setting-label-row">
-                        <span class="setting-title" data-i18n="settings.tinyDiarizeTitle">Tiny Diarization</span>
+                        <span class="setting-title" data-i18n="settings.tinyDiarizeTitle">Speaker Diarization (Single-Track / TinyDiarize)</span>
                       </div>
                       <div class="setting-desc"><span data-i18n="settings.tinyDiarizeDesc">Detects speaker turn transitions within a single mono channel using specialized models.</span>
                         <div class="setting-desc-points" data-i18n-html="settings.tinyDiarizePoints">
@@ -733,7 +733,7 @@
                     </div>
                     <div class="setting-control">
                       <label class="switch">
-                        <input type="checkbox" id="opt-tinyDiarize" aria-label="AI Speaker Diarization (Single-Track / TinyDiarize)" data-i18n-aria="settings.tinyDiarizeTitle" />
+                        <input type="checkbox" id="opt-tinyDiarize" aria-label="Speaker Diarization (Single-Track / TinyDiarize)" data-i18n-aria="settings.tinyDiarizeTitle" />
                         <span class="slider"></span>
                       </label>
                     </div>
@@ -1252,7 +1252,7 @@
                   </div>
                 </div>
                 
-                <!-- AI Translation Settings Group -->
+                <!-- Subtitle Translation Settings Group -->
                 <div class="settings-group" id="group-translation" role="tabpanel" aria-labelledby="cat-btn-translation">
                   <!-- Tabbed Provider Manager Card -->
                   <div class="provider-manager-card" id="provider-manager-card">
@@ -1266,7 +1266,7 @@
                     </div>
                     <!-- Tab buttons -->
                     <div class="provider-tabs" role="tablist">
-                      <button type="button" role="tab" aria-selected="true" aria-controls="provider-tab-auto" class="provider-tab-btn active" onclick="switchProviderTab('auto')" id="tab-btn-auto" data-i18n="settings.tabAutoTranslate">Auto-Translate</button>
+                      <button type="button" role="tab" aria-selected="true" aria-controls="provider-tab-auto" class="provider-tab-btn active" onclick="switchProviderTab('auto')" id="tab-btn-auto" data-i18n="settings.tabAutoTranslate">Auto-Transfer</button>
                       <button type="button" role="tab" aria-selected="false" aria-controls="provider-tab-providers" class="provider-tab-btn" onclick="switchProviderTab('providers')" id="tab-btn-providers" data-i18n="settings.tabProviders">API Providers</button>
                       <button type="button" role="tab" aria-selected="false" aria-controls="provider-tab-general" class="provider-tab-btn" onclick="switchProviderTab('general')" id="tab-btn-general" data-i18n="settings.tabGeneral">Provider Configuration</button>
                       <button type="button" role="tab" aria-selected="false" aria-controls="provider-tab-models" class="provider-tab-btn" onclick="switchProviderTab('models')" id="tab-btn-models" aria-label="Models" data-i18n-aria="settings.tabModels"><span data-i18n="settings.tabModels">Models</span> (<span id="provider-models-count">0</span>)</button>
@@ -1298,7 +1298,7 @@
                           <div class="setting-label-row">
                             <span class="setting-title" data-i18n="settings.targetLangTitle">Target Language</span>
                           </div>
-                          <div class="setting-desc"><span data-i18n="settings.targetLangDesc">Destination language for AI subtitle translation.</span>
+                          <div class="setting-desc"><span data-i18n="settings.targetLangDesc">Destination language for subtitle translation.</span>
                             <div class="setting-desc-points" data-i18n-html="settings.targetLangPoints">
                               <span class="setting-desc-point"><strong>Supported:</strong> 100+ global languages with native script rendering</span>
                             </div>
@@ -1312,7 +1312,7 @@
                       <div class="setting-card">
                         <div class="setting-info">
                           <div class="setting-label-row">
-                            <span class="setting-title" data-i18n="settings.polishTitle">Enable Polish Pass</span>
+                            <span class="setting-title" data-i18n="settings.polishTitle">Natural Conversational Tone</span>
                           </div>
                           <div class="setting-desc"><span data-i18n="settings.polishDesc">Refines translated subtitles for natural conversational rhythm and reading speed.</span>
                             <div class="setting-desc-points" data-i18n-html="settings.polishPoints">
@@ -1322,7 +1322,7 @@
                         </div>
                         <div class="setting-control">
                           <label class="switch">
-                            <input type="checkbox" id="opt-translateAiPolish" aria-label="Natural Subtitle Flow & Polish" data-i18n-aria="settings.polishTitle" />
+                            <input type="checkbox" id="opt-translateAiPolish" aria-label="Natural Conversational Tone" data-i18n-aria="settings.polishTitle" />
                             <span class="slider"></span>
                           </label>
                         </div>

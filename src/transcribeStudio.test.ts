@@ -780,7 +780,7 @@ describe('Transcription Studio Output Directory & Workflow Logic', () => {
     expect(fa.transcribe.queueFiles).toBe('فایل در صف');
     expect(fa.transcribe.moveUp).toBe('انتقال به بالا');
     expect(fa.transcribe.moveDown).toBe('انتقال به پایین');
-    expect(fa.transcribe.noMatchingTranscript).toBe('هیچ متنی مطابق با جستجوی شما یافت نشد.');
+    expect(fa.transcribe.noMatchingTranscript).toBe('هیچ متنی مطابق با جست‌وجوی شما یافت نشد.');
   });
 
   it('verifies natural numeric alphanumeric sorting for batch queue', () => {

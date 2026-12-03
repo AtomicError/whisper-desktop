@@ -508,5 +508,85 @@ describe('locale consistency for speed presets', () => {
       expect(transcribeDict.jumpToBottom.length).toBeGreaterThan(0);
     }
   });
+
+  it('keeps UI copy free of AI buzzwords, payment-ambiguous polish wording, and untranslated stubs across all 13 locales', () => {
+    const locales = { ar, de, en, es, fa, fr, it: itLocale, ja, ko, pt, ru, tr, zh };
+    const aiPattern = /\b(AI|IA|KI)\b|هوش مصنوعی|الذكاء الاصطناعي|yapay zeka|ИИ|人工智能|人工知能|인공지능/u;
+    const aiPatternCaseInsensitive = /yapay zeka/i;
+
+    for (const [code, dict] of Object.entries(locales)) {
+      const t = (dict as any).transcribe;
+      const tr = (dict as any).translate;
+      const s = (dict as any).settings;
+      const m = (dict as any).modals;
+      const toast = (dict as any).toasts;
+
+      for (const val of [
+        t.vadLabel,
+        t.aiModel,
+        t.aiTranscribingStatus,
+        t.transcribingWithAi,
+        t.aiModelInitializing,
+        t.progressAiTranslate,
+        t.aiTranslating,
+        t.statusTranslating,
+        tr.subtitle,
+        tr.polishPass,
+        tr.translating,
+        tr.emptySourceDesc,
+        tr.emptyTargetDesc,
+        tr.translationSuccess,
+        tr.translationCancelledToast,
+        s.catTranslation,
+        s.tinyDiarizeTitle,
+        s.vadEnableDesc,
+        s.targetLangDesc,
+        s.polishTitle,
+        s.providerManagerTitle,
+        s.customPromptDesc,
+        s.providerCustomPromptDesc,
+        m.addProviderTitle,
+        m.confirmResetEngineDesc,
+        toast.aiTranslateStart,
+        toast.aiTranslateComplete,
+        toast.aiTranslateError,
+        toast.providersJsonCorrupt,
+      ]) {
+        expect(val, `${code} contains AI buzzword in "${val}"`).not.toMatch(aiPattern);
+        expect(val, `${code} contains AI buzzword in "${val}"`).not.toMatch(aiPatternCaseInsensitive);
+      }
+
+      expect(s.polishTitle, `${code}.settings.polishTitle should not append (Polish)`).not.toContain('(Polish)');
+      expect(tr.manageInSettings, `${code} manageInSettings should match between transcribe and translate`).toBe(t.manageInSettings);
+    }
+
+    expect(fa.translate.polishPass).toBe('لحن محاوره‌ای و روان');
+    expect(fa.translate.polishPass).not.toContain('پرداخت');
+    expect(fa.settings.polishTitle).toBe('لحن محاوره‌ای و روان');
+    expect(fa.models.actionDiscard).toBe('حذف فایل ناتمام');
+    expect(fa.hardsub.presetUltra).toBe('حداکثر کیفیت');
+    expect(fa.hardsub.presetUltraSub).toBe('حفظ کامل جزئیات');
+    expect(fa.settings.catApp).toBe('پیکربندی برنامه');
+    expect(fa.transcribe.promptLabel).toBe('پرامپت راهنمای اولیه');
+    expect(fa.transcribe.noMatchingTranscript).toContain('جست‌وجو');
+    expect(fa.transcribe.redo).toBe('انجام دوباره');
+
+    expect(zh.translate.emptySourceDesc).not.toContain('智能');
+    expect(zh.models.catRecommended).not.toContain('智能');
+    expect(zh.models.catRecommendedTitle).not.toContain('智能');
+    expect(zh.models.guideVadSubtitle).not.toContain('智能');
+    expect(ar.models.guideVadSubtitle).not.toContain('ذكي');
+
+    expect(en.transcribe.aiModel).toBe('Transcription Model');
+    expect(en.transcribe.aiTranscribingStatus).toBe('Transcribing...');
+    expect(en.transcribe.transcribingWithAi).toBe('Transcribing...');
+    expect(en.translate.polishPass).toBe('Natural Conversational Tone');
+    expect(en.settings.catTranslation).toBe('Subtitle Translation');
+
+    expect(pt.transcribe.backendStatus).not.toBe(en.transcribe.backendStatus);
+    expect(fr.hardsub.exportSettingsTitle).not.toBe(en.hardsub.exportSettingsTitle);
+    expect(ru.about.platformValue).not.toBe(en.about.platformValue);
+    expect(ru.about.licenseName).not.toBe(en.about.licenseName);
+  });
 });
 
