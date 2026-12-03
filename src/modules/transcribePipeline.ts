@@ -281,9 +281,11 @@ export function clearSingleMediaFile(): void {
     if (dropZone.dataset) {
       delete dropZone.dataset.filePath;
     }
-    dropZone.title = t('transcribe.selectFilePrompt');
-    if (typeof dropZone.setAttribute === 'function') {
-      dropZone.setAttribute('data-i18n-title', 'transcribe.selectFilePrompt');
+    if (typeof dropZone.removeAttribute === 'function') {
+      dropZone.removeAttribute('title');
+      dropZone.removeAttribute('data-i18n-title');
+    } else {
+      dropZone.title = '';
     }
   }
 
@@ -478,9 +480,11 @@ export function applySingleFileSelectedUI(filePath: string): void {
     if (dropZone.dataset) {
       dropZone.dataset.filePath = filePath;
     }
-    dropZone.title = t('transcribe.selectFilePrompt');
-    if (typeof dropZone.setAttribute === 'function') {
-      dropZone.setAttribute('data-i18n-title', 'transcribe.selectFilePrompt');
+    if (typeof dropZone.removeAttribute === 'function') {
+      dropZone.removeAttribute('title');
+      dropZone.removeAttribute('data-i18n-title');
+    } else {
+      dropZone.title = '';
     }
   }
 

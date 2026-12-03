@@ -10,26 +10,26 @@
                       <span class="transcribe-deck-title" data-i18n="transcribe.deckTitle">Transcription Setup</span>
                     </div>
                     <div class="deck-mode-tabs" id="setup-deck-mode-tabs" style="display: none;">
-                      <button type="button" class="btn-deck-tab active" id="btn-setup-tab-setup" title="Transcription Setup" data-i18n-title="transcribe.deckTitle" onclick="showTranscribeSetupDeck()">
+                      <button type="button" class="btn-deck-tab active" id="btn-setup-tab-setup" onclick="showTranscribeSetupDeck()">
                         <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2">
                           <path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
                         </svg>
                         <span data-i18n="transcribe.companionSetupTab">Setup</span>
                       </button>
-                      <button type="button" class="btn-deck-tab" id="btn-setup-tab-files" title="Queue Files" data-i18n-title="transcribe.queueFilesHeader" onclick="showTranscribeFilesDeck()" style="display: none;">
+                      <button type="button" class="btn-deck-tab" id="btn-setup-tab-files" onclick="showTranscribeFilesDeck()" style="display: none;">
                         <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                           <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
                         </svg>
                         <span data-i18n="transcribe.companionFilesTab">Files</span>
                       </button>
-                      <button type="button" class="btn-deck-tab" id="btn-setup-tab-player" title="Return to Media Player" data-i18n-title="transcribe.companionPlayerTitle" onclick="showTranscribeMediaDeck()">
+                      <button type="button" class="btn-deck-tab" id="btn-setup-tab-player" onclick="showTranscribeMediaDeck()">
                         <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2">
                           <polygon points="5 3 19 12 5 21 5 3"/>
                         </svg>
                         <span data-i18n="transcribe.companionPlayerTab">Player</span>
                       </button>
                     </div>
-                    <button type="button" class="btn-link-settings" id="btn-transcribe-manage-settings" title="Configure models and engines in Settings" data-i18n-title="transcribe.manageInSettings" onclick="openTranscriptionSettings()">
+                    <button type="button" class="btn-link-settings" id="btn-transcribe-manage-settings" onclick="openTranscriptionSettings()">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:12px; height:12px;">
                         <circle cx="12" cy="12" r="3"/>
                         <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
@@ -40,7 +40,7 @@
 
                   <div class="transcribe-deck-body">
                     <!-- 1. Smart Media File Card -->
-                    <div class="media-drop-zone transcribe-dropzone-card" id="transcribe-drop-zone" title="Drag &amp; drop audio or video" data-i18n-title="transcribe.selectFilePrompt">
+                    <div class="media-drop-zone transcribe-dropzone-card" id="transcribe-drop-zone">
                       <div class="transcribe-dropzone-main-row">
                         <div class="transcribe-dropzone-identity">
                           <svg class="media-icon transcribe-media-icon" id="transcribe-media-icon" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -151,11 +151,11 @@
                         <span data-i18n="settings.outputDirModeTitle">Output Files Save Location</span>
                       </label>
                       <div class="transcribe-save-mode-pills" id="quick-output-location-modes" role="radiogroup" aria-labelledby="lbl-quick-output-location">
-                        <button type="button" class="transcribe-preset-pill active" id="quick-output-mode-input" data-output-mode="input_dir" role="radio" aria-checked="true" tabindex="0" onclick="setTranscribeOutputDirMode('input_dir')" data-i18n-title="settings.outputDirSameAsInput" title="Same as Input File Directory (Default)">
+                        <button type="button" class="transcribe-preset-pill active" id="quick-output-mode-input" data-output-mode="input_dir" role="radio" aria-checked="true" tabindex="0" onclick="setTranscribeOutputDirMode('input_dir')">
                           <span class="transcribe-format-dot" aria-hidden="true"></span>
                           <span class="transcribe-pill-label" data-i18n="transcribe.saveLocationSameAsInput">Same as Input</span>
                         </button>
-                        <button type="button" class="transcribe-preset-pill" id="quick-output-mode-custom" data-output-mode="custom" role="radio" aria-checked="false" tabindex="-1" onclick="setTranscribeOutputDirMode('custom')" data-i18n-title="settings.outputDirCustom" title="Custom Directory...">
+                        <button type="button" class="transcribe-preset-pill" id="quick-output-mode-custom" data-output-mode="custom" role="radio" aria-checked="false" tabindex="-1" onclick="setTranscribeOutputDirMode('custom')">
                           <span class="transcribe-format-dot" aria-hidden="true"></span>
                           <span class="transcribe-pill-label" data-i18n="transcribe.saveLocationCustom">Custom Folder</span>
                         </button>
@@ -263,10 +263,10 @@
                         </label>
                       </div>
                       <div class="transcribe-maxlen-presets" role="group" aria-labelledby="lbl-quick-maxlen">
-                        <button type="button" class="transcribe-preset-pill active" id="quick-maxlen-auto" data-maxlen="0" aria-pressed="true" onclick="setQuickMaxLen(0)" data-i18n="transcribe.lineLenAuto" data-i18n-title="transcribe.lineLenAuto" title="Auto">Auto</button>
-                        <button type="button" class="transcribe-preset-pill" id="quick-maxlen-28" data-maxlen="28" aria-pressed="false" onclick="setQuickMaxLen(28)" data-i18n="transcribe.lineLenShort" data-i18n-title="transcribe.lineLenShort" title="28 (Short)">28 (Short)</button>
-                        <button type="button" class="transcribe-preset-pill" id="quick-maxlen-42" data-maxlen="42" aria-pressed="false" onclick="setQuickMaxLen(42)" data-i18n="transcribe.lineLenStandard" data-i18n-title="transcribe.lineLenStandard" title="42 (Std)">42 (Std)</button>
-                        <button type="button" class="transcribe-preset-pill" id="quick-maxlen-custom" data-maxlen="custom" aria-pressed="false" onclick="activateCustomMaxLen()" data-i18n="transcribe.lineLenCustom" data-i18n-title="transcribe.lineLenCustom" title="Custom">Custom</button>
+                        <button type="button" class="transcribe-preset-pill active" id="quick-maxlen-auto" data-maxlen="0" aria-pressed="true" onclick="setQuickMaxLen(0)" data-i18n="transcribe.lineLenAuto">Auto</button>
+                        <button type="button" class="transcribe-preset-pill" id="quick-maxlen-28" data-maxlen="28" aria-pressed="false" onclick="setQuickMaxLen(28)" data-i18n="transcribe.lineLenShort">28 (Short)</button>
+                        <button type="button" class="transcribe-preset-pill" id="quick-maxlen-42" data-maxlen="42" aria-pressed="false" onclick="setQuickMaxLen(42)" data-i18n="transcribe.lineLenStandard">42 (Std)</button>
+                        <button type="button" class="transcribe-preset-pill" id="quick-maxlen-custom" data-maxlen="custom" aria-pressed="false" onclick="activateCustomMaxLen()" data-i18n="transcribe.lineLenCustom">Custom</button>
                       </div>
                       <div class="transcribe-maxlen-custom-row" id="quick-maxlen-custom-row" style="display:none;">
                         <span class="transcribe-maxlen-custom-label" data-i18n="transcribe.lineLength">Line Length (Chars)</span>
@@ -325,7 +325,7 @@
                             <option value="duration-desc" data-i18n="transcribe.sortDurationDesc">Duration (Longest first)</option>
                           </select>
                         </div>
-                        <button class="btn-secondary btn-clear-queue" id="btn-clear-batch" onclick="clearBatchQueue()" type="button" data-i18n-title="transcribe.clearQueue" title="Clear Queue">
+                        <button class="btn-secondary btn-clear-queue" id="btn-clear-batch" onclick="clearBatchQueue()" type="button">
                           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <polyline points="3 6 5 6 21 6"></polyline>
                             <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
@@ -404,19 +404,19 @@
                       <span class="transcribe-deck-title" data-i18n="transcribe.companionPlayerTitle">Companion Player</span>
                     </div>
                     <div class="deck-mode-tabs">
-                      <button type="button" class="btn-deck-tab" id="btn-tab-to-setup" title="Return to Transcription Setup" data-i18n-title="transcribe.deckTitle" onclick="showTranscribeSetupDeck()">
+                      <button type="button" class="btn-deck-tab" id="btn-tab-to-setup" onclick="showTranscribeSetupDeck()">
                         <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2">
                           <path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
                         </svg>
                         <span data-i18n="transcribe.companionSetupTab">Setup</span>
                       </button>
-                      <button type="button" class="btn-deck-tab" id="btn-tab-to-files" title="Queue Files" data-i18n-title="transcribe.queueFilesHeader" onclick="showTranscribeFilesDeck()" style="display: none;">
+                      <button type="button" class="btn-deck-tab" id="btn-tab-to-files" onclick="showTranscribeFilesDeck()" style="display: none;">
                         <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                           <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
                         </svg>
                         <span data-i18n="transcribe.companionFilesTab">Files</span>
                       </button>
-                      <button type="button" class="btn-deck-tab active" id="btn-tab-to-player" title="Media Companion Player" data-i18n-title="transcribe.companionPlayerTitle" onclick="showTranscribeMediaDeck()">
+                      <button type="button" class="btn-deck-tab active" id="btn-tab-to-player" onclick="showTranscribeMediaDeck()">
                         <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2">
                           <polygon points="5 3 19 12 5 21 5 3"/>
                         </svg>

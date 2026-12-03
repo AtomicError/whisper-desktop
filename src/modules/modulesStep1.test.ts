@@ -190,12 +190,16 @@ describe('logsController', () => {
     logsController.filter('Translate');
     expect(viewport.children.length).toBe(3);
     expect(viewport.children[0].children[2].textContent).toBe('Old translate 0');
+    expect(copyBtn.getAttribute('title')).toBeNull();
+    expect(clearBtn.getAttribute('title')).toBeNull();
 
     // Reset filter to All for clean subsequent tests and verify Clear tooltip when empty
     logsController.filter('All');
     logsController.clear();
     logsController.redraw();
     expect(clearBtn.getAttribute('title')).not.toBe('No logs available to copy.');
+    expect(clearBtn.getAttribute('title')).toBeTruthy();
+    expect(copyBtn.getAttribute('title')).toBeTruthy();
 
     vi.unstubAllGlobals();
   });

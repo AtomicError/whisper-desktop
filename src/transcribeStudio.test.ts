@@ -444,23 +444,23 @@ describe('Transcription Studio State Transitions Simulation', () => {
       let runTitle = '';
       let runText = tFn('transcribe.startAiExtraction');
       if (isTranscribing) {
-        runTitle = tFn('transcribe.statusExtracting');
+        runTitle = '';
         runText = tFn('transcribe.statusExtracting');
       } else if (!hasSingleMedia) {
         runTitle = tFn('toasts.noFileSelected');
       } else {
-        runTitle = tFn('transcribe.startAiExtraction');
+        runTitle = '';
       }
 
       let batchTitle = '';
       let batchText = tFn('transcribe.startBatchAiExtraction');
       if (isBatchExtracting) {
-        batchTitle = tFn('transcribe.batchRunning');
+        batchTitle = '';
         batchText = tFn('transcribe.batchRunning');
       } else if (!hasBatchMedia) {
         batchTitle = tFn('toasts.noFileSelected');
       } else {
-        batchTitle = tFn('transcribe.startBatchAiExtraction');
+        batchTitle = '';
       }
 
       return {
@@ -500,34 +500,34 @@ describe('Transcription Studio State Transitions Simulation', () => {
     expect(initialFa.batchBtnTitle).toBe('لطفاً ابتدا یک فایل صوتی یا ویدیویی انتخاب کنید.');
     expect(initialFa.batchBtnText).toBe('رونویسی فایل‌ها');
 
-    // Single file loaded -> enabled with ready tooltip
+    // Single file loaded -> enabled without redundant tooltip duplicating button text
     const singleLoaded = simulateUpdateTranscribeActionButtons(true, false, false, false, tEn);
     expect(singleLoaded.runBtnDisabled).toBe(false);
-    expect(singleLoaded.runBtnTitle).toBe('Transcribe File');
+    expect(singleLoaded.runBtnTitle).toBe('');
     expect(singleLoaded.runBtnText).toBe('Transcribe File');
 
-    // Batch files loaded -> batch button enabled
+    // Batch files loaded -> batch button enabled without redundant tooltip
     const batchLoaded = simulateUpdateTranscribeActionButtons(false, true, false, false, tEn);
     expect(batchLoaded.batchBtnDisabled).toBe(false);
-    expect(batchLoaded.batchBtnTitle).toBe('Transcribe Files');
+    expect(batchLoaded.batchBtnTitle).toBe('');
     expect(batchLoaded.batchBtnText).toBe('Transcribe Files');
 
-    // Transcribing active -> disabled with "Transcribing..."
+    // Transcribing active -> disabled without redundant tooltip
     const transcribing = simulateUpdateTranscribeActionButtons(true, false, true, false, tEn);
     expect(transcribing.runBtnDisabled).toBe(true);
-    expect(transcribing.runBtnTitle).toBe('Transcribing...');
+    expect(transcribing.runBtnTitle).toBe('');
     expect(transcribing.runBtnText).toBe('Transcribing...');
 
-    // Transcribing active in Persian -> disabled with "در حال رونویسی..."
+    // Transcribing active in Persian -> disabled without redundant tooltip
     const transcribingFa = simulateUpdateTranscribeActionButtons(true, false, true, false, tFa);
     expect(transcribingFa.runBtnDisabled).toBe(true);
-    expect(transcribingFa.runBtnTitle).toBe('در حال رونویسی...');
+    expect(transcribingFa.runBtnTitle).toBe('');
     expect(transcribingFa.runBtnText).toBe('در حال رونویسی...');
 
-    // Batch active -> disabled with "Batch Running..."
+    // Batch active -> disabled without redundant tooltip
     const batchActive = simulateUpdateTranscribeActionButtons(false, true, false, true, tEn);
     expect(batchActive.batchBtnDisabled).toBe(true);
-    expect(batchActive.batchBtnTitle).toBe('Batch Running...');
+    expect(batchActive.batchBtnTitle).toBe('');
     expect(batchActive.batchBtnText).toBe('Batch Running...');
 
     // Cleared -> disabled with tooltip
@@ -631,7 +631,7 @@ describe('Transcription Studio Output Directory & Workflow Logic', () => {
 
     let openFileTitle = noSubMsg;
     if (hasDropdown) {
-      openFileTitle = openFileLabel;
+      openFileTitle = '';
     } else if (hasFiles) {
       const singleName = outputFiles.length === 1 ? outputFiles[0].name : (subPath ? subPath.split(/[/\\]/).pop() : '');
       openFileTitle = singleName ? `${openFileLabel}: ${singleName}` : openFileLabel;
@@ -710,7 +710,7 @@ describe('Transcription Studio Output Directory & Workflow Logic', () => {
     );
     expect(multiState.openFileDisabled).toBe(false);
     expect(multiState.openFileHasDropdown).toBe(true);
-    expect(multiState.openFileTitle).toBe('Open File');
+    expect(multiState.openFileTitle).toBe('');
 
     // Clearing media/queue empties transcriptLines and resets subtitle path
     let lines = ['line 1', 'line 2'];

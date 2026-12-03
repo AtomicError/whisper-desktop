@@ -556,8 +556,8 @@ export function renderProvidersGrid(providers: ProviderConfig[] | null = null): 
           ${iconSvg}
         </div>
         <div class="provider-tile-meta">
-          <div class="provider-tile-name" dir="auto" title="${escapeHTML(p.name)}">${escapeHTML(p.name)}</div>
-          <div class="provider-tile-format" dir="ltr" title="${escapeHTML(formatLabel)}">${escapeHTML(formatLabel)}</div>
+          <div class="provider-tile-name" dir="auto">${escapeHTML(p.name)}</div>
+          <div class="provider-tile-format" dir="ltr">${escapeHTML(formatLabel)}</div>
         </div>
       </div>
       <div class="provider-tile-footer">
@@ -600,6 +600,11 @@ export function renderProvidersGrid(providers: ProviderConfig[] | null = null): 
     }
     
     grid.appendChild(tile);
+
+    const tileNameEl = tile.querySelector('.provider-tile-name') as HTMLElement | null;
+    if (tileNameEl && tileNameEl.clientWidth > 0 && tileNameEl.scrollWidth > tileNameEl.clientWidth) {
+      tileNameEl.title = p.name;
+    }
   });
   
   const addTile = document.createElement('div');
@@ -1845,7 +1850,7 @@ function applyActiveModelRowHighlights(modelId: string): void {
       if (activeCell) {
         const badgeLabel = escapeHTML(t('settings.activeBadge'));
         activeCell.innerHTML = `
-          <div class="model-active-badge is-active" title="${badgeLabel}">
+          <div class="model-active-badge is-active">
             <span class="active-dot"></span>
             <span class="badge-text">${badgeLabel}</span>
           </div>
@@ -2282,7 +2287,7 @@ export function createModelRowElement(modelObj: ModelObject, isActive: boolean, 
   row.innerHTML = `
     <div class="td-cell td-active" role="cell">
       ${isActive ? `
-        <div class="model-active-badge is-active" title="${activeBadgeLabel}">
+        <div class="model-active-badge is-active">
           <span class="active-dot"></span>
           <span class="badge-text">${activeBadgeLabel}</span>
         </div>

@@ -3008,7 +3008,8 @@ describe('Studio Refinements, Isolation & Keyboard Accessibility', () => {
     expect(batchQueueContainer.style.display).toBe('none');
     expect(clearMediaBtn.style.display).toBe('inline-flex');
     expect(dropZone.classList.contains('is-batch-summary')).toBe(true);
-    expect(dropZone.getAttribute('data-i18n-title')).toBe('transcribe.queueFilesHeader');
+    expect(dropZone.getAttribute('data-i18n-title')).toBeNull();
+    expect(dropZone.getAttribute('title')).toBeNull();
     expect(fileNameEl.getAttribute('data-i18n')).toBe('transcribe.batchModeActive');
 
     // 2. Switching to Files tab displays #batch-queue-container and hides .transcribe-deck-body
@@ -3063,7 +3064,8 @@ describe('Studio Refinements, Isolation & Keyboard Accessibility', () => {
     expect(batchQueueContainer.style.display).toBe('none');
     expect(clearMediaBtn.style.display).toBe('none');
     expect(dropZone.classList.contains('is-batch-summary')).toBe(false);
-    expect(dropZone.getAttribute('data-i18n-title')).toBe('transcribe.selectFilePrompt');
+    expect(dropZone.getAttribute('data-i18n-title')).toBeNull();
+    expect(dropZone.getAttribute('title')).toBeNull();
     expect(fileNameEl.getAttribute('data-i18n')).toBe('transcribe.noFileLoaded');
   });
 

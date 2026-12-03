@@ -6279,8 +6279,9 @@ export class HardsubController {
         startBtn.title = t('hardsub.selectSubFirst');
         startBtn.setAttribute?.('data-i18n-title', 'hardsub.selectSubFirst');
       } else {
-        startBtn.title = t(labelKey);
-        startBtn.setAttribute?.('data-i18n-title', labelKey);
+        startBtn.title = '';
+        startBtn.removeAttribute?.('title');
+        startBtn.removeAttribute?.('data-i18n-title');
       }
     }
 

@@ -314,9 +314,11 @@ export function clearBatchQueue(): void {
       if (dropZone.dataset) {
         delete dropZone.dataset.filePath;
       }
-      dropZone.title = t('transcribe.selectFilePrompt');
-      if (typeof dropZone.setAttribute === 'function') {
-        dropZone.setAttribute('data-i18n-title', 'transcribe.selectFilePrompt');
+      if (typeof dropZone.removeAttribute === 'function') {
+        dropZone.removeAttribute('title');
+        dropZone.removeAttribute('data-i18n-title');
+      } else {
+        dropZone.title = '';
       }
     }
 
@@ -835,7 +837,7 @@ function renderBatchQueueTable(): void {
       card.setAttribute('role', 'button');
       const isViewing = activeBatchViewerIndex === index;
       const viewHint = isViewing ? t('transcribe.viewingTranscript') : t('transcribe.clickToViewTranscript');
-      card.title = `${item.name}\n${viewHint}`;
+      card.title = viewHint;
       card.setAttribute('aria-label', `${item.name} - ${viewHint}`);
 
       card.onclick = () => {
@@ -856,8 +858,6 @@ function renderBatchQueueTable(): void {
           selectBatchItemTranscript(index);
         }
       };
-    } else {
-      card.title = item.name;
     }
 
     const topRow = document.createElement('div');
@@ -1854,9 +1854,11 @@ export async function addBatchFiles(files: string[]): Promise<boolean> {
         if (dropZone.dataset) {
           delete dropZone.dataset.filePath;
         }
-        dropZone.title = t('transcribe.queueFilesHeader');
-        if (typeof dropZone.setAttribute === 'function') {
-          dropZone.setAttribute('data-i18n-title', 'transcribe.queueFilesHeader');
+        if (typeof dropZone.removeAttribute === 'function') {
+          dropZone.removeAttribute('title');
+          dropZone.removeAttribute('data-i18n-title');
+        } else {
+          dropZone.title = '';
         }
       }
       const fileNameEl = document.getElementById('lbl-file-name');
@@ -1957,9 +1959,11 @@ export async function addBatchFiles(files: string[]): Promise<boolean> {
       if (dropZone.dataset) {
         delete dropZone.dataset.filePath;
       }
-      dropZone.title = t('transcribe.queueFilesHeader');
-      if (typeof dropZone.setAttribute === 'function') {
-        dropZone.setAttribute('data-i18n-title', 'transcribe.queueFilesHeader');
+      if (typeof dropZone.removeAttribute === 'function') {
+        dropZone.removeAttribute('title');
+        dropZone.removeAttribute('data-i18n-title');
+      } else {
+        dropZone.title = '';
       }
     }
 

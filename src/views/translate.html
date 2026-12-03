@@ -9,7 +9,7 @@
                     <div class="translate-deck-title-group">
                       <span class="translate-deck-title" data-i18n="translate.deckTitle">Translation Setup</span>
                     </div>
-                    <button type="button" class="btn-link-settings" id="btn-translate-manage-providers" title="Configure providers and API keys in Settings" data-i18n-title="translate.manageInSettings">
+                    <button type="button" class="btn-link-settings" id="btn-translate-manage-providers">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:12px; height:12px;" aria-hidden="true">
                         <circle cx="12" cy="12" r="3"/>
                         <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
@@ -20,7 +20,7 @@
 
                   <div class="translate-deck-body">
                     <!-- 1. Smart Subtitle File Card -->
-                    <div class="media-drop-zone translate-dropzone-card" id="translate-drop-zone" title="Drag &amp; drop subtitle (.srt, .vtt, .lrc, .txt)" data-i18n-title="translate.dropSubPrompt">
+                    <div class="media-drop-zone translate-dropzone-card" id="translate-drop-zone">
                       <div class="translate-dropzone-main-row">
                         <div class="translate-dropzone-identity">
                           <svg class="media-icon translate-sub-icon" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -65,7 +65,7 @@
                         </svg>
                         <span data-i18n="translate.activeProvider">Active Provider</span>
                       </label>
-                      <select class="select-control" id="translate-provider-select" title="Active Provider" data-i18n-title="translate.activeProvider" data-i18n-aria="translate.activeProvider" aria-label="Active Provider"></select>
+                      <select class="select-control" id="translate-provider-select" data-i18n-aria="translate.activeProvider" aria-label="Active Provider"></select>
                     </div>
 
                     <!-- 4. Model Selector (Full Width) -->
@@ -79,7 +79,7 @@
                         </label>
                         <span class="translate-meta-inline" id="translate-model-ctx-chip" style="display:none;"></span>
                       </div>
-                      <select class="select-control" id="translate-model-select" data-searchable data-model-select title="Active Model" data-i18n-title="translate.activeModel" data-i18n-aria="translate.activeModel" aria-label="Active Model"></select>
+                      <select class="select-control" id="translate-model-select" data-searchable data-model-select data-i18n-aria="translate.activeModel" aria-label="Active Model"></select>
                       <div class="translate-model-meta-row" id="translate-model-meta-row" style="display:none;">
                         <button type="button" class="translate-meta-warning-btn" id="translate-provider-warning-btn" style="display:none;"></button>
                       </div>
@@ -130,11 +130,11 @@
                         <span data-i18n="settings.outputDirModeTitle">Output Files Save Location</span>
                       </label>
                       <div class="translate-save-mode-pills" id="translate-output-location-modes" role="radiogroup" aria-labelledby="lbl-translate-output-folder">
-                        <button type="button" class="translate-preset-pill active" id="translate-output-mode-input" data-output-mode="input_dir" role="radio" aria-checked="true" tabindex="0" data-i18n-title="settings.outputDirSameAsInput" title="Same as Input File Directory (Default)">
+                        <button type="button" class="translate-preset-pill active" id="translate-output-mode-input" data-output-mode="input_dir" role="radio" aria-checked="true" tabindex="0">
                           <span class="translate-format-dot" aria-hidden="true"></span>
                           <span class="translate-pill-label" data-i18n="transcribe.saveLocationSameAsInput">Same as Input</span>
                         </button>
-                        <button type="button" class="translate-preset-pill" id="translate-output-mode-custom" data-output-mode="custom" role="radio" aria-checked="false" tabindex="-1" data-i18n-title="settings.outputDirCustom" title="Custom Directory...">
+                        <button type="button" class="translate-preset-pill" id="translate-output-mode-custom" data-output-mode="custom" role="radio" aria-checked="false" tabindex="-1">
                           <span class="translate-format-dot" aria-hidden="true"></span>
                           <span class="translate-pill-label" data-i18n="transcribe.saveLocationCustom">Custom Folder</span>
                         </button>
@@ -191,10 +191,10 @@
                           <div class="translate-sub-field">
                             <label id="lbl-translate-temp" data-i18n="translate.temperatureLabel">Temperature</label>
                             <div class="translate-preset-pills-4" role="group" aria-labelledby="lbl-translate-temp">
-                              <button type="button" class="translate-preset-pill" id="translate-temp-01" data-temp="0.1" aria-pressed="false" data-i18n="translate.tempLiteral" title="0.1 (Literal)">0.1 Literal</button>
-                              <button type="button" class="translate-preset-pill active" id="translate-temp-03" data-temp="0.3" aria-pressed="true" data-i18n="translate.tempBalanced" title="0.3 (Balanced)">0.3 Balanced</button>
-                              <button type="button" class="translate-preset-pill" id="translate-temp-06" data-temp="0.6" aria-pressed="false" data-i18n="translate.tempNatural" title="0.6 (Natural)">0.6 Natural</button>
-                              <button type="button" class="translate-preset-pill" id="translate-temp-custom" data-temp="custom" aria-pressed="false" data-i18n="transcribe.lineLenCustom" title="Custom">Custom</button>
+                              <button type="button" class="translate-preset-pill" id="translate-temp-01" data-temp="0.1" aria-pressed="false" data-i18n="translate.tempLiteral">0.1 Literal</button>
+                              <button type="button" class="translate-preset-pill active" id="translate-temp-03" data-temp="0.3" aria-pressed="true" data-i18n="translate.tempBalanced">0.3 Balanced</button>
+                              <button type="button" class="translate-preset-pill" id="translate-temp-06" data-temp="0.6" aria-pressed="false" data-i18n="translate.tempNatural">0.6 Natural</button>
+                              <button type="button" class="translate-preset-pill" id="translate-temp-custom" data-temp="custom" aria-pressed="false" data-i18n="transcribe.lineLenCustom">Custom</button>
                             </div>
                             <div class="translate-custom-stepper-row" id="translate-temp-custom-row" style="display:none;">
                               <span class="translate-custom-stepper-label" data-i18n="translate.temperatureLabel">Temperature</span>

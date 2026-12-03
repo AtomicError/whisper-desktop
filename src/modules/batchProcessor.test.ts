@@ -1267,7 +1267,7 @@ describe('batchProcessor module', () => {
       }
     });
 
-    it('enables #btn-run-batch and updates its tooltip immediately when entering batch mode with 2+ files', async () => {
+    it('enables #btn-run-batch and clears its disabled tooltip immediately when entering batch mode with 2+ files', async () => {
       const attrs: Record<string, string> = { 'data-i18n-title': 'toasts.noFileSelected' };
       const btnBatchSpan = {
         textContent: '',
@@ -1279,6 +1279,7 @@ describe('batchProcessor module', () => {
         style: { display: 'none' },
         querySelector: vi.fn().mockReturnValue(btnBatchSpan),
         setAttribute: vi.fn((k: string, v: string) => { attrs[k] = v; }),
+        removeAttribute: vi.fn((k: string) => { delete attrs[k]; }),
         getAttribute: vi.fn((k: string) => attrs[k] ?? null)
       };
       const batchControlsBox = { style: { display: 'none' } };
@@ -1304,8 +1305,8 @@ describe('batchProcessor module', () => {
         expect(batchProcessor.getItems()).toHaveLength(2);
         expect(btnBatch.style.display).toBe('inline-flex');
         expect(btnBatch.disabled).toBe(false);
-        expect(attrs['data-i18n-title']).toBe('transcribe.startBatchAiExtraction');
-        expect(btnBatch.title).not.toContain('select an audio or video file');
+        expect(attrs['data-i18n-title']).toBeUndefined();
+        expect(btnBatch.title).toBe('');
       } finally {
         clearBatchQueue();
         (window as any).updateTranscribeActionButtons = prevUpdateActionBtns;

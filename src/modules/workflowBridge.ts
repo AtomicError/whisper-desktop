@@ -272,8 +272,9 @@ export function updateTranscribeWorkflowButtons(): void {
     }
     if (outputFiles.length > 1) {
       if (chevronOpenFile) chevronOpenFile.style.display = 'inline-block';
-      btnOpenFile.title = t('transcribe.openFile');
-      btnOpenFile.removeAttribute('data-i18n-title');
+      btnOpenFile.title = '';
+      btnOpenFile.removeAttribute?.('title');
+      btnOpenFile.removeAttribute?.('data-i18n-title');
     } else if (hasFiles) {
       if (chevronOpenFile) chevronOpenFile.style.display = 'none';
       const fallbackPath = subtitlePath || translatablePath;
@@ -416,8 +417,9 @@ export function updateTranscribeActionButtons(isTranscribingParam?: boolean): vo
     const isScramblingRun = Boolean(btnRunSpan?.classList?.contains('text-scrambling'));
     if (isTranscribing) {
       const transcribingText = t('transcribe.transcribingWithAi') || t('transcribe.statusExtracting');
-      btnRun.title = transcribingText;
-      btnRun.setAttribute('data-i18n-title', 'transcribe.transcribingWithAi');
+      btnRun.title = '';
+      btnRun.removeAttribute?.('title');
+      btnRun.removeAttribute?.('data-i18n-title');
       if (btnRunSpan) {
         btnRunSpan.setAttribute('data-i18n', 'transcribe.transcribingWithAi');
         if (!isScramblingRun) {
@@ -434,8 +436,9 @@ export function updateTranscribeActionButtons(isTranscribingParam?: boolean): vo
         }
       }
     } else {
-      btnRun.title = t('transcribe.startAiExtraction');
-      btnRun.setAttribute('data-i18n-title', 'transcribe.startAiExtraction');
+      btnRun.title = '';
+      btnRun.removeAttribute?.('title');
+      btnRun.removeAttribute?.('data-i18n-title');
       if (btnRunSpan) {
         btnRunSpan.setAttribute('data-i18n', 'transcribe.startAiExtraction');
         if (!isScramblingRun) {
@@ -451,8 +454,9 @@ export function updateTranscribeActionButtons(isTranscribingParam?: boolean): vo
     const isScramblingBatch = Boolean(btnBatchSpan?.classList?.contains('text-scrambling'));
     if (isBatchExtracting) {
       const batchRunningText = t('transcribe.transcribingWithAi') || t('transcribe.batchRunning');
-      btnBatch.title = batchRunningText;
-      btnBatch.setAttribute('data-i18n-title', 'transcribe.transcribingWithAi');
+      btnBatch.title = '';
+      btnBatch.removeAttribute?.('title');
+      btnBatch.removeAttribute?.('data-i18n-title');
       if (btnBatchSpan) {
         btnBatchSpan.setAttribute('data-i18n', 'transcribe.transcribingWithAi');
         if (!isScramblingBatch) {
@@ -469,8 +473,9 @@ export function updateTranscribeActionButtons(isTranscribingParam?: boolean): vo
         }
       }
     } else {
-      btnBatch.title = t('transcribe.startBatchAiExtraction');
-      btnBatch.setAttribute('data-i18n-title', 'transcribe.startBatchAiExtraction');
+      btnBatch.title = '';
+      btnBatch.removeAttribute?.('title');
+      btnBatch.removeAttribute?.('data-i18n-title');
       if (btnBatchSpan) {
         btnBatchSpan.setAttribute('data-i18n', 'transcribe.startBatchAiExtraction');
         if (!isScramblingBatch) {

@@ -1454,14 +1454,14 @@ describe('hardsub output directory management', () => {
       internal.state.subtitlePath = '/sub.srt';
       internal.updateEncodingUIState(false);
       expect((startBtn as any).disabled).toBe(false);
-      expect((startBtn as any).title).toBe('Export Hardsub Video');
-      expect((startBtn as any).getAttribute('data-i18n-title')).toBe('hardsub.exportHardsubVideo');
+      expect((startBtn as any).title).toBe('');
+      expect((startBtn as any).getAttribute('data-i18n-title')).toBeNull();
       expect(startBtnSpan?.getAttribute('data-i18n')).toBe('hardsub.exportHardsubVideo');
 
       internal.updateEncodingUIState(true);
       expect((startBtn as any).disabled).toBe(true);
-      expect((startBtn as any).title).toBe('Exporting Hardsub Video...');
-      expect((startBtn as any).getAttribute('data-i18n-title')).toBe('hardsub.exportingVideo');
+      expect((startBtn as any).title).toBe('');
+      expect((startBtn as any).getAttribute('data-i18n-title')).toBeNull();
       expect(startBtnSpan?.getAttribute('data-i18n')).toBe('hardsub.exportingVideo');
     });
 
@@ -1492,7 +1492,7 @@ describe('hardsub output directory management', () => {
       expect(startBtn.classList.contains('btn-reexport-hardsub')).toBe(true);
       expect(startBtnSpan?.getAttribute('data-i18n')).toBe('hardsub.exportAgain');
       expect(startBtnSpan?.textContent).toBe('Export Again');
-      expect(startBtn.getAttribute('data-i18n-title')).toBe('hardsub.exportAgain');
+      expect(startBtn.getAttribute('data-i18n-title')).toBeNull();
       expect(exportIcon.style.display).toBe('none');
       expect(reexportIcon.style.display).toBe('');
       expect(btnPlayVideo.style.display).toBe('inline-flex');
@@ -1554,9 +1554,9 @@ describe('hardsub output directory management', () => {
       expect(startIdx).toBeGreaterThan(folderIdx);
       expect(cancelIdx).toBeGreaterThan(startIdx);
 
-      // Open Folder button relies on visible label (WCAG 2.5.3 Label in Name) rather than mismatched aria-label
+      // Open Folder button relies on visible label (WCAG 2.5.3 Label in Name) without redundant title or mismatched aria-label
       const openFolderTag = html.match(/<button[^>]*id="btn-open-hardsub-folder"[^>]*>/)?.[0] ?? '';
-      expect(openFolderTag).toContain('data-i18n-title="hardsub.openOutputFolder"');
+      expect(openFolderTag).not.toContain('data-i18n-title=');
       expect(openFolderTag).not.toContain('data-i18n-aria=');
       expect(openFolderTag).not.toContain('aria-label=');
 

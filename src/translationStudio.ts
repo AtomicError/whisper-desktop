@@ -1852,11 +1852,8 @@ export class TranslationStudioController {
 
       this.btnClearSub.style.display = 'inline-flex';
       this.dropZone?.classList.add('has-file');
-      // A tooltip is the browser's to render, and a path in a right-to-left interface
-      // is what `isolateLtr` exists for — the same treatment the two titles above and
-      // every other path tooltip in the app already get.
       this.dropZone?.removeAttribute?.('data-i18n-title');
-      this.dropZone?.setAttribute('title', isolateLtr(this.state.subtitlePath));
+      this.dropZone?.removeAttribute?.('title');
     } else {
       // Back to the interface's own copy, and back to the interface's direction — a
       // `dir` left behind by the last file would outlive it.
@@ -1873,8 +1870,8 @@ export class TranslationStudioController {
       if (this.dropZone?.dataset) {
         delete this.dropZone.dataset.filePath;
       }
-      this.dropZone?.setAttribute('data-i18n-title', 'translate.dropSubPrompt');
-      this.dropZone?.setAttribute('title', t('translate.dropSubPrompt'));
+      this.dropZone?.removeAttribute?.('data-i18n-title');
+      this.dropZone?.removeAttribute?.('title');
     }
 
     this.updateOutputDirUI();
@@ -3470,12 +3467,10 @@ export class TranslationStudioController {
       } else if (!this.state.activeModel) {
         this.btnStart.title = t('translate.noModelError');
         this.btnStart.setAttribute?.('data-i18n-title', 'translate.noModelError');
-      } else if (isBusy) {
-        this.btnStart.title = t('translate.translating');
-        this.btnStart.setAttribute?.('data-i18n-title', 'translate.translating');
       } else {
-        this.btnStart.title = t('translate.startTranslate');
-        this.btnStart.setAttribute?.('data-i18n-title', 'translate.startTranslate');
+        this.btnStart.title = '';
+        this.btnStart.removeAttribute?.('title');
+        this.btnStart.removeAttribute?.('data-i18n-title');
       }
     }
     if (this.btnStartText) {
@@ -3536,8 +3531,14 @@ export class TranslationStudioController {
     const hasTimedTranslation = hasTranslation && this.isTimedSubtitlePath(this.state.translatedPath);
     if (this.btnCopy) {
       this.btnCopy.disabled = !hasTranslation;
-      this.btnCopy.title = hasTranslation ? t('translate.copyTranslation') : t('translate.emptyTargetTitle');
-      this.btnCopy.setAttribute?.('data-i18n-title', hasTranslation ? 'translate.copyTranslation' : 'translate.emptyTargetTitle');
+      if (hasTranslation) {
+        this.btnCopy.title = '';
+        this.btnCopy.removeAttribute?.('title');
+        this.btnCopy.removeAttribute?.('data-i18n-title');
+      } else {
+        this.btnCopy.title = t('translate.emptyTargetTitle');
+        this.btnCopy.setAttribute?.('data-i18n-title', 'translate.emptyTargetTitle');
+      }
     }
     if (this.btnOpenFile) {
       this.btnOpenFile.disabled = !hasTranslatedFile;
@@ -3554,16 +3555,28 @@ export class TranslationStudioController {
     }
     if (this.btnOpenFolder) {
       this.btnOpenFolder.disabled = !hasTranslatedFile;
-      this.btnOpenFolder.title = hasTranslatedFile ? t('translate.openOutputFolder') : t('translate.emptyTargetTitle');
-      this.btnOpenFolder.setAttribute?.('data-i18n-title', hasTranslatedFile ? 'translate.openOutputFolder' : 'translate.emptyTargetTitle');
+      if (hasTranslatedFile) {
+        this.btnOpenFolder.title = '';
+        this.btnOpenFolder.removeAttribute?.('title');
+        this.btnOpenFolder.removeAttribute?.('data-i18n-title');
+      } else {
+        this.btnOpenFolder.title = t('translate.emptyTargetTitle');
+        this.btnOpenFolder.setAttribute?.('data-i18n-title', 'translate.emptyTargetTitle');
+      }
     }
     if (this.btnSendToHardsub) {
       this.btnSendToHardsub.disabled = !hasTimedTranslation;
-      const hardsubTitleKey = !hasTranslation
-        ? 'translate.emptyTargetTitle'
-        : (hasTimedTranslation ? 'translate.sendToHardsub' : 'transcribe.hardsubRequiresTimedSub');
-      this.btnSendToHardsub.title = t(hardsubTitleKey);
-      this.btnSendToHardsub.setAttribute?.('data-i18n-title', hardsubTitleKey);
+      if (hasTimedTranslation) {
+        this.btnSendToHardsub.title = '';
+        this.btnSendToHardsub.removeAttribute?.('title');
+        this.btnSendToHardsub.removeAttribute?.('data-i18n-title');
+      } else {
+        const hardsubTitleKey = !hasTranslation
+          ? 'translate.emptyTargetTitle'
+          : 'transcribe.hardsubRequiresTimedSub';
+        this.btnSendToHardsub.title = t(hardsubTitleKey);
+        this.btnSendToHardsub.setAttribute?.('data-i18n-title', hardsubTitleKey);
+      }
     }
   }
 

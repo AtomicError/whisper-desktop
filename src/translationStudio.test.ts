@@ -206,27 +206,25 @@ describe('subtitle loading', () => {
     expect(btnStart.title).toBe('No active translation model selected. Please configure a provider and model.');
     expect(setAttribute).toHaveBeenCalledWith('data-i18n-title', 'translate.noModelError');
 
-    // Both ready
+    // Both ready (no redundant tooltip duplicating visible button label)
     controller.state.activeModel = 'gpt-4o';
     (controller as any).updateActionButtons();
     expect(btnStart.disabled).toBe(false);
-    expect(btnStart.title).toBe('Translate Subtitle');
-    expect(setAttribute).toHaveBeenCalledWith('data-i18n-title', 'translate.startTranslate');
+    expect(btnStart.title).toBe('');
 
-    // In translation progress
+    // In translation progress (no redundant tooltip duplicating visible button label)
     controller.state.isTranslating = true;
     (controller as any).updateActionButtons();
     expect(btnStart.disabled).toBe(true);
-    expect(btnStart.title).toBe('Translating with AI...');
-    expect(setAttribute).toHaveBeenCalledWith('data-i18n-title', 'translate.translating');
+    expect(btnStart.title).toBe('');
   });
 
   it('updates translation action buttons data-i18n-title and disabled attributes', () => {
     const controller = new TranslationStudioController();
-    const btnCopy = { disabled: true, title: '', setAttribute: vi.fn() };
+    const btnCopy = { disabled: true, title: '', setAttribute: vi.fn(), removeAttribute: vi.fn() };
     const btnOpenFile = { disabled: true, title: '', setAttribute: vi.fn(), removeAttribute: vi.fn() };
-    const btnOpen = { disabled: true, title: '', setAttribute: vi.fn() };
-    const btnSend = { disabled: true, title: '', setAttribute: vi.fn() };
+    const btnOpen = { disabled: true, title: '', setAttribute: vi.fn(), removeAttribute: vi.fn() };
+    const btnSend = { disabled: true, title: '', setAttribute: vi.fn(), removeAttribute: vi.fn() };
     (controller as any).btnCopy = btnCopy;
     (controller as any).btnOpenFile = btnOpenFile;
     (controller as any).btnOpenFolder = btnOpen;
@@ -251,14 +249,17 @@ describe('subtitle loading', () => {
     controller.state.translatedCues = [{ id: 1, startMs: 0, endMs: 1000, startTimeStr: '00:00:00,000', endTimeStr: '00:00:01,000', text: 'Trans' }];
     (controller as any).updateActionButtons();
     expect(btnCopy.disabled).toBe(false);
-    expect(btnCopy.setAttribute).toHaveBeenCalledWith('data-i18n-title', 'translate.copyTranslation');
+    expect(btnCopy.removeAttribute).toHaveBeenCalledWith('data-i18n-title');
+    expect(btnCopy.title).toBe('');
     expect(btnOpenFile.disabled).toBe(false);
     expect(btnOpenFile.removeAttribute).toHaveBeenCalledWith('data-i18n-title');
     expect(btnOpenFile.title).toContain('output.srt');
     expect(btnOpen.disabled).toBe(false);
-    expect(btnOpen.setAttribute).toHaveBeenCalledWith('data-i18n-title', 'translate.openOutputFolder');
+    expect(btnOpen.removeAttribute).toHaveBeenCalledWith('data-i18n-title');
+    expect(btnOpen.title).toBe('');
     expect(btnSend.disabled).toBe(false);
-    expect(btnSend.setAttribute).toHaveBeenCalledWith('data-i18n-title', 'translate.sendToHardsub');
+    expect(btnSend.removeAttribute).toHaveBeenCalledWith('data-i18n-title');
+    expect(btnSend.title).toBe('');
 
     // With translated .txt path: copy/open enabled, Send to Hardsub disabled with timed-sub tooltip
     controller.state.translatedPath = '/output.fa.txt';
@@ -1203,7 +1204,7 @@ describe('translation studio bugfixes and edge cases', () => {
     controller.clearLoadedSubtitle();
     expect(lblSubName.getAttribute('data-i18n')).toBe('translate.noSubLoaded');
     expect(lblSubPath.getAttribute('data-i18n')).toBe('translate.dropSubPrompt');
-    expect(dropZone.getAttribute('data-i18n-title')).toBe('translate.dropSubPrompt');
+    expect(dropZone.getAttribute('data-i18n-title')).toBeNull();
     expect(outputDirText.getAttribute('data-i18n')).toBe('translate.sameAsSource');
 
     // HTML5 drop without file.path does not clear or load

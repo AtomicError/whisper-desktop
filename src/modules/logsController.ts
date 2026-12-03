@@ -321,25 +321,22 @@ export function updateLogsButtonsState(): void {
   if (btnCopy) {
     if (!hasFilteredLogs) {
       btnCopy.setAttribute('disabled', 'true');
+      const copyTitle = !hasAnyLogs ? t('toasts.noLogsToCopy') : t('toasts.noMatchingLogsToCopy');
+      btnCopy.setAttribute('title', copyTitle);
     } else {
       btnCopy.removeAttribute('disabled');
+      btnCopy.removeAttribute('title');
     }
-    let copyTitle = t('logs.copyBtn');
-    if (!hasAnyLogs) {
-      copyTitle = t('toasts.noLogsToCopy');
-    } else if (!hasFilteredLogs) {
-      copyTitle = t('toasts.noMatchingLogsToCopy');
-    }
-    btnCopy.setAttribute('title', copyTitle);
   }
   const btnClear = document.getElementById('btn-clear-all-logs');
   if (btnClear) {
     if (!hasAnyLogs) {
       btnClear.setAttribute('disabled', 'true');
+      btnClear.setAttribute('title', t('logs.emptyLogs'));
     } else {
       btnClear.removeAttribute('disabled');
+      btnClear.removeAttribute('title');
     }
-    btnClear.setAttribute('title', hasAnyLogs ? t('logs.clearBtn') : t('logs.emptyLogs'));
   }
 }
 

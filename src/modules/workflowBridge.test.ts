@@ -744,6 +744,17 @@ describe('workflowBridge module', () => {
 
         expect(btnRun.disabled).toBe(false);
         expect(btnBatch.disabled).toBe(false);
+        expect(btnRun.title).toBe('');
+        expect(btnRun.getAttribute('data-i18n-title')).toBeNull();
+        expect(btnBatch.title).toBe('');
+        expect(btnBatch.getAttribute('data-i18n-title')).toBeNull();
+
+        (globalThis as any).window.isTranscribing = true;
+        updateTranscribeActionButtons(true);
+        expect(btnRun.disabled).toBe(true);
+        expect(btnRun.title).toBe('');
+        expect(btnRun.getAttribute('data-i18n-title')).toBeNull();
+        (globalThis as any).window.isTranscribing = false;
       } finally {
         (globalThis as any).window.selectedMediaFile = prevSelected;
         (globalThis as any).window.transcribePipeline = prevPipeline;

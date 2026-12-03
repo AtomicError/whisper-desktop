@@ -671,10 +671,9 @@ export function renderSidebarUpdateIndicator(): void {
   } else {
     sidebarBtn.classList.remove('has-update');
     sidebarBtn.removeAttribute('data-update-available');
-    sidebarBtn.setAttribute('data-i18n-title', 'nav.about');
-    const defaultTitle = t('nav.about');
-    sidebarBtn.title = defaultTitle;
-    sidebarBtn.setAttribute('aria-label', defaultTitle);
+    sidebarBtn.removeAttribute('data-i18n-title');
+    sidebarBtn.removeAttribute('title');
+    sidebarBtn.setAttribute('aria-label', t('nav.about'));
     if (badge) {
       badge.hidden = true;
       badge.textContent = '';
