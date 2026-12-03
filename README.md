@@ -275,8 +275,18 @@ All settings are searchable, auto-save as you change them, and include plain-lan
 | **Silero VAD** | Enable/disable, VAD model, speech probability threshold, min/max speech duration, min silence duration, window size, overlap, speech padding |
 | **AI Translation** | Auto-translate after transcription, target language, polish pass, API providers, models, temperature & reasoning effort, rate limit, lines per chunk, custom prompts |
 
+**Recommended settings for natural sentence framing (especially `medium` and `large` models):**
+Use these settings to keep sentences naturally split, preserve punctuation and capitalization, and avoid clipping opening words:
+
+* **Silero VAD:** Enabled (`ggml-silero-vad-v6.2.3.bin`)
+* **Voice Detection Threshold:** `0.35` (`0.45` for noisy or music-heavy audio)
+* **Speech Boundary Padding:** `250 ms`
+* **Minimum Silence Between Sentences:** `400 ms`
+* **Beam Search:** `2`
+* **Candidate Variations (Best Of):** `2`
+* **Max Segment Length:** `0`
+
 **Good to know:**
-* **Recommended settings for natural sentence framing (especially `medium` and `large` models):** Turn on **Silero VAD** (`ggml-silero-vad-v6.2.3.bin`) with **Voice Detection Threshold** `0.35` (`0.45` for noisy or music-heavy audio), **Speech Boundary Padding** `250 ms`, and **Minimum Silence Between Sentences** `400 ms`; set **Beam Search** to `2` and **Candidate Variations (Best Of)** to `2`, and keep **Max Segment Length** at `0`. This keeps sentences naturally split, preserves punctuation and capitalization, and avoids clipping opening words.
 * **Engine baseline:** 4 CPU threads, 1 processor, temperature `0` (deterministic decoding) with fallback `0.2 → 1.0`, and Flash Attention enabled.
 * **DTW timestamps & flash attention:** Enabling DTW word-level timestamps automatically turns off flash attention, since the two cannot run together.
 * **Speaker diarization:** Channel-based diarization (`[SPEAKER 0]` / `[SPEAKER 1]`) requires stereo audio; tiny-diarization requires the `small.en-tdrz` model from Model Hub.
@@ -356,7 +366,7 @@ Before every job, Whisper Desktop verifies that your selected engine binary is p
 | **Large model is slow or runs out of memory** | Try a quantized variant (`q5_0`/`q8_0`) or a smaller family. `large-v3-turbo` is roughly 4× faster than `large-v3` |
 | **Repeated or hallucinated text during pauses** | Enable **Silero VAD**, lower max token context, or lower the entropy threshold |
 | **Wrong language detected** | Select the spoken language explicitly instead of auto-detect (it's faster too) |
-| **Large models (`medium`, `large-v2`, `large-v3`, `large-v3-turbo`) merge sentences, drop punctuation/caps, or clip starting words** | Enable **Silero VAD** (`ggml-silero-vad-v6.2.3.bin`) and set **Voice Detection Threshold** to `0.35` (`0.45` if there is loud background music/noise), **Speech Boundary Padding** to `250` ms, **Minimum Silence Between Sentences** to `400` ms, **Beam Search** to `2`, **Best Of** to `2`, and **Max Segment Length** to `0` |
+| **Large models (`medium`, `large-v2`, `large-v3`, `large-v3-turbo`) merge sentences, drop punctuation/caps, or clip starting words** | Use the recommended settings above:<br>• **Silero VAD:** Enabled (`ggml-silero-vad-v6.2.3.bin`)<br>• **Voice Detection Threshold:** `0.35` (`0.45` for noisy/music audio)<br>• **Speech Boundary Padding:** `250 ms`<br>• **Minimum Silence Between Sentences:** `400 ms`<br>• **Beam Search:** `2`<br>• **Candidate Variations (Best Of):** `2`<br>• **Max Segment Length:** `0` |
 | **Subtitles are too long to read** | Lower **Max Characters Per Line** in **Settings** (or set **Max Segment Length** if you want hard character-count cue splits) |
 | **Slower transcription than expected** | Match **CPU Threads** to your physical cores, set the spoken language explicitly, turn on VAD, and use your best GPU backend |
 | **Window scaling looks off on HiDPI** | Adjust **UI Scale & Zoom** in Settings, or press <kbd>Ctrl</kbd>+<kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd> |
