@@ -17,7 +17,8 @@ declare global {
     updateMediaCardName: (path: string | null) => void;
     formatLocalizedTimeDuration: (secondsVal: number | string | null | undefined) => string;
     setTranscribeStatusBadge: (statusClass: string, text: string) => void;
-    setTranscribeHudCancelling: (isBatch?: boolean) => void;
+    setTranscribeHudCancelling: (isBatch?: boolean) => TranscribeHudCancellingSnapshot | null;
+    restoreTranscribeHudRunning: (isBatch?: boolean, snapshot?: TranscribeHudCancellingSnapshot | null) => void;
     showTranscribeCancelledHud: (isBatch?: boolean, autoHideMs?: number) => void;
     cancelPendingTranscribeHudHide: () => void;
     copyToClipboard: (text: any) => Promise<void>;
@@ -175,8 +176,15 @@ export function formatLocalizedTimeDuration(secondsVal: number | string | null |
 }
 
 const TRANSCRIBE_CANCELLED_HUD_AUTO_HIDE_MS = 2500;
+const NON_IDLE_HUD_BADGE_CLASSES = new Set(['active', 'complete', 'cancelled', 'warning']);
 let _cancelledHudTimer: ReturnType<typeof setTimeout> | null = null;
 let _cancelledHudSeq = 0;
+
+export interface TranscribeHudCancellingSnapshot {
+  msgText: string | null;
+  msgI18nKey: string | null;
+  hadIndeterminate: boolean;
+}
 
 function updateRadialHudMessage(i18nKey: string): void {
   if (typeof document === 'undefined') return;
@@ -206,7 +214,7 @@ export function cancelPendingTranscribeHudHide(): void {
 }
 
 export function setTranscribeStatusBadge(statusClass: string, i18nKey?: string, fallbackText?: string): void {
-  if (statusClass === 'active' || statusClass === 'complete' || statusClass === 'cancelled') {
+  if (NON_IDLE_HUD_BADGE_CLASSES.has(statusClass)) {
     cancelPendingTranscribeHudHide();
   }
   if (typeof document === 'undefined') return;
@@ -238,18 +246,76 @@ export function setTranscribeStatusBadge(statusClass: string, i18nKey?: string, 
 
 /**
  * Switches the telemetry HUD immediately into an in-flight cancelling state
- * without emitting an intrusive toast notification.
+ * without emitting an intrusive toast notification, returning a snapshot so
+ * a failed cancel request can restore the prior HUD state cleanly.
  */
-export function setTranscribeHudCancelling(isBatch = false): void {
+export function setTranscribeHudCancelling(isBatch = false): TranscribeHudCancellingSnapshot | null {
   cancelPendingTranscribeHudHide();
-  if (typeof document === 'undefined') return;
+  if (typeof document === 'undefined') return null;
 
   const fillBar = document.getElementById('progress-linear-fill');
+  const hadIndeterminate = Boolean(fillBar?.classList?.contains?.('indeterminate'));
   if (fillBar?.classList) fillBar.classList.remove('indeterminate');
+
+  const msgEl = document.getElementById('lbl-radial-msg') as HTMLElement | null;
+  const snapshot: TranscribeHudCancellingSnapshot | null = msgEl
+    ? {
+        msgText: typeof msgEl.textContent === 'string' ? msgEl.textContent : null,
+        msgI18nKey: typeof msgEl.getAttribute === 'function' ? msgEl.getAttribute('data-i18n') : null,
+        hadIndeterminate
+      }
+    : hadIndeterminate
+      ? { msgText: null, msgI18nKey: null, hadIndeterminate }
+      : null;
 
   const key = isBatch ? 'transcribe.aborting' : 'transcribe.cancelling';
   setTranscribeStatusBadge('', key);
   updateRadialHudMessage(key);
+  return snapshot;
+}
+
+/**
+ * Restores the telemetry HUD back to an active running state if a cancel
+ * invocation fails, avoiding overwriting newer progress updates received
+ * while the cancel request was in flight.
+ */
+export function restoreTranscribeHudRunning(
+  isBatch = false,
+  snapshot?: TranscribeHudCancellingSnapshot | null
+): void {
+  const fallbackKey = isBatch ? 'transcribe.batchRunning' : 'transcribe.statusExtracting';
+  const cancellingKey = isBatch ? 'transcribe.aborting' : 'transcribe.cancelling';
+  setTranscribeStatusBadge('active', fallbackKey);
+  if (typeof document === 'undefined') return;
+
+  const msgEl = document.getElementById('lbl-radial-msg') as HTMLElement | null;
+  let isStillCancelling = true;
+  if (msgEl) {
+    const currentI18n = typeof msgEl.getAttribute === 'function' ? msgEl.getAttribute('data-i18n') : null;
+    isStillCancelling =
+      currentI18n !== null ? currentI18n === cancellingKey : msgEl.textContent === t(cancellingKey);
+
+    if (isStillCancelling) {
+      if (snapshot?.msgI18nKey && snapshot.msgI18nKey !== cancellingKey) {
+        if (typeof msgEl.setAttribute === 'function') {
+          msgEl.setAttribute('data-i18n', snapshot.msgI18nKey);
+        }
+        msgEl.textContent = snapshot.msgText || t(snapshot.msgI18nKey);
+      } else if (snapshot && !snapshot.msgI18nKey && snapshot.msgText) {
+        if (typeof msgEl.removeAttribute === 'function') {
+          msgEl.removeAttribute('data-i18n');
+        }
+        msgEl.textContent = snapshot.msgText;
+      } else {
+        updateRadialHudMessage(fallbackKey);
+      }
+    }
+  }
+
+  if (snapshot?.hadIndeterminate && isStillCancelling) {
+    const fillBar = document.getElementById('progress-linear-fill');
+    if (fillBar?.classList) fillBar.classList.add('indeterminate');
+  }
 }
 
 /**
@@ -648,6 +714,7 @@ export function syncNativeWindowBindings(): void {
   win.formatLocalizedTimeDuration = formatLocalizedTimeDuration;
   win.setTranscribeStatusBadge = setTranscribeStatusBadge;
   win.setTranscribeHudCancelling = setTranscribeHudCancelling;
+  win.restoreTranscribeHudRunning = restoreTranscribeHudRunning;
   win.showTranscribeCancelledHud = showTranscribeCancelledHud;
   win.cancelPendingTranscribeHudHide = cancelPendingTranscribeHudHide;
   win.copyToClipboard = copyToClipboard;
@@ -704,6 +771,7 @@ export const nativeWindow = {
   formatDuration: formatLocalizedTimeDuration,
   setStatusBadge: setTranscribeStatusBadge,
   setHudCancelling: setTranscribeHudCancelling,
+  restoreHudRunning: restoreTranscribeHudRunning,
   showCancelledHud: showTranscribeCancelledHud,
   cancelPendingHudHide: cancelPendingTranscribeHudHide,
   copyToClipboard,

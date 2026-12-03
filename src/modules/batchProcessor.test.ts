@@ -393,9 +393,22 @@ describe('batchProcessor module', () => {
         style: { display: 'inline-flex' },
         querySelector: vi.fn().mockImplementation((sel: string) => (sel === 'span' ? span : null))
       };
+      const badgeEl = { className: '', style: { display: 'inline-flex' }, setAttribute: vi.fn() };
+      const badgeTextEl = { textContent: '', setAttribute: vi.fn(), removeAttribute: vi.fn() };
+      const msgEl = {
+        textContent: 'Batch [1/2]: test.mp4 — Transcribing...',
+        setAttribute: vi.fn(),
+        removeAttribute: vi.fn()
+      };
       const prevDoc = (globalThis as any).document;
       (globalThis as any).document = {
-        getElementById: vi.fn().mockImplementation((id: string) => (id === 'btn-cancel-batch' ? cancelBtn : null))
+        getElementById: vi.fn().mockImplementation((id: string) => {
+          if (id === 'btn-cancel-batch') return cancelBtn;
+          if (id === 'hud-status-badge') return badgeEl;
+          if (id === 'hud-status-text') return badgeTextEl;
+          if (id === 'lbl-radial-msg') return msgEl;
+          return null;
+        })
       };
 
       try {
@@ -407,6 +420,9 @@ describe('batchProcessor module', () => {
         expect(cancelBtn.disabled).toBe(false);
         expect(span.setAttribute).toHaveBeenCalledWith('data-i18n', 'transcribe.aborting');
         expect(span.setAttribute).toHaveBeenCalledWith('data-i18n', 'transcribe.cancelBatch');
+        expect(badgeEl.className).toContain('active');
+        expect(badgeTextEl.setAttribute).toHaveBeenCalledWith('data-i18n', 'transcribe.batchRunning');
+        expect(msgEl.textContent).toBe('Batch [1/2]: test.mp4 — Transcribing...');
 
         // Second attempt is allowed because lock was released on failure
         await abortBatchExtraction();

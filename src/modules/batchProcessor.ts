@@ -8,6 +8,7 @@ import type { ToastAction } from './appModal';
 import { formatMsToTimecode, isUserCancellationError } from './transcribeConfigHelpers';
 import {
   cancelPendingTranscribeHudHide,
+  restoreTranscribeHudRunning,
   setTranscribeHudCancelling,
   showTranscribeCancelledHud
 } from './nativeWindow';
@@ -1338,7 +1339,10 @@ export async function runBatchExtraction(): Promise<void> {
     const globalPct = ((i / totalCount) * 100).toFixed(0);
     if (fillBar) fillBar.style.width = `${globalPct}%`;
     if (pctEl) pctEl.textContent = `${globalPct}%`;
-    if (msgEl) msgEl.textContent = t('transcribe.batchConvertingProgress', { current: i + 1, total: totalCount, name: item.name });
+    if (msgEl) {
+      if (typeof msgEl.removeAttribute === 'function') msgEl.removeAttribute('data-i18n');
+      msgEl.textContent = t('transcribe.batchConvertingProgress', { current: i + 1, total: totalCount, name: item.name });
+    }
 
     let currentWavPath: string | null = null;
     const itemSettings: SettingsState = { ...runSettings, inputFile: item.path };
@@ -1358,7 +1362,10 @@ export async function runBatchExtraction(): Promise<void> {
       item.status = 'transcribing';
       renderBatchQueueTable();
 
-      if (msgEl) msgEl.textContent = t('transcribe.batchExtractingProgress', { current: i + 1, total: totalCount, name: item.name });
+      if (msgEl) {
+        if (typeof msgEl.removeAttribute === 'function') msgEl.removeAttribute('data-i18n');
+        msgEl.textContent = t('transcribe.batchExtractingProgress', { current: i + 1, total: totalCount, name: item.name });
+      }
 
       if (activeBatchViewerIndex === i) {
         transcriptViewer.lines = [];
@@ -1729,7 +1736,7 @@ export async function abortBatchExtraction(): Promise<void> {
   }
 
   batchCancelActive = true;
-  setTranscribeHudCancelling(true);
+  const hudSnapshot = setTranscribeHudCancelling(true);
   const invoke = getTauriInvoke();
   const win = getGlobal();
 
@@ -1748,9 +1755,7 @@ export async function abortBatchExtraction(): Promise<void> {
     }
 
     batchCancelActive = false;
-    if (typeof win.setTranscribeStatusBadge === 'function') {
-      win.setTranscribeStatusBadge('active', 'transcribe.batchRunning');
-    }
+    restoreTranscribeHudRunning(true, hudSnapshot);
     console.error("Failed to cancel active whisper process:", err);
     if (typeof win.showNotification === 'function') {
       win.showNotification(t('toasts.cancelProcessError', { error: errMsg }), "error");

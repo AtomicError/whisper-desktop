@@ -664,7 +664,7 @@ describe('transcribePipeline module', () => {
       setIsTranscribing(false);
     });
 
-    it('updates cancel button i18n attribute and restores state on failure', async () => {
+    it('updates cancel button i18n attribute and restores HUD state on failure', async () => {
       setIsTranscribing(true);
       const invokeMock = vi.fn().mockRejectedValueOnce(new Error('Tauri cancel failure'));
       (globalThis as any).window.invoke = invokeMock;
@@ -675,11 +675,30 @@ describe('transcribePipeline module', () => {
       cancelBtn.appendChild(cancelSpan);
       domMap.set(cancelBtn.id, cancelBtn);
 
+      const badge = new MockElement('SPAN');
+      badge.id = 'hud-status-badge';
+      domMap.set(badge.id, badge);
+
+      const fillBar = new MockElement('DIV');
+      fillBar.id = 'progress-linear-fill';
+      fillBar.classList.add('indeterminate');
+      domMap.set(fillBar.id, fillBar);
+
+      const msgEl = new MockElement('SPAN');
+      msgEl.id = 'lbl-radial-msg';
+      msgEl.setAttribute('data-i18n', 'transcribe.convertingAudio16k');
+      msgEl.textContent = 'Converting audio...';
+      domMap.set(msgEl.id, msgEl);
+
       await abortTranscription();
 
       expect(invokeMock).toHaveBeenCalledTimes(1);
       expect(cancelBtn.disabled).toBe(false);
       expect(cancelSpan.getAttribute('data-i18n')).toBe('transcribe.cancelTranscription');
+      expect(badge.className).toContain('active');
+      expect(msgEl.getAttribute('data-i18n')).toBe('transcribe.convertingAudio16k');
+      expect(msgEl.textContent).toBe('Converting audio...');
+      expect(fillBar.classList.contains('indeterminate')).toBe(true);
 
       setIsTranscribing(false);
     });

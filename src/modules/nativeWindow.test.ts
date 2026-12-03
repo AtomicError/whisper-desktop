@@ -8,6 +8,10 @@ import {
   formatFileNameMiddleTruncate,
   formatLocalizedTimeDuration,
   setTranscribeStatusBadge,
+  setTranscribeHudCancelling,
+  restoreTranscribeHudRunning,
+  showTranscribeCancelledHud,
+  cancelPendingTranscribeHudHide,
   hasActiveBackgroundJob,
   setIsTranscriptionRunning,
   setIsTranslationRunning,
@@ -91,6 +95,8 @@ describe('nativeWindow & OS Module', () => {
   });
 
   afterEach(() => {
+    cancelPendingTranscribeHudHide();
+    vi.useRealTimers();
     (globalThis as any).document = origDoc;
   });
 
@@ -219,6 +225,78 @@ describe('nativeWindow & OS Module', () => {
 
       setTranscribeStatusBadge('', '', 'Idle');
       expect(dot.classList.contains('active')).toBe(false);
+    });
+
+    it('cancels pending cancelled HUD auto-hide timer when warning status is set', () => {
+      vi.useFakeTimers();
+
+      const card = new MockElement('DIV');
+      card.id = 'telemetry-hud-card';
+      elementsMap.set('telemetry-hud-card', card);
+
+      const badge = new MockElement('DIV');
+      badge.id = 'hud-status-badge';
+      elementsMap.set('hud-status-badge', badge);
+
+      const text = new MockElement('SPAN');
+      text.id = 'hud-status-text';
+      elementsMap.set('hud-status-text', text);
+
+      const msg = new MockElement('DIV');
+      msg.id = 'lbl-radial-msg';
+      elementsMap.set('lbl-radial-msg', msg);
+
+      showTranscribeCancelledHud(true, 2500);
+      expect(card.style.display).toBe('block');
+
+      setTranscribeStatusBadge('warning', 'transcribe.statusSkipped', 'Skipped');
+      expect(badge.className).toContain('warning');
+
+      vi.advanceTimersByTime(3000);
+      expect(card.style.display).toBe('block');
+      expect(badge.className).toContain('warning');
+    });
+
+    it('snapshots and restores prior HUD state on failed cancel without overwriting newer progress updates', () => {
+      const badge = new MockElement('DIV');
+      badge.id = 'hud-status-badge';
+      elementsMap.set('hud-status-badge', badge);
+
+      const text = new MockElement('SPAN');
+      text.id = 'hud-status-text';
+      elementsMap.set('hud-status-text', text);
+
+      const fill = new MockElement('DIV');
+      fill.id = 'progress-linear-fill';
+      fill.classList.add('indeterminate');
+      elementsMap.set('progress-linear-fill', fill);
+
+      const msg = new MockElement('DIV');
+      msg.id = 'lbl-radial-msg';
+      msg.textContent = 'Batch [1/3]: clip.mp4 — Converting...';
+      elementsMap.set('lbl-radial-msg', msg);
+
+      // 1. Dynamic message + indeterminate fill bar restored on failure
+      const snapshot = setTranscribeHudCancelling(true);
+      expect(fill.classList.contains('indeterminate')).toBe(false);
+      expect(msg.getAttribute('data-i18n')).toBe('transcribe.aborting');
+
+      restoreTranscribeHudRunning(true, snapshot);
+      expect(badge.className).toContain('active');
+      expect(text.getAttribute('data-i18n')).toBe('transcribe.batchRunning');
+      expect(msg.getAttribute('data-i18n')).toBeNull();
+      expect(msg.textContent).toBe('Batch [1/3]: clip.mp4 — Converting...');
+      expect(fill.classList.contains('indeterminate')).toBe(true);
+
+      // 2. Newer progress event arrives while cancel IPC is in flight -> restore must not overwrite it
+      const snapshot2 = setTranscribeHudCancelling(false);
+      msg.setAttribute('data-i18n', 'transcribe.aiTranscribingStatus');
+      msg.textContent = 'Transcribing: 75%';
+
+      restoreTranscribeHudRunning(false, snapshot2);
+      expect(msg.getAttribute('data-i18n')).toBe('transcribe.aiTranscribingStatus');
+      expect(msg.textContent).toBe('Transcribing: 75%');
+      expect(fill.classList.contains('indeterminate')).toBe(false);
     });
   });
 

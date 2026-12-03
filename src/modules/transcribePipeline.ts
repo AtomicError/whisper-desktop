@@ -10,6 +10,7 @@ import {
   formatLocalizedTimeDuration,
   setTranscribeStatusBadge,
   setTranscribeHudCancelling,
+  restoreTranscribeHudRunning,
   showTranscribeCancelledHud,
   cancelPendingTranscribeHudHide,
   copyToClipboard
@@ -1124,7 +1125,7 @@ export async function abortTranscription(): Promise<void> {
       cancelBtn.textContent = t('transcribe.cancelling');
     }
   }
-  setTranscribeHudCancelling(false);
+  const hudSnapshot = setTranscribeHudCancelling(false);
 
   try {
     await invoke('cancel_transcription');
@@ -1143,14 +1144,7 @@ export async function abortTranscription(): Promise<void> {
     }
 
     setIsTranscriptionCancelActive(false);
-    setTranscribeStatusBadge('active', 'transcribe.statusExtracting');
-    const radialMsg = doc ? (doc.getElementById('lbl-radial-msg') as HTMLElement | null) : null;
-    if (radialMsg) {
-      if (typeof radialMsg.setAttribute === 'function') {
-        radialMsg.setAttribute('data-i18n', 'transcribe.statusExtracting');
-      }
-      radialMsg.textContent = t('transcribe.statusExtracting');
-    }
+    restoreTranscribeHudRunning(false, hudSnapshot);
     showNotification(t('toasts.cancelProcessError', { error: errMsg }), "error");
     if (cancelBtn) {
       cancelBtn.disabled = false;
