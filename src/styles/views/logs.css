@@ -182,6 +182,7 @@
   font-size: 0.8rem;
   line-height: 1.6;
   overflow-y: auto;
+  overflow-anchor: none;
   box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.8);
   direction: ltr !important;
   text-align: left !important;

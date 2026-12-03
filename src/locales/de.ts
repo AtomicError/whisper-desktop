@@ -245,6 +245,7 @@ export const de: Translations = {
     liveViewerTitle: 'Live-Transkriptionsanzeige',
     searchTranscript: 'Transkript durchsuchen...',
     streamNotice: 'Starten Sie die Transkription, um die Live-Textvorschau anzuzeigen.',
+    jumpToBottom: 'Neueste Segmente',
     automatedPipeline: 'Automatisierte Pipeline',
     pipelineDesc: 'Sequentielle FFmpeg-Konvertierung & Audiotranskription',
     copyLiveTranscript: 'Kopieren',

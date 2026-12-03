@@ -41,6 +41,7 @@ let companionCanvasCtx: CanvasRenderingContext2D | null = null;
 let companionResizeObserver: ResizeObserver | null = null;
 let lastRenderedSubtitleText = '';
 let explicitTargetLineId: number | null = null;
+let suppressNextSeekScroll = false;
 
 export type TranscribeDeckTab = 'setup' | 'files' | 'player';
 let activeTranscribeDeckTab: TranscribeDeckTab = 'setup';
@@ -55,7 +56,7 @@ declare global {
     getActiveTranscribeDeckTab?: () => TranscribeDeckTab;
     toggleCompanionPlayback?: () => void;
     jumpCompanionPlayback?: (seconds: number) => void;
-    seekCompanionPlayer?: (targetMs: number, autoPlay?: boolean, targetLineId?: number, switchToMediaDeck?: boolean) => void;
+    seekCompanionPlayer?: (targetMs: number, autoPlay?: boolean, targetLineId?: number, switchToMediaDeck?: boolean, suppressScroll?: boolean) => void;
     pauseCompanionPlayer?: () => void;
     unloadCompanionPlayer?: () => void;
     getCompanionCurrentTimeSec?: () => number;
@@ -647,12 +648,14 @@ export function seekCompanionPlayer(
   targetMs: number,
   autoPlay?: boolean,
   targetLineId?: number,
-  switchToMediaDeck = true
+  switchToMediaDeck = true,
+  suppressScroll = false
 ): void {
   const videoEl = document.getElementById('companion-media-element') as HTMLVideoElement | null;
   if (!videoEl) return;
   const targetSec = Math.max(0, targetMs / 1000);
   const shouldPlay = typeof autoPlay === 'boolean' ? autoPlay : !videoEl.paused;
+  suppressNextSeekScroll = suppressScroll && !shouldPlay;
   const dur = videoEl.duration || activeMediaInfo?.durationSec || 0;
   const seekSlider = document.getElementById('companion-seek-slider') as HTMLInputElement | null;
   if (dur > 0 && seekSlider) {
@@ -665,7 +668,7 @@ export function seekCompanionPlayer(
 
   if (typeof targetLineId === 'number') {
     explicitTargetLineId = targetLineId;
-    highlightActiveTranscriptSegment(targetSec, targetLineId);
+    highlightActiveTranscriptSegment(targetSec, targetLineId, suppressScroll);
   } else {
     explicitTargetLineId = null;
   }
@@ -1224,7 +1227,11 @@ export function renderCompanionSubtitle(force = false): void {
   }
 }
 
-export function highlightActiveTranscriptSegment(currentSec: number, forcedLineId?: number): void {
+export function highlightActiveTranscriptSegment(
+  currentSec: number,
+  forcedLineId?: number,
+  suppressScroll = false
+): void {
   if (typeof document === 'undefined') return;
   const currentMs = Math.round(currentSec * 1000);
   const lines = getTranscriptLines();
@@ -1297,7 +1304,7 @@ export function highlightActiveTranscriptSegment(currentSec: number, forcedLineI
       cardEl.classList.add('active-playback');
       // Gentle auto-scroll into view if not actively typing or searching and card is visible
       const isUserEditing = document.activeElement?.tagName === 'TEXTAREA' || document.activeElement?.tagName === 'INPUT';
-      if (cardEl.style.display !== 'none' && !isUserEditing) {
+      if (!suppressScroll && cardEl.style.display !== 'none' && !isUserEditing) {
         cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
     }
@@ -1320,6 +1327,7 @@ export function initCompanionPlayerDOM(): void {
   const seekSlider = document.getElementById('companion-seek-slider') as HTMLInputElement | null;
 
   videoEl.addEventListener('play', () => {
+    suppressNextSeekScroll = false;
     if (playIcon) playIcon.style.display = 'none';
     if (pauseIcon) pauseIcon.style.display = 'block';
   });
@@ -1351,7 +1359,9 @@ export function initCompanionPlayerDOM(): void {
     if (timeCurrentEl) updateCompanionTimeDisplay(timeCurrentEl, cur);
     const forcedId = explicitTargetLineId !== null ? explicitTargetLineId : undefined;
     explicitTargetLineId = null;
-    highlightActiveTranscriptSegment(cur, forcedId);
+    const shouldSuppressScroll = suppressNextSeekScroll && videoEl.paused;
+    suppressNextSeekScroll = false;
+    highlightActiveTranscriptSegment(cur, forcedId, shouldSuppressScroll);
     updateCompanionSubtitleBounds(false);
   });
 
@@ -1365,7 +1375,7 @@ export function initCompanionPlayerDOM(): void {
       seekSlider.value = String(pct);
       updateSliderTrackProgress(seekSlider, pct, '--seek-pct');
     }
-    highlightActiveTranscriptSegment(cur);
+    highlightActiveTranscriptSegment(cur, undefined, suppressNextSeekScroll && videoEl.paused);
   });
 
   videoEl.addEventListener('loadedmetadata', () => {

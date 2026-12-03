@@ -245,6 +245,7 @@ export const es: Translations = {
     liveViewerTitle: 'Visor de Transcripción en Vivo',
     searchTranscript: 'Buscar en la transcripción...',
     streamNotice: 'Inicia la transcripción para ver el texto en tiempo real.',
+    jumpToBottom: 'Últimos segmentos',
     automatedPipeline: 'Flujo Automatizado',
     pipelineDesc: 'Conversión FFmpeg y transcripción de audio secuenciales',
     copyLiveTranscript: 'Copiar',

@@ -10,7 +10,7 @@ import {
   scrollLogsToBottom,
   scrollLogsToTop,
   updateLogJumpPillVisibility,
-  setupLogsControls
+  setupLogsControls as setupViewportLogsControls
 } from './logViewportScroll';
 
 export interface LogEntry {
@@ -22,6 +22,7 @@ export interface LogEntry {
 
 const MAX_STORED_LOGS = 10000;
 const MAX_VIEWPORT_LINES = 1500;
+const MAX_PAUSED_VIEWPORT_LINES = 5000;
 
 let activeLogCategory = 'All';
 let logSearchQuery = '';
@@ -33,11 +34,16 @@ let lastAppendedCategory: string | null = null;
 let _updateLogsButtonsTimer: ReturnType<typeof setTimeout> | null = null;
 let _searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
+export function setupLogsControls(): void {
+  setupViewportLogsControls({
+    onAutoScrollReengaged: () => trimLogViewportToLimit(MAX_VIEWPORT_LINES, false)
+  });
+}
+
 export {
   scrollLogsToBottom,
   scrollLogsToTop,
-  updateLogJumpPillVisibility,
-  setupLogsControls
+  updateLogJumpPillVisibility
 };
 
 export function formatLogTimestamp(date: Date = new Date()): string {
@@ -353,7 +359,7 @@ function createHeaderSpans(timestamp: string, category: string): { timeEl: HTMLS
   return { timeEl, catEl };
 }
 
-function createLogLineElement(payload: LogEntry): HTMLDivElement {
+function createLogLineElement(payload: LogEntry, forceHeader = false): HTMLDivElement {
   const logLine = document.createElement('div');
   logLine.className = 'log-line';
 
@@ -361,8 +367,11 @@ function createLogLineElement(payload: LogEntry): HTMLDivElement {
   const timestamp = payload.timestamp || '';
   logLine.dataset.category = category;
   logLine.dataset.timestamp = timestamp;
+  if (typeof payload.seq === 'number') {
+    logLine.dataset.seq = String(payload.seq);
+  }
 
-  if (category === lastAppendedCategory) {
+  if (!forceHeader && category === lastAppendedCategory) {
     const timeSpacer = document.createElement('span');
     timeSpacer.className = 'log-time-spacer';
     const catSpacer = document.createElement('span');
@@ -373,7 +382,9 @@ function createLogLineElement(payload: LogEntry): HTMLDivElement {
     const { timeEl, catEl } = createHeaderSpans(timestamp, category);
     logLine.appendChild(timeEl);
     logLine.appendChild(catEl);
-    lastAppendedCategory = category;
+    if (!forceHeader) {
+      lastAppendedCategory = category;
+    }
   }
 
   const msgEl = document.createElement('span');
@@ -411,6 +422,79 @@ function syncEmptyStateForNonMatchingAppend(): void {
   }
 }
 
+function isAutoScrollPaused(): boolean {
+  if (typeof document === 'undefined') return false;
+  const autoScrollEl = document.getElementById('log-autoscroll') as HTMLInputElement | null;
+  return Boolean(autoScrollEl && !autoScrollEl.checked);
+}
+
+function trimLogViewportToLimit(maxLines = MAX_VIEWPORT_LINES, preserveVisualScroll = false): void {
+  if (typeof document === 'undefined') return;
+  const viewport = document.getElementById('log-viewport');
+  if (!viewport || viewport.children.length <= maxLines) return;
+
+  const prevScrollHeight =
+    preserveVisualScroll && typeof viewport.scrollHeight === 'number' ? viewport.scrollHeight : 0;
+  let removedAny = false;
+  while (viewport.children.length > maxLines && viewport.firstElementChild) {
+    viewport.removeChild(viewport.firstElementChild);
+    removedAny = true;
+  }
+
+  if (removedAny) {
+    promoteFirstLogLineHeader(viewport);
+    if (preserveVisualScroll && typeof viewport.scrollHeight === 'number' && prevScrollHeight > 0) {
+      const removedDelta = prevScrollHeight - viewport.scrollHeight;
+      if (removedDelta > 0 && viewport.scrollTop > 0) {
+        viewport.scrollTop = Math.max(0, viewport.scrollTop - removedDelta);
+        syncLastViewportScrollTop(viewport.scrollTop);
+      }
+    }
+  }
+}
+
+function insertOutOfOrderLogLine(viewport: HTMLElement, payload: LogEntry, autoScrollPaused: boolean): boolean {
+  if (typeof viewport.insertBefore !== 'function' || typeof payload.seq !== 'number') {
+    return false;
+  }
+  const children = viewport.children;
+  let insertBeforeEl: HTMLElement | null = null;
+  for (let i = children.length - 1; i >= 0; i--) {
+    const child = children[i] as HTMLElement;
+    const seqStr = child.dataset?.seq;
+    if (seqStr !== undefined) {
+      const childSeq = Number(seqStr);
+      if (Number.isFinite(childSeq) && childSeq > payload.seq) {
+        insertBeforeEl = child;
+      } else if (Number.isFinite(childSeq) && childSeq <= payload.seq) {
+        break;
+      }
+    }
+  }
+  if (!insertBeforeEl) {
+    return false;
+  }
+
+  const prevScrollHeight =
+    autoScrollPaused && typeof viewport.scrollHeight === 'number' ? viewport.scrollHeight : 0;
+  const insertedBeforeVisibleTop =
+    autoScrollPaused &&
+    typeof insertBeforeEl.offsetTop === 'number' &&
+    insertBeforeEl.offsetTop <= viewport.scrollTop + 4;
+
+  const logLine = createLogLineElement(payload, true);
+  viewport.insertBefore(logLine, insertBeforeEl);
+
+  if (insertedBeforeVisibleTop && typeof viewport.scrollHeight === 'number' && prevScrollHeight > 0) {
+    const addedDelta = viewport.scrollHeight - prevScrollHeight;
+    if (addedDelta > 0) {
+      viewport.scrollTop += addedDelta;
+      syncLastViewportScrollTop(viewport.scrollTop);
+    }
+  }
+  return true;
+}
+
 export function appendLogToViewport(payload: LogEntry, isBatchRedraw = false): void {
   if (!matchesActiveFilter(payload)) {
     syncEmptyStateForNonMatchingAppend();
@@ -419,16 +503,10 @@ export function appendLogToViewport(payload: LogEntry, isBatchRedraw = false): v
 
   if (typeof document === 'undefined') return;
 
-  if (typeof payload.seq === 'number') {
-    if (_lastAppendedBackendSeq !== null && payload.seq < _lastAppendedBackendSeq) {
-      redrawLogsViewport(true);
-      return;
-    }
-    _lastAppendedBackendSeq = payload.seq;
-  }
-
   const viewport = document.getElementById('log-viewport');
   if (!viewport) return;
+
+  const autoScrollPaused = isAutoScrollPaused();
 
   if (!isBatchRedraw) {
     const emptyState = viewport.querySelector('.log-empty-state');
@@ -437,18 +515,33 @@ export function appendLogToViewport(payload: LogEntry, isBatchRedraw = false): v
     }
   }
 
-  const logLine = createLogLineElement(payload);
-  viewport.appendChild(logLine);
+  if (typeof payload.seq === 'number' && _lastAppendedBackendSeq !== null && payload.seq < _lastAppendedBackendSeq) {
+    const insertedInPlace = insertOutOfOrderLogLine(viewport, payload, autoScrollPaused);
+    if (!insertedInPlace) {
+      redrawLogsViewport(true);
+      return;
+    }
+  } else {
+    if (typeof payload.seq === 'number') {
+      _lastAppendedBackendSeq = payload.seq;
+    }
+    const logLine = createLogLineElement(payload);
+    viewport.appendChild(logLine);
+  }
 
-  if (viewport.children.length > MAX_VIEWPORT_LINES && viewport.firstElementChild) {
-    viewport.removeChild(viewport.firstElementChild);
-    promoteFirstLogLineHeader(viewport);
+  // Defer top-of-DOM trimming while Auto Scroll is paused so visible reading lines never shift upward
+  if (autoScrollPaused) {
+    if (viewport.children.length > MAX_PAUSED_VIEWPORT_LINES) {
+      trimLogViewportToLimit(MAX_PAUSED_VIEWPORT_LINES, true);
+    }
+  } else if (viewport.children.length > MAX_VIEWPORT_LINES) {
+    trimLogViewportToLimit(MAX_VIEWPORT_LINES, false);
   }
 
   if (isBatchRedraw) return;
 
-  const autoScroll = (document.getElementById('log-autoscroll') as HTMLInputElement | null)?.checked;
-  if (autoScroll) {
+  const autoScrollEl = document.getElementById('log-autoscroll') as HTMLInputElement | null;
+  if (autoScrollEl?.checked) {
     scheduleAppendAutoScroll(viewport);
   } else {
     updateLogJumpPillVisibility();

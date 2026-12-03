@@ -16,6 +16,16 @@ import {
   findWordOffsetInText,
   computeWordSeekMs
 } from './confidenceHelpers';
+import {
+  cancelPendingTranscriptAppendScroll,
+  resetTranscriptScrollState,
+  syncLastTranscriptScrollTop,
+  setTranscriptLiveStreaming,
+  scheduleTranscriptAppendAutoScroll,
+  updateTranscriptJumpPillVisibility,
+  scrollTranscriptToBottom,
+  setupTranscriptScrollControls
+} from './transcriptViewportScroll';
 
 export interface WordToken {
   text: string;
@@ -806,10 +816,15 @@ export function renderTranscriptLines(lines: TranscriptLine[], preserveScroll = 
   const viewport = document.getElementById('transcript-viewport');
   if (!viewport) return;
   ensureViewportConfidenceDelegation(viewport);
+  setupTranscriptScrollControls();
   const vp = viewport as any;
-  if (!preserveScroll && vp._scrollDebounce) {
-    clearTimeout(vp._scrollDebounce);
-    delete vp._scrollDebounce;
+  if (!preserveScroll) {
+    cancelPendingTranscriptAppendScroll();
+    if (vp._scrollDebounce) {
+      clearTimeout(vp._scrollDebounce);
+      delete vp._scrollDebounce;
+    }
+    syncLastTranscriptScrollTop(0);
   }
   const prevScrollTop = preserveScroll ? viewport.scrollTop : 0;
   viewport.innerHTML = '';
@@ -864,6 +879,8 @@ export function renderTranscriptLines(lines: TranscriptLine[], preserveScroll = 
   if (prevScrollTop > 0) {
     viewport.scrollTop = prevScrollTop;
   }
+  syncLastTranscriptScrollTop(viewport.scrollTop);
+  updateTranscriptJumpPillVisibility();
 
   const searchInput = document.getElementById('transcript-search') as HTMLInputElement | null;
   if ((searchInput && searchInput.value.trim() !== '') || (confidenceHighlightingActive && confidenceLowOnlyFilter)) {
@@ -921,10 +938,9 @@ export function appendTranscriptLine(timeRange: string, text: string): void {
   const textarea = cardEl.querySelector('.transcript-text-input') as HTMLElement | null;
   if (textarea) autoResizeTranscriptField(textarea);
 
-  clearTimeout(viewport._scrollDebounce);
-  viewport._scrollDebounce = setTimeout(() => {
-    viewport.scrollTop = viewport.scrollHeight;
-  }, 80);
+  setupTranscriptScrollControls();
+  setTranscriptLiveStreaming(true);
+  scheduleTranscriptAppendAutoScroll(viewport);
 }
 
 function extractLineStartEndMs(line: TranscriptLine, fallbackIndex: number): { startMs: number; endMs: number } {
@@ -2755,16 +2771,28 @@ export function parseAndApplyTranscriptContent(text: string, ext: string, should
 }
 
 export async function loadTranscriptFromFile(fullPath: string, shouldRender = true): Promise<TranscriptLine[]> {
+  return loadTranscriptFromFileWithScrollOption(fullPath, shouldRender, false);
+}
+
+export async function loadTranscriptFromFileWithScrollOption(
+  fullPath: string,
+  shouldRender = true,
+  preserveScroll = false
+): Promise<TranscriptLine[]> {
   try {
     const invoke = getTauriInvoke();
     if (!invoke) return [];
     const text: string = await invoke('read_text_file_content', { filePath: fullPath });
     const ext = (fullPath.split('.').pop() || '').toLowerCase();
-    const lines = parseAndApplyTranscriptContent(text, ext, shouldRender, false);
-    if (shouldRender && typeof document !== 'undefined') {
-      const viewport = document.getElementById('transcript-viewport');
-      if (viewport) {
-        viewport.scrollTop = 0;
+    const lines = parseAndApplyTranscriptContent(text, ext, shouldRender, preserveScroll);
+    if (shouldRender) {
+      setTranscriptLiveStreaming(false);
+      if (!preserveScroll && typeof document !== 'undefined') {
+        const viewport = document.getElementById('transcript-viewport');
+        if (viewport) {
+          viewport.scrollTop = 0;
+          syncLastTranscriptScrollTop(0);
+        }
       }
     }
     return lines;
@@ -2891,6 +2919,8 @@ export function getTranscriptLines(): TranscriptLine[] {
 
 export function clearTranscriptLines(): void {
   resetPendingTranscriptSync();
+  resetTranscriptScrollState(true);
+  setTranscriptLiveStreaming(false);
   transcriptLines = [];
   reviewedSegmentIdsInSession.clear();
   activeConfidenceJumpIndex = -1;
@@ -2902,13 +2932,21 @@ export function clearTranscriptLines(): void {
   renderTranscriptLines([]);
 }
 
-export async function loadTranscriptFromJsonData(jsonData: string, shouldRender = true): Promise<TranscriptLine[]> {
+export async function loadTranscriptFromJsonData(
+  jsonData: string,
+  shouldRender = true,
+  preserveScroll = false
+): Promise<TranscriptLine[]> {
   try {
-    const lines = parseAndApplyTranscriptContent(jsonData, 'json', shouldRender, false);
-    if (shouldRender && typeof document !== 'undefined') {
-      const viewport = document.getElementById('transcript-viewport');
-      if (viewport) {
-        viewport.scrollTop = 0;
+    const lines = parseAndApplyTranscriptContent(jsonData, 'json', shouldRender, preserveScroll);
+    if (shouldRender) {
+      setTranscriptLiveStreaming(false);
+      if (!preserveScroll && typeof document !== 'undefined') {
+        const viewport = document.getElementById('transcript-viewport');
+        if (viewport) {
+          viewport.scrollTop = 0;
+          syncLastTranscriptScrollTop(0);
+        }
       }
     }
     return lines;
@@ -3056,6 +3094,8 @@ if (typeof window !== 'undefined') {
   (window as any).copyEditorTranscriptToClipboard = copyLiveTranscriptToClipboard;
   (window as any).getTranscriptLines = getTranscriptLines;
   (window as any).clearTranscriptLines = clearTranscriptLines;
+  (window as any).scrollTranscriptToBottom = scrollTranscriptToBottom;
+  (window as any).setupTranscriptScrollControls = setupTranscriptScrollControls;
 }
 
 export const transcriptViewer = {
@@ -3105,6 +3145,8 @@ export const transcriptViewer = {
   loadFromFile: loadTranscriptFromFile,
   autoResize: autoResizeTranscriptField,
   setupDirection: setupTranscriptDirection,
+  setupScrollControls: setupTranscriptScrollControls,
+  scrollToBottom: scrollTranscriptToBottom,
   parseTimeRange: parseTranscriptTimeRange,
   formatMs: formatMsToTimestamp,
   parseTimestamp: parseTimestampStringToMs,

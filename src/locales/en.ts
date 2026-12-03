@@ -243,6 +243,7 @@ export const en = {
     liveViewerTitle: 'Live Transcript Viewer',
     searchTranscript: 'Search transcript...',
     streamNotice: 'Start transcription to stream live text preview.',
+    jumpToBottom: 'Latest Segments',
     automatedPipeline: 'Automated Pipeline',
     pipelineDesc: 'FFmpeg Conversion & Audio Transcription',
     copyLiveTranscript: 'Copy',

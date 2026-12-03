@@ -3,6 +3,11 @@ import { t, getLanguage, applyContentDirection, clearContentDirection, isolateLt
 import { formatLocalizedNumber } from '../i18n/formatters';
 import { escapeHTML, formatLogTimestamp, logsController } from './logsController';
 import { transcriptViewer, loadTranscriptFromFile, loadTranscriptFromJsonData, cloneTranscriptLine } from './transcriptViewer';
+import {
+  resetTranscriptScrollState,
+  setTranscriptLiveStreaming,
+  syncLastTranscriptScrollTop
+} from './transcriptViewportScroll';
 import { customSelectsMap } from './customSelect';
 import type { ToastAction } from './appModal';
 import { formatMsToTimecode, isUserCancellationError } from './transcribeConfigHelpers';
@@ -82,7 +87,7 @@ declare global {
     syncTranscribeDeckTabsUI?: () => void;
     getActiveTranscribeDeckTab?: () => 'setup' | 'files' | 'player';
     loadMediaIntoCompanionPlayer?: (filePath: string, autoSwitchDeck?: boolean, knownDurationSec?: number) => Promise<boolean>;
-    seekCompanionPlayer?: (targetMs: number, autoPlay?: boolean, targetLineId?: number, switchToMediaDeck?: boolean) => void;
+    seekCompanionPlayer?: (targetMs: number, autoPlay?: boolean, targetLineId?: number, switchToMediaDeck?: boolean, suppressScroll?: boolean) => void;
     pauseCompanionPlayer?: () => void;
   }
 }
@@ -649,6 +654,8 @@ export async function selectBatchItemTranscript(index: number): Promise<void> {
     if (typeof win.unloadCompanionPlayer === 'function') {
       win.unloadCompanionPlayer();
     }
+    resetTranscriptScrollState(true);
+    setTranscriptLiveStreaming(true);
     if (item.transcriptLines && item.transcriptLines.length > 0) {
       transcriptViewer.lines = item.transcriptLines.map(cloneTranscriptLine);
       if (win && win.transcriptLines !== transcriptViewer.lines) win.transcriptLines = transcriptViewer.lines;
@@ -657,6 +664,7 @@ export async function selectBatchItemTranscript(index: number): Promise<void> {
         const viewport = document.getElementById('transcript-viewport');
         if (viewport) {
           viewport.scrollTop = viewport.scrollHeight;
+          syncLastTranscriptScrollTop(viewport.scrollTop);
         }
       }
     } else {
@@ -684,6 +692,8 @@ export async function selectBatchItemTranscript(index: number): Promise<void> {
       if (btnCopy) btnCopy.disabled = ((transcriptViewer.lines?.length ?? 0) === 0);
     }
   } else if (isCompleted) {
+    resetTranscriptScrollState(true);
+    setTranscriptLiveStreaming(false);
     if (Array.isArray(item.transcriptLines)) {
       transcriptViewer.lines = item.transcriptLines.map(cloneTranscriptLine);
       if (win && win.transcriptLines !== transcriptViewer.lines) win.transcriptLines = transcriptViewer.lines;
@@ -1039,6 +1049,7 @@ function cleanupBatchExtractionState(
   clearBtn: HTMLButtonElement | null,
   runBatchBtn?: HTMLButtonElement | null
 ): void {
+  setTranscriptLiveStreaming(false);
   isBatchExtracting = false;
   batchCancelActive = false;
   batchProcessingIndex = -1;
@@ -1253,6 +1264,9 @@ export async function runBatchExtraction(): Promise<void> {
       window.updateTranscribeWorkflowButtons();
     }
     renderBatchQueueTable();
+
+    resetTranscriptScrollState(true);
+    setTranscriptLiveStreaming(true);
 
     if (typeof document !== 'undefined') {
       const initialViewport = document.getElementById('transcript-viewport');

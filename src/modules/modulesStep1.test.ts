@@ -968,6 +968,170 @@ describe('logsController', () => {
     // Second toast within 3000ms is throttled
     expect(notifySpy).toHaveBeenCalledTimes(1);
   });
+
+  it('defers top DOM trimming while Auto Scroll is unchecked and trims back to 1500 when re-engaged', () => {
+    logsController.clear();
+    const makeMockNode = (tag = 'div'): any => {
+      const node: any = {
+        tagName: tag.toUpperCase(),
+        className: '',
+        textContent: '',
+        dataset: {} as Record<string, string>,
+        children: [] as any[],
+        scrollTop: 420,
+        scrollHeight: 0,
+        clientHeight: 300,
+        classList: { add: vi.fn(), remove: vi.fn(), toggle: vi.fn() },
+        setAttribute: vi.fn(),
+        removeAttribute: vi.fn(),
+        querySelector: (sel: string) => {
+          if (sel === '.log-time-spacer') return node.children.find((c: any) => c.className === 'log-time-spacer') || null;
+          if (sel === '.log-cat-spacer') return node.children.find((c: any) => c.className === 'log-cat-spacer') || null;
+          return null;
+        },
+        appendChild: (c: any) => {
+          node.children.push(c);
+          if (node === viewport) node.scrollHeight += 24;
+          return c;
+        },
+        removeChild: (c: any) => {
+          const idx = node.children.indexOf(c);
+          if (idx >= 0) {
+            node.children.splice(idx, 1);
+            if (node === viewport) node.scrollHeight -= 24;
+          }
+          return c;
+        },
+        replaceChild: (next: any, prev: any) => {
+          const idx = node.children.indexOf(prev);
+          if (idx >= 0) node.children.splice(idx, 1, next);
+          return prev;
+        },
+        get firstElementChild() { return node.children[0] || null; },
+        addEventListener: vi.fn(),
+        scrollTo: vi.fn(),
+      };
+      return node;
+    };
+
+    const viewport = makeMockNode('div');
+    const autoScroll = makeMockNode('input');
+    autoScroll.checked = false;
+    const pill = makeMockNode('button');
+
+    vi.stubGlobal('document', {
+      getElementById: (id: string) =>
+        id === 'log-viewport' ? viewport : id === 'log-autoscroll' ? autoScroll : id === 'btn-logs-jump-bottom' ? pill : null,
+      createElement: (tag: string) => makeMockNode(tag),
+    });
+
+    try {
+      logsController.setup();
+
+      // Stream 1510 lines while Auto Scroll is unchecked: top lines must NOT be evicted or shift scrollTop
+      for (let i = 0; i < 1510; i++) {
+        logsController.appendLogToViewport({
+          seq: i + 1,
+          timestamp: '10:00:00',
+          category: 'Whisper',
+          message: `Line ${i}`,
+        });
+      }
+
+      expect(viewport.children.length).toBe(1510);
+      expect(viewport.firstElementChild.children[2].textContent).toBe('Line 0');
+      expect(viewport.scrollTop).toBe(420);
+
+      // Re-engaging Auto Scroll via scrollToBottom trims excess lines back to 1500 and pins to bottom
+      logsController.scrollToBottom(false);
+      expect(autoScroll.checked).toBe(true);
+      expect(viewport.children.length).toBe(1500);
+      expect(viewport.firstElementChild.children[2].textContent).toBe('Line 10');
+      expect(viewport.scrollTop).toBe(viewport.scrollHeight);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('inserts out-of-order seqs in-place and compensates scrollTop when inserted above visible top while paused', () => {
+    logsController.clear();
+    const makeNode = (): any => {
+      const node: any = {
+        className: '',
+        textContent: '',
+        dataset: {} as Record<string, string>,
+        children: [] as any[],
+        offsetTop: 0,
+        classList: { add: vi.fn(), remove: vi.fn(), toggle: vi.fn() },
+        querySelector: () => null,
+        appendChild: (c: any) => { node.children.push(c); return c; },
+      };
+      return node;
+    };
+
+    const viewport: any = {
+      scrollTop: 100,
+      scrollHeight: 0,
+      clientHeight: 200,
+      children: [] as any[],
+      querySelector: () => null,
+      appendChild: (c: any) => {
+        c.offsetTop = viewport.children.length * 24;
+        viewport.children.push(c);
+        viewport.scrollHeight += 24;
+        return c;
+      },
+      insertBefore: (c: any, ref: any) => {
+        const idx = viewport.children.indexOf(ref);
+        if (idx >= 0) {
+          c.offsetTop = ref.offsetTop;
+          viewport.children.splice(idx, 0, c);
+        } else {
+          viewport.children.push(c);
+        }
+        viewport.scrollHeight += 24;
+        return c;
+      },
+      removeChild: (c: any) => {
+        const idx = viewport.children.indexOf(c);
+        if (idx >= 0) {
+          viewport.children.splice(idx, 1);
+          viewport.scrollHeight -= 24;
+        }
+        return c;
+      },
+      get firstElementChild() { return viewport.children[0] || null; },
+      set innerHTML(v: string) { if (v === '') viewport.children = []; },
+    };
+    const autoScroll: any = { checked: false };
+    const pill: any = { classList: { add: vi.fn(), remove: vi.fn() } };
+
+    vi.stubGlobal('document', {
+      getElementById: (id: string) =>
+        id === 'log-viewport' ? viewport : id === 'log-autoscroll' ? autoScroll : id === 'btn-logs-jump-bottom' ? pill : null,
+      querySelectorAll: () => [],
+      createElement: () => makeNode(),
+    });
+
+    try {
+      for (const seq of [10, 12, 13, 14, 15, 16]) {
+        const entry = { seq, timestamp: '10:00:00', category: 'Whisper', message: `Msg ${seq}` };
+        logsController.push(entry);
+        logsController.appendLogToViewport(entry);
+      }
+
+      // User is reading at scrollTop = 48 (line seq 13 is below top; seq 12 is at offsetTop 24 <= 48)
+      viewport.scrollTop = 48;
+      const lateEntry = { seq: 11, timestamp: '10:00:00', category: 'Whisper', message: 'Msg 11' };
+      logsController.push(lateEntry);
+      logsController.appendLogToViewport(lateEntry);
+
+      expect(viewport.children.map((c: any) => c.dataset.seq)).toEqual(['10', '11', '12', '13', '14', '15', '16']);
+      expect(viewport.scrollTop).toBe(72); // Compensated by +24px so visible lines stay pinned
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('themeManager', () => {

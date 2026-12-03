@@ -245,6 +245,7 @@ export const pt: Translations = {
     liveViewerTitle: 'Visualizador de Transcrição ao Vivo',
     searchTranscript: 'Pesquisar na transcrição...',
     streamNotice: 'Inicie a transcrição para visualizar o fluxo de texto ao vivo.',
+    jumpToBottom: 'Últimos segmentos',
     automatedPipeline: 'Fluxo Automatizado',
     pipelineDesc: 'Conversão com FFmpeg e transcrição de áudio em sequência',
     copyLiveTranscript: 'Copiar',

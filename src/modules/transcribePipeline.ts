@@ -29,7 +29,14 @@ import {
 } from './settingsManager';
 import { batchProcessor, addBatchFiles } from './batchProcessor';
 import { escapeHTML, logsController } from './logsController';
-import { loadTranscriptFromFile, loadTranscriptFromJsonData, transcriptViewer, clearTranscriptLines, flushPendingTranscriptEdits } from './transcriptViewer';
+import { loadTranscriptFromFile, loadTranscriptFromFileWithScrollOption, loadTranscriptFromJsonData, transcriptViewer, clearTranscriptLines, flushPendingTranscriptEdits } from './transcriptViewer';
+import {
+  resetTranscriptScrollState,
+  setTranscriptLiveStreaming,
+  hasUserDetachedFromTranscriptFollow,
+  cancelPendingTranscriptAppendScroll,
+  syncLastTranscriptScrollTop
+} from './transcriptViewportScroll';
 import { loadMediaIntoCompanionPlayer } from './companionPlayer';
 import {
   workflowBridge,
@@ -839,6 +846,8 @@ export async function runWhisperTranscription(): Promise<void> {
   // Clear transcript preview
   transcriptViewer.lines = [];
   win.transcriptLines = [];
+  resetTranscriptScrollState(true);
+  setTranscriptLiveStreaming(true);
   setLastTranscribedSubtitlePath(null);
   setLastTranscribedVideoPath(null);
   setLastTranscribedOutputDir(null);
@@ -957,6 +966,9 @@ export async function runWhisperTranscription(): Promise<void> {
       });
       setLastTranscribedOutputFiles(generatedOutputFiles);
 
+      // Preserve reading position if user intentionally scrolled away from live auto-follow
+      const shouldPreserveReadingPosition = hasUserDetachedFromTranscriptFollow();
+
       // Populate transcript lines with exact word-level timestamps & confidence from internal JSON
       let loadedFromInternalJson = false;
       try {
@@ -964,7 +976,7 @@ export async function runWhisperTranscription(): Promise<void> {
           sessionFile: result.internalJsonPath || null
         });
         if (sessionJson) {
-          const parsedLines = await loadTranscriptFromJsonData(sessionJson);
+          const parsedLines = await loadTranscriptFromJsonData(sessionJson, true, shouldPreserveReadingPosition);
           if (parsedLines && parsedLines.length > 0) {
             loadedFromInternalJson = true;
           }
@@ -980,9 +992,11 @@ export async function runWhisperTranscription(): Promise<void> {
                         result.generatedFiles.find((f: string) => f.endsWith('.lrc')) ||
                         result.generatedFiles.find((f: string) => f.endsWith('.txt'));
         if (subFile) {
-          await loadTranscriptFromFile(`${outputDir}${sep}${subFile}`);
+          await loadTranscriptFromFileWithScrollOption(`${outputDir}${sep}${subFile}`, true, shouldPreserveReadingPosition);
         }
       }
+
+      setTranscriptLiveStreaming(false);
 
       // Initialize Companion Media Console Player in left deck
       const mediaToPlay = currentMedia || (currentSettings ? currentSettings.inputFile : null);
@@ -994,14 +1008,20 @@ export async function runWhisperTranscription(): Promise<void> {
         }
       }
 
-      // Scroll transcript viewer to top and synchronize companion player/highlight with first segment
+      // Scroll transcript viewer to top when user stayed in auto-follow, or keep their manual reading scroll position
       const viewport = document.getElementById('transcript-viewport') as any;
       if (viewport) {
+        cancelPendingTranscriptAppendScroll();
         if (viewport._scrollDebounce) {
           clearTimeout(viewport._scrollDebounce);
           delete viewport._scrollDebounce;
         }
-        viewport.scrollTop = 0;
+        if (!shouldPreserveReadingPosition) {
+          viewport.scrollTop = 0;
+          syncLastTranscriptScrollTop(0);
+        } else {
+          syncLastTranscriptScrollTop(viewport.scrollTop);
+        }
       }
       const firstLine = transcriptViewer.lines && transcriptViewer.lines.length > 0 ? transcriptViewer.lines[0] : null;
       const firstStartMs =
@@ -1009,9 +1029,17 @@ export async function runWhisperTranscription(): Promise<void> {
           ? firstLine.startMs
           : Math.max(0, Number(currentSettings?.offsetT || 0));
       if (typeof win.seekCompanionPlayer === 'function') {
-        win.seekCompanionPlayer(firstStartMs, false, firstLine?.id);
+        if (shouldPreserveReadingPosition) {
+          win.seekCompanionPlayer(firstStartMs, false, firstLine?.id, true, true);
+        } else {
+          win.seekCompanionPlayer(firstStartMs, false, firstLine?.id);
+        }
       } else if (typeof win.highlightActiveTranscriptSegment === 'function') {
-        win.highlightActiveTranscriptSegment(0, firstLine?.id);
+        if (shouldPreserveReadingPosition) {
+          win.highlightActiveTranscriptSegment(0, firstLine?.id, true);
+        } else {
+          win.highlightActiveTranscriptSegment(0, firstLine?.id);
+        }
       }
     }
 
@@ -1089,6 +1117,7 @@ export async function runWhisperTranscription(): Promise<void> {
       }
     }
   } finally {
+    setTranscriptLiveStreaming(false);
     setIsTranscribing(false);
     setIsTranscriptionCancelActive(false);
     setWavPathForTranscription(null);

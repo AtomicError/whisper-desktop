@@ -245,6 +245,7 @@ export const zh: Translations = {
     liveViewerTitle: '实时文稿预览器',
     searchTranscript: '搜索转录文本...',
     streamNotice: '启动转录后即可在此实时查看识别出的字幕片段。',
+    jumpToBottom: '最新片段',
     automatedPipeline: '自动化处理管线',
     pipelineDesc: 'FFmpeg 转换与音频顺序转录',
     copyLiveTranscript: '复制文本',

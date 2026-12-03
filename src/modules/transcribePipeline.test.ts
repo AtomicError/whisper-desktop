@@ -1202,6 +1202,83 @@ describe('transcribePipeline module', () => {
       }
     });
 
+    it('preserves user reading scroll position on completion when user detached from live auto-follow', async () => {
+      resetQuickDeckState();
+      setSelectedMediaFile('/media/long.mp4');
+      setWavPathForTranscription('/tmp/long.wav');
+      setProbedMetadata({ exists: true, durationSec: 600, format: 'Video' });
+      (globalThis as any).window.localScannedTransModels = ['ggml-base.bin'];
+      setSettingsState({
+        selectedBackend: 'Standard',
+        modelPath: 'ggml-base.bin',
+        inputFile: '/media/long.mp4',
+        outputSrt: true,
+        outputDirMode: 'input_dir'
+      });
+
+      const viewport = new MockElement('DIV') as any;
+      viewport.id = 'transcript-viewport';
+      viewport.scrollTop = 0;
+      viewport.scrollHeight = 1200;
+      viewport.clientHeight = 300;
+      const vpListeners: Record<string, Function[]> = {};
+      viewport.addEventListener = (ev: string, fn: Function) => {
+        vpListeners[ev] = [...(vpListeners[ev] || []), fn];
+      };
+      domMap.set('transcript-viewport', viewport);
+      (globalThis as any).document.querySelectorAll = () => [];
+
+      let resolveTask!: (res: any) => void;
+      const taskPromise = new Promise<any>(resolve => {
+        resolveTask = resolve;
+      });
+      const seekMock = vi.fn();
+      const prevSeek = (globalThis as any).window.seekCompanionPlayer;
+      (globalThis as any).window.seekCompanionPlayer = seekMock;
+
+      (globalThis as any).window.invoke = vi.fn((cmd: string) => {
+        if (cmd === 'start_transcription_task') return taskPromise;
+        if (cmd === 'get_transcript_session_data') {
+          return Promise.resolve(
+            JSON.stringify({
+              transcription: [
+                { timestamps: { from: '00:00:00,000', to: '00:00:02,000' }, offsets: { from: 0, to: 2000 }, text: 'Segment 1' },
+                { timestamps: { from: '00:00:02,000', to: '00:00:04,000' }, offsets: { from: 2000, to: 4000 }, text: 'Segment 2' },
+                { timestamps: { from: '00:00:04,000', to: '00:00:06,000' }, offsets: { from: 4000, to: 6000 }, text: 'Segment 3' }
+              ]
+            })
+          );
+        }
+        return Promise.resolve(null);
+      });
+
+      try {
+        const runPromise = runWhisperTranscription();
+        await Promise.resolve();
+        await Promise.resolve();
+
+        // Simulate live streaming attaching listeners and user scrolling up to read earlier segments
+        transcriptViewer.appendLine('[00:00:00 --> 00:00:02]', 'Segment 1');
+        viewport.scrollTop = 240;
+        vpListeners['wheel'][0]({ deltaY: -40 });
+
+        resolveTask({
+          outputDir: '/media',
+          generatedFiles: ['long.srt'],
+          durationMs: 2500,
+          speedFactor: 10.0,
+          internalJsonPath: null
+        });
+        await runPromise;
+
+        expect(viewport.scrollTop).toBe(240);
+        expect(seekMock).toHaveBeenCalledWith(0, false, expect.any(Number), true, true);
+      } finally {
+        (globalThis as any).window.seekCompanionPlayer = prevSeek;
+        resetQuickDeckState();
+      }
+    });
+
     it('clears stale probedMetadata immediately when replacing a single file and ignores stale probe rejections', async () => {
       resetQuickDeckState();
       setSelectedMediaFile('/media/first.mp4');

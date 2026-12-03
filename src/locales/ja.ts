@@ -245,6 +245,7 @@ export const ja: Translations = {
     liveViewerTitle: 'リアルタイム文字起こしビューア',
     searchTranscript: 'テキストを検索...',
     streamNotice: '文字起こしを開始すると、ここにリアルタイムでテキストが表示されます。',
+    jumpToBottom: '最新のセグメント',
     automatedPipeline: '自動パイプライン',
     pipelineDesc: 'FFmpeg 変換と音声文字起こしを順次実行',
     copyLiveTranscript: 'コピー',

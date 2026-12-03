@@ -3430,6 +3430,7 @@ export class TranslationStudioController {
 
   private renderSourceCues(applyFilter = true) {
     if (!this.sourceList || !this.sourceCountBadge) return;
+    this.suppressSyncScrollUntil = Date.now() + 150;
     this.sourceCountBadge.textContent = String(this.state.sourceCues.length);
     this.renderCueList(this.sourceList, this.state.sourceCues, false);
     if (applyFilter) this.applySearchFilter();
@@ -3437,9 +3438,21 @@ export class TranslationStudioController {
 
   private renderTargetCues(applyFilter = true) {
     if (!this.targetList || !this.targetCountBadge) return;
+    this.suppressSyncScrollUntil = Date.now() + 150;
     this.targetCountBadge.textContent = String(this.state.translatedCues.length);
     this.renderCueList(this.targetList, this.state.translatedCues, true);
     if (applyFilter) this.applySearchFilter();
+  }
+
+  private syncTargetScrollToSourceRatio() {
+    if (this.state.viewMode !== 'split' || !this.sourceList || !this.targetList) return;
+    const sourceMax = this.sourceList.scrollHeight - this.sourceList.clientHeight;
+    const targetMax = this.targetList.scrollHeight - this.targetList.clientHeight;
+    if (sourceMax > 0 && targetMax > 0 && this.sourceList.scrollTop > 0) {
+      const ratio = this.sourceList.scrollTop / sourceMax;
+      this.suppressSyncScrollUntil = Date.now() + 150;
+      this.targetList.scrollTop = Math.round(ratio * targetMax);
+    }
   }
 
   private updateActionButtons() {
@@ -3889,6 +3902,7 @@ export class TranslationStudioController {
         this.state.translatedCues = parseSubtitleContent(transContent, outExt);
 
         this.renderTargetCues();
+        this.syncTargetScrollToSourceRatio();
 
         this.state.progress = 1.0;
         if (!this.state.totalLines && this.state.sourceCues.length > 0) {
@@ -3939,6 +3953,7 @@ export class TranslationStudioController {
           this.state.translatedRawText = prevTranslation.translatedRawText;
           this.state.translatedCues = prevTranslation.translatedCues;
           this.renderTargetCues();
+        this.syncTargetScrollToSourceRatio();
         }
         this.state.progress = prevTranslation.progress;
         this.state.progressMsg = prevTranslation.progressMsg;

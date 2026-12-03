@@ -501,6 +501,11 @@ describe('locale consistency for speed presets', () => {
       expect(settingsDict.highContrastDesc.length).toBeGreaterThan(0);
       expect(typeof settingsDict.highContrastPoints).toBe('string');
       expect(settingsDict.highContrastPoints.length).toBeGreaterThan(0);
+
+      const transcribeDict = (dict as any).transcribe;
+      expect(transcribeDict, `${code} missing transcribe`).toBeDefined();
+      expect(typeof transcribeDict.jumpToBottom).toBe('string');
+      expect(transcribeDict.jumpToBottom.length).toBeGreaterThan(0);
     }
   });
 });

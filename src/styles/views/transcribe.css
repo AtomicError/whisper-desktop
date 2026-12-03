@@ -1489,10 +1489,19 @@ body.is-resizing-transcribe * {
   flex-shrink: 0;
 }
 
+.transcript-viewport-wrapper {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  min-height: 0;
+}
+
 .transcript-viewport {
   flex-grow: 1;
   min-height: 0;
   overflow-y: auto;
+  overflow-anchor: none;
   font-family: var(--font-sans);
   font-size: 0.85rem;
   line-height: 1.6;
@@ -1501,6 +1510,63 @@ body.is-resizing-transcribe * {
   background: rgba(0, 0, 0, 0.25);
   border: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.03));
   user-select: text;
+}
+
+.transcript-jump-bottom-pill {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translate(-50%, 18px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  background: var(--bg-dropdown, rgba(18, 22, 34, 0.85));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(var(--color-royal-blue-rgb), 0.45);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), 0 0 14px rgba(var(--color-royal-blue-rgb), 0.25);
+  color: var(--text-primary, #fafafa);
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-family: var(--font-sans);
+  padding: 6px 14px;
+  border-radius: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  z-index: var(--z-sticky, 100);
+  transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.25s cubic-bezier(0.16, 1, 0.3, 1), transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.15s ease, border-color 0.15s ease;
+  user-select: none;
+}
+
+.transcript-jump-bottom-pill.visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+}
+
+.transcript-jump-bottom-pill:hover {
+  background: rgba(var(--color-royal-blue-rgb), 0.25);
+  border-color: rgba(var(--color-royal-blue-rgb), 0.8);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.7), 0 0 20px rgba(var(--color-royal-blue-rgb), 0.4);
+}
+
+.transcript-jump-bottom-pill:active {
+  background: rgba(var(--color-royal-blue-rgb), 0.4);
+  border-color: rgba(var(--color-royal-blue-rgb), 1);
+}
+
+.transcript-jump-bottom-pill:focus-visible {
+  outline: 2px solid var(--accent-primary, #3b82f6);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .transcript-jump-bottom-pill {
+    transition: none;
+  }
 }
 
 .transcript-placeholder {

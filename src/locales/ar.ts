@@ -245,6 +245,7 @@ export const ar: Translations = {
     liveViewerTitle: 'عارض النص المباشر',
     searchTranscript: 'بحث في النص...',
     streamNotice: 'ابدأ التفريغ الصوتي لمشاهدة تدفق النص مباشرة.',
+    jumpToBottom: 'أحدث المقاطع',
     automatedPipeline: 'المسار الآلي المتكامل',
     pipelineDesc: 'تحويل FFmpeg والتفريغ الصوتي بالتتابع',
     copyLiveTranscript: 'نسخ',

@@ -12,6 +12,7 @@ let _programmaticBottomScrollTimer: ReturnType<typeof setTimeout> | null = null;
 let _appendScrollDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 let _scrollRafId: number | null = null;
 let _redrawScrollRafId: number | null = null;
+let _onAutoScrollReengaged: (() => void) | null = null;
 
 function prefersReducedMotion(): boolean {
   return (
@@ -131,6 +132,10 @@ export function scrollLogsToBottom(smooth = false): void {
   cancelPendingAppendScroll();
   cancelPendingScrollRaf();
 
+  if (_onAutoScrollReengaged) {
+    _onAutoScrollReengaged();
+  }
+
   const pill = document.getElementById('btn-logs-jump-bottom');
   if (pill) {
     pill.classList.remove('visible');
@@ -237,6 +242,11 @@ function attachViewportScrollListeners(logViewport: HTMLElement): void {
       } else if (!_isProgrammaticBottomScroll && isScrollable && scrolledDown && distanceFromBottom <= 8) {
         if (autoScrollEl && !autoScrollEl.checked) {
           autoScrollEl.checked = true;
+          if (_onAutoScrollReengaged) {
+            _onAutoScrollReengaged();
+            logViewport.scrollTop = logViewport.scrollHeight;
+            _lastViewportScrollTop = logViewport.scrollTop;
+          }
         }
       }
 
@@ -255,7 +265,14 @@ function attachViewportScrollListeners(logViewport: HTMLElement): void {
   }, { passive: true });
 }
 
-export function setupLogsControls(): void {
+export interface LogsScrollControlOptions {
+  onAutoScrollReengaged?: () => void;
+}
+
+export function setupLogsControls(options?: LogsScrollControlOptions): void {
+  if (options && typeof options.onAutoScrollReengaged === 'function') {
+    _onAutoScrollReengaged = options.onAutoScrollReengaged;
+  }
   if (typeof document === 'undefined') return;
   const logViewport = document.getElementById('log-viewport');
   if (logViewport && !attachedScrollViewports.has(logViewport)) {

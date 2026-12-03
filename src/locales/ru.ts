@@ -245,6 +245,7 @@ export const ru: Translations = {
     liveViewerTitle: 'Трансляция текста в реальном времени',
     searchTranscript: 'Поиск по тексту...',
     streamNotice: 'Запустите транскрипцию для просмотра потокового текста.',
+    jumpToBottom: 'Последние фрагменты',
     automatedPipeline: 'Автоматический пайплайн',
     pipelineDesc: 'Последовательная конвертация FFmpeg и транскрипция аудио',
     copyLiveTranscript: 'Копировать',

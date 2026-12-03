@@ -245,6 +245,7 @@ export const ko: Translations = {
     liveViewerTitle: '실시간 텍스트 뷰어',
     searchTranscript: '변환 텍스트 검색...',
     streamNotice: '음성 변환을 시작하면 실시간 텍스트 미리보기가 표시됩니다.',
+    jumpToBottom: '최신 세그먼트',
     automatedPipeline: '자동 파이프라인',
     pipelineDesc: 'FFmpeg 변환 및 순차 음성 변환',
     copyLiveTranscript: '복사',

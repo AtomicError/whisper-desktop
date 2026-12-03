@@ -338,6 +338,7 @@ export async function initApp(): Promise<void> {
   setupTranslationEventListeners();
   setupTranscribeDragAndDrop();
   transcriptViewer.setupDirection();
+  transcriptViewer.setupScrollControls();
   initCompanionPlayerDOM();
   initTranscribeLayoutResizer();
   setupQuickConfigDeckEventListeners();

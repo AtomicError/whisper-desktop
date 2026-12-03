@@ -4433,6 +4433,47 @@ describe('Phase 2 Translation Setup parity controls', () => {
       (globalThis as any).window = origWin;
     }
   });
+
+  it('suppresses sync scroll when rendering target cues and aligns targetList ratio to sourceList without moving sourceList', () => {
+    const controller = new TranslationStudioController();
+    const sourceList: any = {
+      scrollTop: 360,
+      scrollHeight: 1200,
+      clientHeight: 300,
+      innerHTML: '',
+      setAttribute: vi.fn(),
+      removeAttribute: vi.fn(),
+    };
+    const targetList: any = {
+      scrollTop: 0,
+      scrollHeight: 1500,
+      clientHeight: 300,
+      innerHTML: '',
+      setAttribute: vi.fn(),
+      removeAttribute: vi.fn(),
+    };
+    (controller as any).sourceList = sourceList;
+    (controller as any).targetList = targetList;
+    (controller as any).targetCountBadge = { textContent: '' };
+    controller.state.viewMode = 'split';
+    controller.state.translatedCues = [];
+
+    const origDoc = (globalThis as any).document;
+    (globalThis as any).document = undefined;
+    try {
+      (controller as any).renderTargetCues(false);
+      expect((controller as any).suppressSyncScrollUntil).toBeGreaterThan(Date.now() - 10);
+      expect(sourceList.scrollTop).toBe(360);
+
+      (controller as any).syncTargetScrollToSourceRatio();
+      // source ratio = 360 / (1200 - 300) = 0.4 => targetTop = 0.4 * (1500 - 300) = 480
+      expect(targetList.scrollTop).toBe(480);
+      expect(sourceList.scrollTop).toBe(360);
+    } finally {
+      (globalThis as any).document = origDoc;
+      controller.dispose();
+    }
+  });
 });
 
 

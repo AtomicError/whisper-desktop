@@ -245,6 +245,7 @@ export const tr: Translations = {
     liveViewerTitle: 'Canlı Deşifre Görüntüleyici',
     searchTranscript: 'Deşifrede ara...',
     streamNotice: 'Canlı metin önizlemesini görmek için deşifreyi başlatın.',
+    jumpToBottom: 'Son Bölümler',
     automatedPipeline: 'Otomatik İş Hattı',
     pipelineDesc: 'Sıralı FFmpeg Dönüştürme ve Ses Deşifresi',
     copyLiveTranscript: 'Kopyala',

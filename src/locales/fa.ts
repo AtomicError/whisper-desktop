@@ -245,6 +245,7 @@ export const fa: Translations = {
     liveViewerTitle: 'نمایشگر زنده متن رونویسی',
     searchTranscript: 'جستجوی متن رونویسی...',
     streamNotice: 'با شروع رونویسی، متن استخراج‌شده در اینجا نمایش می‌یابد.',
+    jumpToBottom: 'آخرین بخش‌ها',
     automatedPipeline: 'جریان پردازش خودکار',
     pipelineDesc: 'تبدیل صدا با FFmpeg و رونویسی پیوسته',
     copyLiveTranscript: 'کپی',
