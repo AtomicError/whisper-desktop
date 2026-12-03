@@ -657,6 +657,13 @@ jobs:
               tmp_dir=$(mktemp -d -t deb-repack-XXXXXX)
               dpkg-deb -R "$target_deb" "$tmp_dir"
               rm -f "$tmp_dir/repacked.deb"
+              if [ -f "$tmp_dir/usr/share/applications/Whisper Desktop.desktop" ]; then
+                mv "$tmp_dir/usr/share/applications/Whisper Desktop.desktop" \
+                   "$tmp_dir/usr/share/applications/com.whisper.desktop.desktop"
+                if [ -f "$tmp_dir/DEBIAN/md5sums" ]; then
+                  sed -i 's|usr/share/applications/Whisper Desktop\.desktop|usr/share/applications/com.whisper.desktop.desktop|' "$tmp_dir/DEBIAN/md5sums"
+                fi
+              fi
               dpkg-deb --root-owner-group -Zzstd -z3 -b "$tmp_dir" "$tmp_dir.deb"
               mv -f "$tmp_dir.deb" "$target_deb"
               rm -rf "$tmp_dir" "$tmp_dir.deb"
@@ -675,6 +682,10 @@ jobs:
 
             dpkg-deb -x "$deb_path" "$buildroot"
             rm -f "$buildroot/repacked.deb"
+            if [ -f "$buildroot/usr/share/applications/Whisper Desktop.desktop" ]; then
+              mv "$buildroot/usr/share/applications/Whisper Desktop.desktop" \
+                 "$buildroot/usr/share/applications/com.whisper.desktop.desktop"
+            fi
 
             printf '%s\n' \
               '%define _binary_payload w3.zstdio' \
@@ -699,7 +710,7 @@ jobs:
               '%files' \
               '/usr/bin/whisper-desktop' \
               '"/usr/lib/Whisper Desktop"' \
-              '"/usr/share/applications/Whisper Desktop.desktop"' \
+              '"/usr/share/applications/com.whisper.desktop.desktop"' \
               '/usr/share/icons/hicolor/*/apps/*' \
               > "$tmp_root/pkg.spec"
 
@@ -741,7 +752,8 @@ jobs:
             rm -f "$pkgdir/repacked.deb"
 
             if [ -f "$pkgdir/usr/share/applications/Whisper Desktop.desktop" ]; then
-              ln -sf "Whisper Desktop.desktop" "$pkgdir/usr/share/applications/whisper-desktop.desktop"
+              mv "$pkgdir/usr/share/applications/Whisper Desktop.desktop" \
+                 "$pkgdir/usr/share/applications/com.whisper.desktop.desktop"
             fi
 
             [ -f "$pkgdir/usr/bin/whisper-desktop" ] && chmod 755 "$pkgdir/usr/bin/whisper-desktop"
@@ -1150,6 +1162,13 @@ jobs:
                 tmp_dir=$(mktemp -d -t deb-repack-XXXXXX)
                 dpkg-deb -R "$target_deb" "$tmp_dir"
                 rm -f "$tmp_dir/repacked.deb"
+                if [ -f "$tmp_dir/usr/share/applications/Whisper Desktop.desktop" ]; then
+                  mv "$tmp_dir/usr/share/applications/Whisper Desktop.desktop" \
+                     "$tmp_dir/usr/share/applications/com.whisper.desktop.desktop"
+                  if [ -f "$tmp_dir/DEBIAN/md5sums" ]; then
+                    sed -i 's|usr/share/applications/Whisper Desktop\.desktop|usr/share/applications/com.whisper.desktop.desktop|' "$tmp_dir/DEBIAN/md5sums"
+                  fi
+                fi
                 dpkg-deb --root-owner-group -Zzstd -z3 -b "$tmp_dir" "$tmp_dir.deb"
                 mv -f "$tmp_dir.deb" "$target_deb"
                 rm -rf "$tmp_dir" "$tmp_dir.deb"
@@ -1173,7 +1192,8 @@ jobs:
               rm -f "$pkgdir/repacked.deb"
 
               if [ -f "$pkgdir/usr/share/applications/Whisper Desktop.desktop" ]; then
-                ln -sf "Whisper Desktop.desktop" "$pkgdir/usr/share/applications/whisper-desktop.desktop"
+                mv "$pkgdir/usr/share/applications/Whisper Desktop.desktop" \
+                   "$pkgdir/usr/share/applications/com.whisper.desktop.desktop"
               fi
 
               [ -f "$pkgdir/usr/bin/whisper-desktop" ] && chmod 755 "$pkgdir/usr/bin/whisper-desktop"
