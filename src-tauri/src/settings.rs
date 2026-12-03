@@ -254,8 +254,8 @@ impl WhisperSettings {
             max_context: -1,
             max_len: 0,
             split_word: false,
-            best_of: 5,
-            beam_size: 5,
+            best_of: 2,
+            beam_size: 2,
             audio_ctx: 0,
             word_thold: 0.01,
             entropy_thold: 2.40,
@@ -287,11 +287,11 @@ impl WhisperSettings {
             device_id: 0,
             vad: false,
             vad_model: "".to_string(),
-            vad_thold: 0.50,
+            vad_thold: 0.35,
             vad_min_speech: 250,
-            vad_min_sil: 100,
+            vad_min_sil: 400,
             vad_max_speech: 30.0,
-            vad_speech_pad: 30,
+            vad_speech_pad: 250,
             vad_overlap: 0.10,
             translate_ai_enabled: false,
             translate_ai_provider: "".to_string(),
@@ -373,9 +373,16 @@ impl WhisperSettings {
         self.device_id = defaults.device_id;
         self.ov_device = defaults.ov_device;
 
-        // Silero VAD
-        self.vad = defaults.vad;
-        self.vad_model = defaults.vad_model;
+        // Silero VAD: auto-enable with the highest installed VAD model when present in
+        // models_dir so Reset Engine restores natural sentence segmentation cleanly without
+        // failing transcription when no VAD model is downloaded yet.
+        if let Some(best_vad) = crate::find_highest_vad_model(Path::new(&self.models_dir)) {
+            self.vad = true;
+            self.vad_model = best_vad;
+        } else {
+            self.vad = defaults.vad;
+            self.vad_model = defaults.vad_model;
+        }
         self.vad_thold = defaults.vad_thold;
         self.vad_min_speech = defaults.vad_min_speech;
         self.vad_min_sil = defaults.vad_min_sil;
@@ -946,9 +953,12 @@ mod tests {
         assert_eq!(loaded.threads, 12);
         assert_eq!(loaded.selected_backend, "CUDA");
         // All unprovided fields must have default safe values without failing
-        assert_eq!(loaded.beam_size, 5);
-        assert_eq!(loaded.best_of, 5);
+        assert_eq!(loaded.beam_size, 2);
+        assert_eq!(loaded.best_of, 2);
         assert!(!loaded.vad);
+        assert_eq!(loaded.vad_thold, 0.35);
+        assert_eq!(loaded.vad_min_sil, 400);
+        assert_eq!(loaded.vad_speech_pad, 250);
         assert_eq!(loaded.vad_overlap, 0.10);
         assert!(loaded.flash_attn);
 
@@ -1086,7 +1096,8 @@ mod tests {
         let loaded = load_settings_from_path(&temp_path);
         assert_eq!(loaded.selected_backend, "Standard");
         assert_eq!(loaded.threads, 4);
-        assert_eq!(loaded.beam_size, 5);
+        assert_eq!(loaded.beam_size, 2);
+        assert_eq!(loaded.best_of, 2);
 
         let _ = fs::remove_file(&temp_path);
     }
@@ -1355,9 +1366,14 @@ mod tests {
 
         // Engine settings are back to defaults
         assert_eq!(settings.threads, 4);
-        assert_eq!(settings.beam_size, 5);
+        assert_eq!(settings.beam_size, 2);
+        assert_eq!(settings.best_of, 2);
+        assert_eq!(settings.max_len, 0);
         assert_eq!(settings.temperature, 0.0);
-        assert_eq!(settings.vad_thold, 0.5);
+        assert_eq!(settings.vad_thold, 0.35);
+        assert_eq!(settings.vad_min_sil, 400);
+        assert_eq!(settings.vad_speech_pad, 250);
+        assert!(!settings.vad);
         assert_eq!(settings.output_srt, true);
         assert_eq!(settings.output_vtt, false);
         assert_eq!(settings.selected_backend, "Standard");
@@ -1375,6 +1391,40 @@ mod tests {
         assert_eq!(settings.translate_ai_providers, "[{\"name\":\"custom-ai\",\"apiKey\":\"secret\"}]");
         assert_eq!(settings.translate_ai_provider, "custom-ai");
         assert_eq!(settings.model_path, "ggml-medium.bin");
+    }
+
+    #[test]
+    fn test_reset_whisper_core_settings_auto_enables_vad_when_model_exists() {
+        let ts = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let temp_dir = std::env::temp_dir().join(format!("whisper_reset_vad_{}", ts));
+        fs::create_dir_all(&temp_dir).unwrap();
+        fs::write(temp_dir.join("ggml-silero-v6.2.0.bin"), b"stub").unwrap();
+        fs::write(temp_dir.join("ggml-silero-vad-v6.2.3.bin"), b"stub").unwrap();
+
+        let mut settings = WhisperSettings::default_settings();
+        settings.models_dir = temp_dir.to_string_lossy().to_string();
+        settings.vad = false;
+        settings.vad_model = "ggml-silero-v6.2.0.bin".to_string();
+        settings.beam_size = 8;
+        settings.best_of = 8;
+        settings.vad_thold = 0.7;
+        settings.vad_min_sil = 100;
+        settings.vad_speech_pad = 30;
+
+        settings.reset_whisper_core_settings();
+
+        assert!(settings.vad);
+        assert_eq!(settings.vad_model, "ggml-silero-vad-v6.2.3.bin");
+        assert_eq!(settings.beam_size, 2);
+        assert_eq!(settings.best_of, 2);
+        assert_eq!(settings.vad_thold, 0.35);
+        assert_eq!(settings.vad_min_sil, 400);
+        assert_eq!(settings.vad_speech_pad, 250);
+
+        let _ = fs::remove_dir_all(&temp_dir);
     }
 
     #[test]

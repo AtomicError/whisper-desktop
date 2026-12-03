@@ -748,7 +748,7 @@
                       </div>
                       <div class="setting-desc"><span data-i18n="settings.bestOfDesc">Number of candidate sequences sampled during decoding.</span>
                         <div class="setting-desc-points" data-i18n-html="settings.bestOfPoints">
-                          <span class="setting-desc-point"><strong>Default:</strong> <code>5</code></span>
+                          <span class="setting-desc-point"><strong>Default:</strong> <code>2</code></span>
                           <span class="setting-desc-point"><strong>Recommendation:</strong> Higher (<code>6–8</code>) boosts accuracy; lower (<code>1–2</code>) runs faster.</span>
                         </div>
                       </div>
@@ -756,7 +756,7 @@
                     <div class="setting-control">
                       <div class="number-input-control">
                         <button onclick="decrementNumber('opt-bestOf', 1)" type="button" aria-label="Decrease value" data-i18n-aria="settings.decreaseValue">-</button>
-                        <input type="text" id="opt-bestOf" value="5" inputmode="numeric" autocomplete="off" aria-label="Candidate Variations (Best Of)" data-i18n-aria="settings.bestOfTitle" />
+                        <input type="text" id="opt-bestOf" value="2" inputmode="numeric" autocomplete="off" aria-label="Candidate Variations (Best Of)" data-i18n-aria="settings.bestOfTitle" />
                         <button onclick="incrementNumber('opt-bestOf', 1)" type="button" aria-label="Increase value" data-i18n-aria="settings.increaseValue">+</button>
                       </div>
                     </div>
@@ -769,7 +769,7 @@
                       </div>
                       <div class="setting-desc"><span data-i18n="settings.beamSizeDesc">Exploration beam width for finding optimal word sequences.</span>
                         <div class="setting-desc-points" data-i18n-html="settings.beamSizePoints">
-                          <span class="setting-desc-point"><strong>Default:</strong> <code>5</code></span>
+                          <span class="setting-desc-point"><strong>Default:</strong> <code>2</code></span>
                           <span class="setting-desc-point"><strong>Trade-off:</strong> Higher values reduce word errors and hallucinations, but increase transcription time.</span>
                         </div>
                       </div>
@@ -777,7 +777,7 @@
                     <div class="setting-control">
                       <div class="number-input-control">
                         <button onclick="decrementNumber('opt-beamSize', 1)" type="button" aria-label="Decrease value" data-i18n-aria="settings.decreaseValue">-</button>
-                        <input type="text" id="opt-beamSize" value="5" inputmode="numeric" autocomplete="off" aria-label="Beam Search (Candidate Paths)" data-i18n-aria="settings.beamSizeTitle" />
+                        <input type="text" id="opt-beamSize" value="2" inputmode="numeric" autocomplete="off" aria-label="Beam Search (Candidate Paths)" data-i18n-aria="settings.beamSizeTitle" />
                         <button onclick="incrementNumber('opt-beamSize', 1)" type="button" aria-label="Increase value" data-i18n-aria="settings.increaseValue">+</button>
                       </div>
                     </div>
@@ -1155,7 +1155,7 @@
                       </div>
                       <div class="setting-desc"><span data-i18n="settings.vadThresholdDesc">Speech probability cutoff for triggering voice activity detection.</span>
                         <div class="setting-desc-points" data-i18n-html="settings.vadThresholdPoints">
-                          <span class="setting-desc-point"><strong>Default:</strong> <code>0.5</code></span>
+                          <span class="setting-desc-point"><strong>Default:</strong> <code>0.35</code></span>
                           <span class="setting-desc-point"><strong>Noisy / Heavy Breathing:</strong> Set to <code>0.65–0.75</code> (stricter filter)</span>
                           <span class="setting-desc-point"><strong>Soft Whispers / Distant Mic:</strong> Set to <code>0.35–0.45</code> (more sensitive)</span>
                         </div>
@@ -1190,7 +1190,7 @@
                       </div>
                       <div class="setting-desc"><span data-i18n="settings.vadMinSilenceDesc">Minimum silence duration required to split speech into a new subtitle segment.</span>
                         <div class="setting-desc-points" data-i18n-html="settings.vadMinSilencePoints">
-                          <span class="setting-desc-point"><strong>Default:</strong> <code>100</code> ms</span>
+                          <span class="setting-desc-point"><strong>Default:</strong> <code>400</code> ms</span>
                           <span class="setting-desc-point"><strong>Recommended for Subtitles:</strong> Increase to <code>300–500</code> ms for natural conversational pauses.</span>
                         </div>
                       </div>
@@ -1224,7 +1224,7 @@
                       </div>
                       <div class="setting-desc"><span data-i18n="settings.vadSpeechPadDesc">Audio buffer added before and after each detected speech segment.</span>
                         <div class="setting-desc-points" data-i18n-html="settings.vadSpeechPadPoints">
-                          <span class="setting-desc-point"><strong>Default:</strong> <code>30</code> ms</span>
+                          <span class="setting-desc-point"><strong>Default:</strong> <code>250</code> ms</span>
                           <span class="setting-desc-point"><strong>Purpose:</strong> Prevents clipping starting consonants or trailing syllables.</span>
                         </div>
                       </div>

@@ -172,6 +172,11 @@ describe('tauriEvents module', () => {
       expect(reset).toBeDefined();
       expect(reset.language).toBe('auto');
       expect(reset.temperature).toBe(0.0);
+      expect(reset.beamSize).toBe(2);
+      expect(reset.bestOf).toBe(2);
+      expect(reset.vadThold).toBe(0.35);
+      expect(reset.vadMinSil).toBe(400);
+      expect(reset.vadSpeechPad).toBe(250);
     });
 
     it('mocks scan_models and check_build gracefully', async () => {
