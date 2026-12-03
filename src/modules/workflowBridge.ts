@@ -278,8 +278,20 @@ export function updateTranscribeWorkflowButtons(): void {
     } else if (hasFiles) {
       if (chevronOpenFile) chevronOpenFile.style.display = 'none';
       const fallbackPath = subtitlePath || translatablePath;
-      const singleName = outputFiles.length === 1 ? outputFiles[0].name : (fallbackPath ? getBasename(fallbackPath) : '');
-      btnOpenFile.title = singleName ? `${t('transcribe.openFile')}: ${singleName}` : t('transcribe.openFile');
+      const singleName =
+        outputFiles.length === 1
+          ? (
+              outputFiles[0].name ||
+              (outputFiles[0].path ? getBasename(outputFiles[0].path) : '') ||
+              (fallbackPath ? getBasename(fallbackPath) : '')
+            )
+          : (fallbackPath ? getBasename(fallbackPath) : '');
+      if (singleName) {
+        btnOpenFile.title = `${t('transcribe.openFile')}: ${singleName}`;
+      } else {
+        btnOpenFile.title = '';
+        btnOpenFile.removeAttribute?.('title');
+      }
       btnOpenFile.removeAttribute('data-i18n-title');
     } else {
       if (chevronOpenFile) chevronOpenFile.style.display = 'none';

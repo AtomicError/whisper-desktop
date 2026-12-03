@@ -199,6 +199,30 @@ if (typeof window !== 'undefined') {
   window.applyDynamicDirection = applyDynamicDirection;
 }
 
+function syncCollapsedNavItemTooltips(collapsed: boolean): void {
+  if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+  const navItems = document.querySelectorAll('.nav-item');
+  navItems.forEach(item => {
+    if (typeof item.closest === 'function' && item.closest('#theme-wipe-overlay')) return;
+    const el = item as HTMLElement;
+    const view = el.dataset?.view;
+    if (!view) return;
+    const key = `nav.${view}`;
+    if (collapsed) {
+      const label = t(key);
+      el.setAttribute('data-i18n-title', key);
+      el.setAttribute('title', label);
+      el.setAttribute('data-i18n-aria', key);
+      el.setAttribute('aria-label', label);
+    } else {
+      el.removeAttribute('data-i18n-title');
+      el.removeAttribute('title');
+      el.removeAttribute('data-i18n-aria');
+      el.removeAttribute('aria-label');
+    }
+  });
+}
+
 /**
  * Setup responsive sidebar collapse via matchMedia + class toggle
  */
@@ -225,6 +249,7 @@ export function setupResponsiveMenuFadeIn(): void {
       isCurrentlyCollapsed = false;
       sidebar.classList.remove('sidebar-collapsed');
     }
+    syncCollapsedNavItemTooltips(isCurrentlyCollapsed);
     renderSidebarUpdateIndicator();
   };
 

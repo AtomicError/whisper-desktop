@@ -540,6 +540,27 @@ describe('workflowBridge module', () => {
         (globalThis as any).window.isTranscribing = false;
       }
     });
+
+    it('falls back to path basename for single output tooltip and clears redundant title when filename is empty', () => {
+      const btnOpenFile = new MockElement('BUTTON');
+      btnOpenFile.id = 'btn-open-output-file';
+      domMap.set(btnOpenFile.id, btnOpenFile);
+
+      // Single entry with empty name falls back to basename of path
+      setLastTranscribedOutputFiles([{ name: '', path: '/output/derived.srt', type: 'subtitle' }]);
+      updateTranscribeWorkflowButtons();
+      expect(btnOpenFile.disabled).toBe(false);
+      expect(btnOpenFile.title).toContain('derived.srt');
+      expect(btnOpenFile.getAttribute('data-i18n-title')).toBeNull();
+
+      // Single entry with neither name nor path clears title instead of duplicating button label
+      setLastTranscribedOutputFiles([{ name: '', path: '', type: 'subtitle' }]);
+      setLastTranscribedSubtitlePath(null);
+      updateTranscribeWorkflowButtons();
+      expect(btnOpenFile.disabled).toBe(false);
+      expect(btnOpenFile.title).toBe('');
+      expect(btnOpenFile.getAttribute('data-i18n-title')).toBeNull();
+    });
   });
 
   describe('Studio Bridging Operations', () => {

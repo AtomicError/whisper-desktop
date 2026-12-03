@@ -478,6 +478,48 @@ describe('appNavigation module', () => {
       expect(tablist.getAttribute('aria-orientation')).toBe('vertical');
     });
 
+    it('syncs .nav-item tooltips and aria-labels only when sidebar is collapsed at 960px breakpoint', () => {
+      const sidebar = new MockElement('SIDEBAR');
+      const cloneNav = new MockElement('DIV');
+      cloneNav.className = 'nav-item';
+      cloneNav.dataset.view = 'transcribe';
+      (cloneNav as any).closest = (sel: string) => (sel === '#theme-wipe-overlay' ? new MockElement('DIV') : null);
+
+      let changeHandler: ((e: any) => void) | null = null;
+      const origQs = (globalThis as any).document.querySelector;
+      const origQsa = (globalThis as any).document.querySelectorAll;
+      (globalThis as any).document.querySelector = (selector: string) =>
+        selector === 'sidebar' ? sidebar : origQs(selector);
+      (globalThis as any).document.querySelectorAll = (selector: string) => {
+        if (selector === '.nav-item') return [...navItems, cloneNav];
+        return origQsa(selector);
+      };
+      (globalThis as any).window.matchMedia = () => ({
+        matches: true,
+        addEventListener: (_ev: string, cb: (e: any) => void) => { changeHandler = cb; }
+      });
+
+      try {
+        setupResponsiveMenuFadeIn();
+        expect(sidebar.classList.contains('sidebar-collapsed')).toBe(true);
+        expect(navItems[0].getAttribute('data-i18n-title')).toBe('nav.transcribe');
+        expect(navItems[0].getAttribute('title')).toBe(t('nav.transcribe'));
+        expect(navItems[0].getAttribute('data-i18n-aria')).toBe('nav.transcribe');
+        expect(navItems[0].getAttribute('aria-label')).toBe(t('nav.transcribe'));
+        expect(cloneNav.getAttribute('title')).toBeNull();
+
+        changeHandler?.({ matches: false });
+        expect(sidebar.classList.contains('sidebar-collapsed')).toBe(false);
+        expect(navItems[0].getAttribute('data-i18n-title')).toBeNull();
+        expect(navItems[0].getAttribute('title')).toBeNull();
+        expect(navItems[0].getAttribute('data-i18n-aria')).toBeNull();
+        expect(navItems[0].getAttribute('aria-label')).toBeNull();
+      } finally {
+        (globalThis as any).document.querySelector = origQs;
+        (globalThis as any).document.querySelectorAll = origQsa;
+      }
+    });
+
     it('does not steal keyboard focus to #hardsub-search-input while Hardsub player is in fullscreen', () => {
       const searchInput = new MockElement('INPUT') as any;
       searchInput.id = 'hardsub-search-input';

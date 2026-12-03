@@ -25,6 +25,7 @@ import {
 } from './modules/translationProviders';
 import {
   syncAppVersionUI,
+  renderSidebarUpdateIndicator,
   renderUpdateCheckerUI,
   runStartupUpdateCheck
 } from './modules/appModal';
@@ -49,7 +50,8 @@ import {
   filterSettings
 } from './modules/settingsManager';
 import {
-  updateTranscribeActionButtons
+  updateTranscribeActionButtons,
+  updateTranscribeWorkflowButtons
 } from './modules/workflowBridge';
 import {
   getSelectedMediaFile,
@@ -240,6 +242,7 @@ window.addEventListener('whisper:languageChanged', (e: Event) => {
 
   resyncEngineSourceControls();
   syncAppVersionUI();
+  renderSidebarUpdateIndicator();
 
   if (deferredSettingsSearchFilterTimer !== null) {
     clearTimeout(deferredSettingsSearchFilterTimer);
@@ -262,6 +265,7 @@ window.addEventListener('whisper:languageChanged', (e: Event) => {
   }
 
   updateTranscribeActionButtons();
+  updateTranscribeWorkflowButtons();
 });
 
 /**

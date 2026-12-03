@@ -2717,6 +2717,61 @@ describe('settingsManager module', () => {
       expect(btnProv.classList.contains('active')).toBe(true);
     });
 
+    it('syncs translation settings view after group-translation becomes visible during and after search', () => {
+      const btnAuto = new MockElement('BUTTON');
+      btnAuto.id = 'tab-btn-auto';
+      const btnProv = new MockElement('BUTTON');
+      btnProv.id = 'tab-btn-providers';
+      const paneAuto = new MockElement('DIV');
+      paneAuto.id = 'provider-tab-auto';
+      paneAuto.style.display = 'flex';
+      const paneProv = new MockElement('DIV');
+      paneProv.id = 'provider-tab-providers';
+      paneProv.style.display = 'none';
+      const tileName = new MockElement('DIV');
+      tileName.className = 'provider-tile-name';
+      tileName.textContent = 'Custom Long Provider';
+      paneProv.appendChild(tileName);
+      paneProv.querySelectorAll = (sel: string) => (sel === '.provider-tile-name' ? [tileName] : []);
+
+      const groupTrans = new MockElement('DIV');
+      groupTrans.id = 'group-translation';
+      groupTrans.className = 'settings-group';
+      groupTrans.style.display = 'none';
+      const catTrans = new MockElement('BUTTON');
+      catTrans.id = 'cat-btn-translation';
+      catTrans.className = 'settings-cat-btn';
+      catTrans.textContent = 'AI Translation';
+
+      elementRegistry.set('cat-btn-translation', catTrans);
+      elementRegistry.set('group-translation', groupTrans);
+      elementRegistry.set('tab-btn-auto', btnAuto);
+      elementRegistry.set('tab-btn-providers', btnProv);
+      elementRegistry.set('provider-tab-auto', paneAuto);
+      elementRegistry.set('provider-tab-providers', paneProv);
+
+      const syncCalls: Array<{ active: boolean; display: string }> = [];
+      (window as any).syncTranslationSettingsViewIfVisible = () => {
+        syncCalls.push({
+          active: groupTrans.classList.contains('active'),
+          display: groupTrans.style.display
+        });
+      };
+
+      try {
+        executeFilterSettings('Custom Long Provider');
+        expect(paneProv.style.display).toBe('block');
+        expect(syncCalls.length).toBeGreaterThanOrEqual(1);
+        expect(syncCalls[syncCalls.length - 1]).toEqual({ active: true, display: 'flex' });
+
+        syncCalls.length = 0;
+        executeFilterSettings('');
+        expect(syncCalls.length).toBe(1);
+      } finally {
+        delete (window as any).syncTranslationSettingsViewIfVisible;
+      }
+    });
+
     it('sets initial title tooltip on opt-outputDirPath during refreshSettings', async () => {
       const docObj = (globalThis as any).document as any;
       const prevDocEl = docObj.documentElement;

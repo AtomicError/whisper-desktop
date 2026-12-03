@@ -970,6 +970,10 @@ export function executeFilterSettings(query: string): void {
     if (typeof toggleOutputDirCustomField === 'function') {
       toggleOutputDirCustomField();
     }
+    const winRestore = getGlobal();
+    if (typeof winRestore.syncTranslationSettingsViewIfVisible === 'function') {
+      winRestore.syncTranslationSettingsViewIfVisible();
+    }
     return;
   }
 
@@ -1072,6 +1076,11 @@ export function executeFilterSettings(query: string): void {
       if (header) header.style.display = 'none';
     }
   });
+
+  const winSearch = getGlobal();
+  if (typeof winSearch.syncTranslationSettingsViewIfVisible === 'function') {
+    winSearch.syncTranslationSettingsViewIfVisible();
+  }
 
   tabs.forEach(tab => {
     const catName = tab.id.replace('cat-btn-', '');

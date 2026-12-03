@@ -1941,7 +1941,8 @@ export function syncTranslationSettingsViewIfVisible(): void {
   if (!settingsPanel?.classList?.contains('active') || !translationGroup) return;
   const isGroupVisible =
     translationGroup.classList?.contains('active') ||
-    (translationGroup as HTMLElement).style.display === 'block';
+    (translationGroup as HTMLElement).style.display === 'block' ||
+    (translationGroup as HTMLElement).style.display === 'flex';
   if (!isGroupVisible) return;
 
   const settingsState = getSettingsState();
