@@ -505,6 +505,41 @@ describe('workflowBridge module', () => {
 
       (globalThis as any).window.isBatchExtracting = false;
     });
+
+    it('hides open-file chevron and restores disabled tooltip when running with multiple prior outputs', () => {
+      const btnOpenFile = new MockElement('BUTTON');
+      btnOpenFile.id = 'btn-open-output-file';
+      const chevronOpenFile = new MockElement('SPAN');
+      chevronOpenFile.id = 'chevron-open-output-file';
+      chevronOpenFile.style.display = 'inline-block';
+      domMap.set(btnOpenFile.id, btnOpenFile);
+      domMap.set(chevronOpenFile.id, chevronOpenFile);
+
+      setLastTranscribedOutputFiles([
+        { name: 'movie.srt', path: '/output/movie.srt', type: 'subtitle' },
+        { name: 'movie.txt', path: '/output/movie.txt', type: 'text' }
+      ]);
+
+      // Idle with >1 outputs: chevron visible, no redundant title
+      (globalThis as any).window.isTranscribing = false;
+      updateTranscribeWorkflowButtons();
+      expect(btnOpenFile.disabled).toBe(false);
+      expect(chevronOpenFile.style.display).toBe('inline-block');
+      expect(btnOpenFile.title).toBe('');
+      expect(btnOpenFile.getAttribute('data-i18n-title')).toBeNull();
+
+      // Active run with >1 prior outputs: disabled, chevron hidden, disabled tooltip restored
+      (globalThis as any).window.isTranscribing = true;
+      try {
+        updateTranscribeWorkflowButtons();
+        expect(btnOpenFile.disabled).toBe(true);
+        expect(chevronOpenFile.style.display).toBe('none');
+        expect(btnOpenFile.getAttribute('data-i18n-title')).toBe('transcribe.noSubGeneratedYet');
+        expect(btnOpenFile.getAttribute('title')).toBeTruthy();
+      } finally {
+        (globalThis as any).window.isTranscribing = false;
+      }
+    });
   });
 
   describe('Studio Bridging Operations', () => {

@@ -646,6 +646,12 @@ export function compareSemver(v1: string, v2: string): number {
   return 0;
 }
 
+function isSidebarCollapsed(): boolean {
+  if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return false;
+  const sidebar = document.querySelector('sidebar');
+  return Boolean(sidebar?.classList?.contains('sidebar-collapsed'));
+}
+
 export function renderSidebarUpdateIndicator(): void {
   if (typeof document === 'undefined') return;
 
@@ -671,9 +677,15 @@ export function renderSidebarUpdateIndicator(): void {
   } else {
     sidebarBtn.classList.remove('has-update');
     sidebarBtn.removeAttribute('data-update-available');
-    sidebarBtn.removeAttribute('data-i18n-title');
-    sidebarBtn.removeAttribute('title');
-    sidebarBtn.setAttribute('aria-label', t('nav.about'));
+    const defaultTitle = t('nav.about');
+    sidebarBtn.setAttribute('aria-label', defaultTitle);
+    if (isSidebarCollapsed()) {
+      sidebarBtn.setAttribute('data-i18n-title', 'nav.about');
+      sidebarBtn.title = defaultTitle;
+    } else {
+      sidebarBtn.removeAttribute('data-i18n-title');
+      sidebarBtn.removeAttribute('title');
+    }
     if (badge) {
       badge.hidden = true;
       badge.textContent = '';

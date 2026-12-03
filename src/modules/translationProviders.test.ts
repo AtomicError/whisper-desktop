@@ -895,6 +895,62 @@ describe('translationProviders module', () => {
       expect(addTile.tabIndex).toBe(0);
     });
 
+    it('syncs provider tile name tooltip when providers tab becomes visible or on pointerenter resize', () => {
+      let currentClientWidth = 0;
+      let currentScrollWidth = 220;
+      const tileNameEl = makeEl('div');
+      tileNameEl.className = 'provider-tile-name';
+      Object.defineProperty(tileNameEl, 'clientWidth', { get: () => currentClientWidth, configurable: true });
+      Object.defineProperty(tileNameEl, 'scrollWidth', { get: () => currentScrollWidth, configurable: true });
+
+      const grid = makeEl('div', 'providers-tiles-grid');
+      grid.appendChild = (child: any) => {
+        if (child._innerHTML?.includes('provider-tile-name')) {
+          child._tileNameEl = tileNameEl;
+          child.querySelector = (sel: string) => (sel === '.provider-tile-name' ? tileNameEl : null);
+        }
+        grid.children.push(child);
+        return child;
+      };
+      grid.querySelectorAll = (sel: string) =>
+        sel === '.provider-tile-name' ? grid.children.map((c: any) => c._tileNameEl).filter(Boolean) : [];
+
+      makeEl('div', 'provider-tab-auto');
+      const divProv = makeEl('div', 'provider-tab-providers');
+      divProv.style.display = 'none';
+      makeEl('div', 'provider-tab-general');
+      makeEl('div', 'provider-tab-models');
+
+      const longName = 'Very Long Enterprise Translation Provider Name';
+      setSettingsState({
+        translateAiProvider: longName,
+        translateAiProviders: JSON.stringify([
+          { name: longName, apiFormat: 'Chat completions', baseUrl: 'https://api.example.com/v1', apiKey: '', models: [] }
+        ])
+      });
+
+      // 1. Rendered while providers tab is hidden (clientWidth = 0) -> no title yet
+      renderProvidersGrid();
+      const tile = grid.children[0];
+      expect(tileNameEl.title || '').toBe('');
+
+      // 2. User switches to Providers tab -> tab becomes visible (clientWidth > 0) and tooltip syncs
+      currentClientWidth = 120;
+      switchProviderTab('providers');
+      expect(tileNameEl.title).toBe(longName);
+
+      // 3. Window widens so name no longer overflows -> pointerenter clears title
+      currentClientWidth = 260;
+      (tile.listeners.pointerenter || []).forEach((fn: any) => fn({}));
+      expect(tileNameEl.title || '').toBe('');
+      expect(tileNameEl.getAttribute('title')).toBeNull();
+
+      // 4. Window narrows again -> pointerenter restores title
+      currentClientWidth = 120;
+      (tile.listeners.pointerenter || []).forEach((fn: any) => fn({}));
+      expect(tileNameEl.title).toBe(longName);
+    });
+
     it('preserves useKeyring: false on edit and supports toggling #mgr-provider-use-keyring migration', async () => {
       const invokeSpy = vi.fn().mockResolvedValue(undefined);
       (globalThis as any).window.__TAURI__ = { core: { invoke: invokeSpy } };

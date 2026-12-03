@@ -11,6 +11,7 @@ import {
 } from './transcriptViewportScroll';
 import { batchProcessor } from './batchProcessor';
 import { getSelectedMediaFile } from './transcribePipeline';
+import { renderSidebarUpdateIndicator } from './appModal';
 
 declare global {
   interface Window {
@@ -224,6 +225,7 @@ export function setupResponsiveMenuFadeIn(): void {
       isCurrentlyCollapsed = false;
       sidebar.classList.remove('sidebar-collapsed');
     }
+    renderSidebarUpdateIndicator();
   };
 
   if (sidebarMql.addEventListener) {

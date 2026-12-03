@@ -270,7 +270,7 @@ export function updateTranscribeWorkflowButtons(): void {
     if (!hasFiles) {
       btnOpenFile.setAttribute('aria-expanded', 'false');
     }
-    if (outputFiles.length > 1) {
+    if (hasFiles && outputFiles.length > 1) {
       if (chevronOpenFile) chevronOpenFile.style.display = 'inline-block';
       btnOpenFile.title = '';
       btnOpenFile.removeAttribute?.('title');

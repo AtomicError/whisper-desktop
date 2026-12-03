@@ -13,6 +13,7 @@ import {
   checkForAppUpdates,
   runStartupUpdateCheck,
   fetchLatestRelease,
+  renderSidebarUpdateIndicator,
   renderUpdateCheckerUI,
   getUpdateCheckerState,
   resetUpdateCheckerState,
@@ -886,6 +887,38 @@ describe('appModal & Feedback Module', () => {
       expect(sidebarBtn.classList.contains('has-update')).toBe(false);
       expect(sidebarBadge.hidden).toBe(true);
       expect((globalThis as any).document.body.querySelectorAll('.toast-notification').length).toBe(0);
+    });
+
+    it('sets #sidebar-about-btn title only when sidebar is collapsed and no update is available', async () => {
+      // Arrange
+      const { sidebarBtn } = setupSidebarAndAboutDom();
+      const sidebar = new MockNode('SIDEBAR');
+      sidebar.appendChild(sidebarBtn);
+      (globalThis as any).document.body.appendChild(sidebar);
+      const origQs = (globalThis as any).document.querySelector;
+      (globalThis as any).document.querySelector = (sel: string) =>
+        sel === 'sidebar' ? sidebar : origQs.call((globalThis as any).document, sel);
+
+      try {
+        // Expanded sidebar (default) -> no redundant title
+        renderSidebarUpdateIndicator();
+        expect(sidebarBtn.getAttribute('title')).toBeNull();
+        expect(sidebarBtn.getAttribute('data-i18n-title')).toBeNull();
+
+        // Collapsed sidebar -> icon-only button restores title and data-i18n-title
+        sidebar.classList.add('sidebar-collapsed');
+        renderSidebarUpdateIndicator();
+        expect(sidebarBtn.getAttribute('data-i18n-title')).toBe('nav.about');
+        expect(sidebarBtn.title).toBeTruthy();
+
+        // Expanding again clears redundant title
+        sidebar.classList.remove('sidebar-collapsed');
+        renderSidebarUpdateIndicator();
+        expect(sidebarBtn.getAttribute('title')).toBeNull();
+        expect(sidebarBtn.getAttribute('data-i18n-title')).toBeNull();
+      } finally {
+        (globalThis as any).document.querySelector = origQs;
+      }
     });
 
     it('normalizes uppercase V tag prefixes, syncs data-i18n-title, and restores focus to sidebar button when opened from toast', async () => {

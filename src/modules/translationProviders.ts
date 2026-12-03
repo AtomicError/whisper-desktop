@@ -510,6 +510,29 @@ function makeTileKeyboardAccessible(
   });
 }
 
+function syncProviderTileNameTooltip(tileNameEl: HTMLElement | null, providerName?: string): void {
+  if (!tileNameEl) return;
+  const name = providerName ?? tileNameEl.dataset?.providerName ?? tileNameEl.textContent ?? '';
+  const isTruncated = tileNameEl.clientWidth > 0 && tileNameEl.scrollWidth > tileNameEl.clientWidth;
+  if (isTruncated && name) {
+    if (tileNameEl.title !== name) {
+      tileNameEl.title = name;
+    }
+  } else if (tileNameEl.title || tileNameEl.getAttribute?.('title') !== null) {
+    tileNameEl.title = '';
+    tileNameEl.removeAttribute?.('title');
+  }
+}
+
+function syncAllProviderTileTooltips(): void {
+  if (typeof document === 'undefined') return;
+  const grid = document.getElementById('providers-tiles-grid');
+  if (!grid || typeof grid.querySelectorAll !== 'function') return;
+  grid.querySelectorAll('.provider-tile-name').forEach(el => {
+    syncProviderTileNameTooltip(el as HTMLElement);
+  });
+}
+
 export function renderProvidersGrid(providers: ProviderConfig[] | null = null): void {
   if (typeof document === 'undefined') return;
   const grid = document.getElementById('providers-tiles-grid');
@@ -602,8 +625,14 @@ export function renderProvidersGrid(providers: ProviderConfig[] | null = null): 
     grid.appendChild(tile);
 
     const tileNameEl = tile.querySelector('.provider-tile-name') as HTMLElement | null;
-    if (tileNameEl && tileNameEl.clientWidth > 0 && tileNameEl.scrollWidth > tileNameEl.clientWidth) {
-      tileNameEl.title = p.name;
+    if (tileNameEl) {
+      if (tileNameEl.dataset) {
+        tileNameEl.dataset.providerName = p.name;
+      }
+      syncProviderTileNameTooltip(tileNameEl, p.name);
+      tile.addEventListener?.('pointerenter', () => {
+        syncProviderTileNameTooltip(tileNameEl, p.name);
+      });
     }
   });
   
@@ -936,6 +965,7 @@ export function switchProviderTab(tab: string): void {
   } else if (tab === 'providers') {
     if (btnProv) { btnProv.classList.add('active'); btnProv.setAttribute('aria-selected', 'true'); }
     if (divProv) { divProv.style.display = 'block'; activeDiv = divProv; }
+    syncAllProviderTileTooltips();
   } else if (tab === 'general') {
     if (btnGen) { btnGen.classList.add('active'); btnGen.setAttribute('aria-selected', 'true'); }
     if (divGen) { divGen.style.display = 'block'; activeDiv = divGen; }
@@ -1916,6 +1946,11 @@ export function syncTranslationSettingsViewIfVisible(): void {
 
   const settingsState = getSettingsState();
   const activeName = settingsState?.translateAiProvider || '';
+
+  const providersTab = document.getElementById('provider-tab-providers');
+  if (providersTab && providersTab.style.display !== 'none') {
+    syncAllProviderTileTooltips();
+  }
 
   const modelsTab = document.getElementById('provider-tab-models');
   if (modelsTab && modelsTab.style.display !== 'none' && activeName) {
