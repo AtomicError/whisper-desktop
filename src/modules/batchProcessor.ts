@@ -2,10 +2,11 @@
 import { t, getLanguage, applyContentDirection, clearContentDirection, isolateLtr, isolateDirection } from '../i18n/index';
 import { formatLocalizedNumber } from '../i18n/formatters';
 import { escapeHTML, formatLogTimestamp, logsController } from './logsController';
-import { transcriptViewer, loadTranscriptFromFile, loadTranscriptFromJsonData, cloneTranscriptLine } from './transcriptViewer';
+import { transcriptViewer, loadTranscriptFromFile, loadTranscriptFromFileWithScrollOption, loadTranscriptFromJsonData, cloneTranscriptLine } from './transcriptViewer';
 import {
   resetTranscriptScrollState,
   setTranscriptLiveStreaming,
+  hasUserDetachedFromTranscriptFollow,
   syncLastTranscriptScrollTop
 } from './transcriptViewportScroll';
 import { customSelectsMap } from './customSelect';
@@ -1383,6 +1384,8 @@ export async function runBatchExtraction(): Promise<void> {
 
       if (activeBatchViewerIndex === i) {
         transcriptViewer.lines = [];
+        resetTranscriptScrollState(true);
+        setTranscriptLiveStreaming(true);
         if (win) win.transcriptLines = [];
         window.lastTranscribedSubtitlePath = null;
         if (typeof window !== 'undefined' && typeof window.updateTranscribeWorkflowButtons === 'function') {
@@ -1410,15 +1413,16 @@ export async function runBatchExtraction(): Promise<void> {
       item.internalJsonPath = result.internalJsonPath || null;
 
       // Populate transcript lines with exact word-level timestamps & confidence from internal JSON
+      const shouldRender = (activeBatchViewerIndex === i);
+      const shouldPreserveReadingPosition = shouldRender && hasUserDetachedFromTranscriptFollow();
       let loadedFromInternalJson = false;
-      if (result.internalJsonPath) {
-        try {
+      try {
+        if (result.internalJsonPath) {
           const sessionJson: string = await invoke('get_transcript_session_data', {
             sessionFile: result.internalJsonPath
           });
           if (sessionJson) {
-            const shouldRender = (activeBatchViewerIndex === i);
-            const parsedLines = await loadTranscriptFromJsonData(sessionJson, shouldRender);
+            const parsedLines = await loadTranscriptFromJsonData(sessionJson, shouldRender, shouldPreserveReadingPosition);
             if (parsedLines && parsedLines.length > 0) {
               item.transcriptLines = parsedLines.map(cloneTranscriptLine);
               if (shouldRender && win && win.transcriptLines !== transcriptViewer.lines) {
@@ -1427,9 +1431,9 @@ export async function runBatchExtraction(): Promise<void> {
               loadedFromInternalJson = true;
             }
           }
-        } catch (jsonErr) {
-          console.warn('Could not load internal batch session JSON:', jsonErr);
         }
+      } catch (jsonErr) {
+        console.warn('Could not load internal batch session JSON:', jsonErr);
       }
 
       if (!loadedFromInternalJson && (!item.transcriptLines || item.transcriptLines.length === 0) && result.generatedFiles && result.generatedFiles.length > 0) {
@@ -1441,9 +1445,14 @@ export async function runBatchExtraction(): Promise<void> {
         if (subFile) {
           const sep = outputDir.includes('\\') && !outputDir.includes('/') ? '\\' : '/';
           const subFullPath = `${outputDir}${sep}${subFile}`;
-          const shouldRender = (activeBatchViewerIndex === i);
-          const loaded = await loadTranscriptFromFile(subFullPath, shouldRender);
-          item.transcriptLines = (loaded || []).map(cloneTranscriptLine);
+          let loadedResult: any[] = [];
+          if (shouldPreserveReadingPosition) {
+            loadedResult = await loadTranscriptFromFileWithScrollOption(subFullPath, shouldRender, true);
+          } else {
+            const loaded = await loadTranscriptFromFile(subFullPath, shouldRender);
+            loadedResult = loaded;
+          }
+          item.transcriptLines = (loadedResult || []).map(cloneTranscriptLine);
           if (shouldRender && win && win.transcriptLines !== transcriptViewer.lines) {
             win.transcriptLines = transcriptViewer.lines;
           }
@@ -1604,7 +1613,11 @@ export async function runBatchExtraction(): Promise<void> {
               viewedItem.durationSec ?? undefined
             );
             if (!alreadyLoadedInPlayer && firstStartMs > 0 && loadResult !== false && typeof win.seekCompanionPlayer === 'function') {
-              win.seekCompanionPlayer(firstStartMs, false, firstLine?.id, false);
+              if (hasUserDetachedFromTranscriptFollow()) {
+                win.seekCompanionPlayer(firstStartMs, false, firstLine?.id, false, true);
+              } else {
+                win.seekCompanionPlayer(firstStartMs, false, firstLine?.id, false);
+              }
             }
           } catch (_) {}
         }

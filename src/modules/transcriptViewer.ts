@@ -843,6 +843,7 @@ export function renderTranscriptLines(lines: TranscriptLine[], preserveScroll = 
       syncConfidenceButtonAndReviewBar(lines);
     }
     updateUndoRedoButtonsUI();
+    updateTranscriptJumpPillVisibility();
     return;
   }
 
@@ -2367,6 +2368,7 @@ export function filterTranscriptLines(): void {
   if (confidenceHighlightingActive) {
     syncConfidenceJumpControls();
   }
+  updateTranscriptJumpPillVisibility();
 }
 
 export function clearTranscriptSearch(): void {

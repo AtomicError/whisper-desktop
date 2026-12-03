@@ -1,5 +1,11 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { transcriptViewer } from './transcriptViewer';
+import {
+  resetTranscriptScrollState,
+  setTranscriptLiveStreaming,
+  isTranscriptAutoFollowActive,
+  hasUserDetachedFromTranscriptFollow
+} from './transcriptViewportScroll';
 import { logsController } from './logsController';
 import { updateTranscribeActionButtons, updateTranscribeWorkflowButtons } from './workflowBridge';
 import { cancelPendingTranscribeHudHide } from './nativeWindow';
@@ -1597,6 +1603,165 @@ describe('batchProcessor module', () => {
       } finally {
         clearBatchQueue();
         (window as any).updateTranscribeWorkflowButtons = prevWorkflowBtns;
+        (window as any).localScannedTransModels = prevModels;
+        (window as any).settingsState = prevSettings;
+        (window as any).invoke = prevInvoke;
+        (globalThis as any).document = prevDoc;
+      }
+    });
+
+    it('resets transcript auto-follow when advancing to the next batch item and preserves scroll on detached active completion', async () => {
+      const prevDoc = (globalThis as any).document;
+      const prevInvoke = (window as any).invoke;
+      const prevModels = (window as any).localScannedTransModels;
+      const prevSettings = (window as any).settingsState;
+      const prevLoadMedia = (window as any).loadMediaIntoCompanionPlayer;
+      const prevSeek = (window as any).seekCompanionPlayer;
+
+      const listeners: Record<string, Function[]> = {};
+      const viewport: any = {
+        id: 'transcript-viewport',
+        innerHTML: '',
+        scrollTop: 0,
+        scrollHeight: 1000,
+        clientHeight: 300,
+        appendChild: vi.fn((c: any) => {
+          viewport.children.push(c);
+          return c;
+        }),
+        children: [] as any[],
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        addEventListener: (ev: string, fn: Function) => {
+          listeners[ev] = [...(listeners[ev] || []), fn];
+        },
+        scrollTo: vi.fn((opts: any) => {
+          if (opts && typeof opts.top === 'number') viewport.scrollTop = opts.top;
+        })
+      };
+
+      (globalThis as any).document = {
+        activeElement: null,
+        getElementById: (id: string) => (id === 'transcript-viewport' ? viewport : null),
+        createElement: () => ({
+          className: '',
+          style: {},
+          dataset: {},
+          setAttribute: vi.fn(),
+          removeAttribute: vi.fn(),
+          addEventListener: vi.fn(),
+          appendChild: vi.fn(),
+          querySelector: () => null,
+          classList: { add: vi.fn(), remove: vi.fn(), toggle: vi.fn(), contains: () => false }
+        }),
+        createDocumentFragment: () => ({ appendChild: vi.fn() }),
+        querySelector: () => null,
+        querySelectorAll: () => []
+      };
+
+      (window as any).settingsState = {
+        selectedBackend: 'Standard',
+        modelPath: 'ggml-base.en.bin',
+        outputDirMode: 'source'
+      };
+      (window as any).localScannedTransModels = ['ggml-base.en.bin'];
+      (window as any).loadMediaIntoCompanionPlayer = vi.fn().mockResolvedValue(true);
+      const seekMock = vi.fn();
+      (window as any).seekCompanionPlayer = seekMock;
+
+      let resolveFirst!: (val: any) => void;
+      let resolveSecond!: (val: any) => void;
+      const firstPromise = new Promise(r => { resolveFirst = r; });
+      const secondPromise = new Promise(r => { resolveSecond = r; });
+
+      let observedAutoFollowAtSecondStart = false;
+      (window as any).invoke = vi.fn((cmd: string, args?: any) => {
+        if (cmd === 'convert_media_file') {
+          return Promise.resolve(`${args.filePath}.wav`);
+        }
+        if (cmd === 'start_transcription_task') {
+          const isSecond = String(args?.wavPath || '').includes('second.mp4');
+          if (isSecond) {
+            observedAutoFollowAtSecondStart = isTranscriptAutoFollowActive() && !hasUserDetachedFromTranscriptFollow();
+            return secondPromise;
+          }
+          return firstPromise;
+        }
+        if (cmd === 'get_transcript_session_data') {
+          const isSecond = String(args?.sessionFile || '').includes('second.json');
+          return Promise.resolve(
+            JSON.stringify({
+              transcription: [
+                {
+                  timestamps: { from: '00:00:05,000', to: '00:00:07,000' },
+                  offsets: { from: 5000, to: 7000 },
+                  text: isSecond ? 'Second file line' : 'First file line'
+                }
+              ]
+            })
+          );
+        }
+        return Promise.resolve(null);
+      });
+
+      try {
+        resetTranscriptScrollState(true);
+        setTranscriptLiveStreaming(false);
+        batchProcessor.setIsBatchMode(true);
+        batchProcessor.setItems([
+          { path: '/media/first.mp4', name: 'first.mp4', durationSec: 10, status: 'pending' },
+          { path: '/media/second.mp4', name: 'second.mp4', durationSec: 12, status: 'pending' }
+        ]);
+
+        const batchPromise = runBatchExtraction();
+        await Promise.resolve();
+        await Promise.resolve();
+
+        // Detach during first file's live transcription
+        transcriptViewer.appendLine('[00:00:00 --> 00:00:02]', 'Live line 1');
+        viewport.scrollTop = 180;
+        listeners['wheel'][0]({ deltaY: -40 });
+        expect(hasUserDetachedFromTranscriptFollow()).toBe(true);
+
+        resolveFirst({
+          internalJsonPath: '/tmp/first.json',
+          outputDir: '/media',
+          generatedFiles: ['first.srt'],
+          durationMs: 1000,
+          speedFactor: 5.0
+        });
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+
+        // Reading position on first item was preserved on completion
+        expect(viewport.scrollTop).toBe(180);
+
+        // Wait microtasks for second item to enter transcription
+        for (let t = 0; t < 6; t++) await Promise.resolve();
+        expect(observedAutoFollowAtSecondStart).toBe(true);
+
+        // Detach during second (final) item too and verify completion preserves scrollTop & suppresses seek scroll
+        viewport.scrollTop = 210;
+        listeners['wheel'][0]({ deltaY: -40 });
+        resolveSecond({
+          internalJsonPath: '/tmp/second.json',
+          outputDir: '/media',
+          generatedFiles: ['second.srt'],
+          durationMs: 1200,
+          speedFactor: 4.5
+        });
+        await batchPromise;
+
+        expect(viewport.scrollTop).toBe(210);
+        expect(seekMock).toHaveBeenCalledWith(5000, false, expect.any(Number), false, true);
+      } finally {
+        clearBatchQueue();
+        resetTranscriptScrollState(true);
+        setTranscriptLiveStreaming(false);
+        (window as any).loadMediaIntoCompanionPlayer = prevLoadMedia;
+        (window as any).seekCompanionPlayer = prevSeek;
         (window as any).localScannedTransModels = prevModels;
         (window as any).settingsState = prevSettings;
         (window as any).invoke = prevInvoke;

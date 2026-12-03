@@ -761,6 +761,7 @@ export function unloadCompanionPlayer(): void {
   clearPendingMetadataSeek();
   currentHighlightedLineId = null;
   explicitTargetLineId = null;
+  suppressNextSeekScroll = false;
   lastRenderedSubtitleText = '';
   if (companionSubtitleCanvas) {
     if (companionCanvasCtx) {

@@ -3433,6 +3433,7 @@ export class TranslationStudioController {
     this.suppressSyncScrollUntil = Date.now() + 150;
     this.sourceCountBadge.textContent = String(this.state.sourceCues.length);
     this.renderCueList(this.sourceList, this.state.sourceCues, false);
+    this.suppressSyncScrollUntil = Date.now() + 150;
     if (applyFilter) this.applySearchFilter();
   }
 
@@ -3441,6 +3442,7 @@ export class TranslationStudioController {
     this.suppressSyncScrollUntil = Date.now() + 150;
     this.targetCountBadge.textContent = String(this.state.translatedCues.length);
     this.renderCueList(this.targetList, this.state.translatedCues, true);
+    this.suppressSyncScrollUntil = Date.now() + 150;
     if (applyFilter) this.applySearchFilter();
   }
 
@@ -3953,7 +3955,7 @@ export class TranslationStudioController {
           this.state.translatedRawText = prevTranslation.translatedRawText;
           this.state.translatedCues = prevTranslation.translatedCues;
           this.renderTargetCues();
-        this.syncTargetScrollToSourceRatio();
+          this.syncTargetScrollToSourceRatio();
         }
         this.state.progress = prevTranslation.progress;
         this.state.progressMsg = prevTranslation.progressMsg;

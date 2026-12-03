@@ -395,20 +395,23 @@ function createLogLineElement(payload: LogEntry, forceHeader = false): HTMLDivEl
   return logLine;
 }
 
-function promoteFirstLogLineHeader(viewport: HTMLElement): void {
-  const first = viewport.firstElementChild as HTMLElement | null;
-  if (!first || typeof first.querySelector !== 'function' || typeof first.replaceChild !== 'function') {
+function promoteLogLineHeader(lineEl: HTMLElement | null): void {
+  if (!lineEl || typeof lineEl.querySelector !== 'function' || typeof lineEl.replaceChild !== 'function') {
     return;
   }
-  const timeSpacer = first.querySelector('.log-time-spacer');
-  const catSpacer = first.querySelector('.log-cat-spacer');
+  const timeSpacer = lineEl.querySelector('.log-time-spacer');
+  const catSpacer = lineEl.querySelector('.log-cat-spacer');
   if (!timeSpacer && !catSpacer) return;
 
-  const category = first.dataset.category || '';
-  const timestamp = first.dataset.timestamp || '';
+  const category = lineEl.dataset?.category || '';
+  const timestamp = lineEl.dataset?.timestamp || '';
   const { timeEl, catEl } = createHeaderSpans(timestamp, category);
-  if (timeSpacer) first.replaceChild(timeEl, timeSpacer);
-  if (catSpacer) first.replaceChild(catEl, catSpacer);
+  if (timeSpacer) lineEl.replaceChild(timeEl, timeSpacer);
+  if (catSpacer) lineEl.replaceChild(catEl, catSpacer);
+}
+
+function promoteFirstLogLineHeader(viewport: HTMLElement): void {
+  promoteLogLineHeader(viewport.firstElementChild as HTMLElement | null);
 }
 
 function syncEmptyStateForNonMatchingAppend(): void {
@@ -484,6 +487,10 @@ function insertOutOfOrderLogLine(viewport: HTMLElement, payload: LogEntry, autoS
 
   const logLine = createLogLineElement(payload, true);
   viewport.insertBefore(logLine, insertBeforeEl);
+
+  if ((insertBeforeEl.dataset?.category || '') !== (payload.category || '')) {
+    promoteLogLineHeader(insertBeforeEl);
+  }
 
   if (insertedBeforeVisibleTop && typeof viewport.scrollHeight === 'number' && prevScrollHeight > 0) {
     const addedDelta = viewport.scrollHeight - prevScrollHeight;

@@ -10,7 +10,9 @@ import {
 import {
   appendTranscriptLine,
   clearTranscriptLines,
-  loadTranscriptFromJsonData
+  filterTranscriptLines,
+  loadTranscriptFromJsonData,
+  renderTranscriptLines
 } from './transcriptViewer';
 
 function createMockTranscriptDom() {
@@ -281,5 +283,40 @@ describe('transcriptViewportScroll & smart live transcript following', () => {
     viewport.scrollTop = 180;
     await loadTranscriptFromJsonData(jsonPayload, true, false);
     expect(viewport.scrollTop).toBe(0);
+  });
+
+  it('hides jump-to-bottom pill when renderTranscriptLines([]) or filterTranscriptLines() collapses viewport overflow', () => {
+    const { viewport, pillClasses, listeners, flushRaf } = createMockTranscriptDom();
+    setupTranscriptScrollControls();
+
+    for (let i = 0; i < 8; i++) {
+      appendTranscriptLine(`[00:00:0${i} --> 00:00:0${i + 1}]`, `Line ${i}`);
+    }
+    vi.advanceTimersByTime(100);
+
+    // Detach by scrolling up so pill becomes visible
+    listeners['wheel'][0]({ deltaY: -40 });
+    viewport.scrollTop = 60;
+    listeners['scroll'][0]();
+    flushRaf();
+    expect(pillClasses.has('visible')).toBe(true);
+
+    // Filtering reduces scrollHeight below clientHeight -> pill must hide
+    viewport.scrollHeight = 120;
+    viewport.scrollTop = 0;
+    filterTranscriptLines();
+    expect(pillClasses.has('visible')).toBe(false);
+
+    // Restore overflow and detach again, then render empty list -> pill must hide
+    viewport.scrollHeight = 740;
+    viewport.scrollTop = 60;
+    listeners['scroll'][0]();
+    flushRaf();
+    expect(pillClasses.has('visible')).toBe(true);
+
+    viewport.scrollHeight = 100;
+    viewport.scrollTop = 0;
+    renderTranscriptLines([]);
+    expect(pillClasses.has('visible')).toBe(false);
   });
 });

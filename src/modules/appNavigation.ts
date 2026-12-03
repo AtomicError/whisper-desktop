@@ -3,6 +3,12 @@ import { customSelectsMap } from './customSelect';
 import { logsController } from './logsController';
 import { modelHub } from './modelHub';
 import { transcriptViewer } from './transcriptViewer';
+import {
+  isTranscriptLiveStreaming,
+  isTranscriptAutoFollowActive,
+  scrollTranscriptToBottom,
+  updateTranscriptJumpPillVisibility
+} from './transcriptViewportScroll';
 import { batchProcessor } from './batchProcessor';
 import { getSelectedMediaFile } from './transcribePipeline';
 
@@ -116,6 +122,11 @@ export function switchView(viewName: string): void {
           viewport.querySelectorAll('.transcript-text-input').forEach(el => {
             transcriptViewer.autoResize(el as HTMLElement);
           });
+        }
+        if (isTranscriptLiveStreaming() && isTranscriptAutoFollowActive()) {
+          scrollTranscriptToBottom(false);
+        } else {
+          updateTranscriptJumpPillVisibility();
         }
         const win = typeof window !== 'undefined' ? (window as any) : null;
         if (win && typeof win.onTranscribeViewActivated === 'function') {

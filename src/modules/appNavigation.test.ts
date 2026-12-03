@@ -17,6 +17,10 @@ import * as transcribePipeline from './transcribePipeline';
 import { modelHub } from './modelHub';
 import { scrambleBatch, cancelActiveScramble } from '../i18n/textScramble';
 import { setLanguage, t } from '../i18n/index';
+import {
+  resetTranscriptScrollState,
+  setTranscriptLiveStreaming
+} from './transcriptViewportScroll';
 
 class MockElement {
   public tagName: string;
@@ -262,6 +266,43 @@ describe('appNavigation module', () => {
         cancelActiveScramble();
         vi.unstubAllGlobals();
         setLanguage('en', false);
+      }
+    });
+
+    it('scrolls #transcript-viewport to bottom on switchView("transcribe") when live auto-follow is active, and reveals jump pill when detached', () => {
+      const viewport: any = new MockElement('DIV');
+      viewport.id = 'transcript-viewport';
+      viewport.scrollTop = 0;
+      viewport.scrollHeight = 1200;
+      viewport.clientHeight = 300;
+      const pill = new MockElement('BUTTON');
+      pill.id = 'btn-transcript-jump-bottom';
+      domMap.set('transcript-viewport', viewport);
+      domMap.set('btn-transcript-jump-bottom', pill);
+
+      try {
+        resetTranscriptScrollState(true);
+        setTranscriptLiveStreaming(true);
+
+        switchView('logs');
+        switchView('transcribe');
+
+        expect(viewport.scrollTop).toBe(1200);
+        expect(pill.classList.contains('visible')).toBe(false);
+
+        // User detached from live follow while reading earlier segments
+        resetTranscriptScrollState(false);
+        setTranscriptLiveStreaming(true);
+        viewport.scrollTop = 150;
+
+        switchView('settings');
+        switchView('transcribe');
+
+        expect(viewport.scrollTop).toBe(150);
+        expect(pill.classList.contains('visible')).toBe(true);
+      } finally {
+        resetTranscriptScrollState(true);
+        setTranscriptLiveStreaming(false);
       }
     });
   });

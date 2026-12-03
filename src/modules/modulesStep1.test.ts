@@ -1132,6 +1132,81 @@ describe('logsController', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('promotes spacer header of the following line when an out-of-order log of a different category is inserted before it', () => {
+    logsController.clear();
+    const makeNode = (tag = 'div'): any => {
+      const node: any = {
+        tagName: tag.toUpperCase(),
+        className: '',
+        textContent: '',
+        dataset: {} as Record<string, string>,
+        children: [] as any[],
+        offsetTop: 0,
+        classList: { add: vi.fn(), remove: vi.fn(), toggle: vi.fn() },
+        querySelector: (sel: string) => {
+          if (sel === '.log-time-spacer') return node.children.find((c: any) => c.className === 'log-time-spacer') || null;
+          if (sel === '.log-cat-spacer') return node.children.find((c: any) => c.className === 'log-cat-spacer') || null;
+          return null;
+        },
+        appendChild: (c: any) => { node.children.push(c); return c; },
+        replaceChild: (next: any, prev: any) => {
+          const idx = node.children.indexOf(prev);
+          if (idx >= 0) node.children.splice(idx, 1, next);
+          return prev;
+        }
+      };
+      return node;
+    };
+
+    const viewport: any = {
+      scrollTop: 0,
+      scrollHeight: 0,
+      clientHeight: 300,
+      children: [] as any[],
+      querySelector: () => null,
+      appendChild: (c: any) => { viewport.children.push(c); viewport.scrollHeight += 24; return c; },
+      insertBefore: (c: any, ref: any) => {
+        const idx = viewport.children.indexOf(ref);
+        if (idx >= 0) viewport.children.splice(idx, 0, c);
+        else viewport.children.push(c);
+        viewport.scrollHeight += 24;
+        return c;
+      },
+      get firstElementChild() { return viewport.children[0] || null; },
+      set innerHTML(v: string) { if (v === '') viewport.children = []; },
+    };
+
+    vi.stubGlobal('document', {
+      getElementById: (id: string) => (id === 'log-viewport' ? viewport : null),
+      createElement: (tag: string) => makeNode(tag),
+    });
+
+    try {
+      const e10 = { seq: 10, timestamp: '10:00:00', category: 'FFmpeg', message: 'First FFmpeg' };
+      const e12 = { seq: 12, timestamp: '10:00:02', category: 'FFmpeg', message: 'Second FFmpeg' };
+      logsController.push(e10);
+      logsController.appendLogToViewport(e10);
+      logsController.push(e12);
+      logsController.appendLogToViewport(e12);
+
+      // Line seq 12 initially has spacers because it followed FFmpeg seq 10
+      expect(viewport.children[1].children[0].className).toBe('log-time-spacer');
+
+      // Out-of-order Whisper entry seq 11 arrives between seq 10 and seq 12
+      const e11 = { seq: 11, timestamp: '10:00:01', category: 'Whisper', message: 'Middle Whisper' };
+      logsController.push(e11);
+      logsController.appendLogToViewport(e11);
+
+      expect(viewport.children.map((c: any) => c.dataset.seq)).toEqual(['10', '11', '12']);
+      expect(viewport.children[1].children[1].textContent).toBe('WHISPER');
+      // Line seq 12 must have its FFmpeg header promoted so it does not visually inherit Whisper
+      expect(viewport.children[2].children[0].className).toBe('log-time');
+      expect(viewport.children[2].children[1].textContent).toBe('FFMPEG');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('themeManager', () => {
