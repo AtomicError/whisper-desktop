@@ -14,10 +14,10 @@
     "tauri": "tauri"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.11.5",
+    "@tauri-apps/cli": "^2.13.0",
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2",
-    "vite": "^8.2.2",
-    "vitest": "^5.0.1"
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   }
 }
