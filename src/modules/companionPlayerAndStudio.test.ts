@@ -44,6 +44,7 @@ import {
   updateCompanionTimeDisplay,
   initCompanionPlayerDOM,
   seekCompanionPlayer,
+  jumpCompanionPlayback,
   highlightActiveTranscriptSegment,
   changeCompanionVolume,
   adjustCompanionVolume,
@@ -4725,6 +4726,68 @@ describe('Modern Confidence Proofreading Workflow (Threshold, Review Bar, Filter
       (window as any).lastTranscribedSubtitlePath = prevSubtitlePath;
       (window as any).lastTranscribedOutputFiles = prevOutputFiles;
       (window as any).isBatchMode = prevBatchMode;
+    }
+  });
+
+  it('clears suppressNextSeekScroll on seek watchdog timeout and manual player seeks while paused', async () => {
+    vi.useFakeTimers();
+    try {
+      registerMockEl('transcript-viewport', 'DIV');
+      const videoEl = registerMockEl('companion-media-element', 'VIDEO') as any;
+      const seekSlider = registerMockEl('companion-seek-slider', 'INPUT') as any;
+      videoEl.readyState = 2;
+      videoEl.duration = 60;
+      videoEl.currentTime = 0;
+      videoEl.paused = true;
+
+      initCompanionPlayerDOM();
+
+      transcriptViewer.lines = [
+        { id: 0, timeRange: '[00:00:00.000 --> 00:00:02.000]', text: 'First', startMs: 0, endMs: 2000 },
+        { id: 1, timeRange: '[00:00:05.000 --> 00:00:08.000]', text: 'Second', startMs: 5000, endMs: 8000 }
+      ];
+      renderTranscriptLines(transcriptViewer.lines);
+
+      const secondCard = mockDocument.querySelector('.transcript-card[data-id="1"]') as any;
+      const scrollSpy = vi.spyOn(secondCard, 'scrollIntoView');
+
+      const trigger = (el: any, evt: string) => {
+        (el._listeners.get(evt) || []).forEach((fn: any) => fn({ target: el }));
+      };
+
+      // 1. Silent initial seek to 0ms (no seeked fired) -> watchdog timeout must clear suppressNextSeekScroll
+      seekCompanionPlayer(0, false, 0, false, true);
+      vi.advanceTimersByTime(1050);
+
+      videoEl.currentTime = 6;
+      trigger(videoEl, 'seeked');
+      expect(scrollSpy).toHaveBeenCalledTimes(1);
+
+      // 2. Reset back to segment 0, then trigger silent seek followed immediately by jumpCompanionPlayback while paused
+      seekCompanionPlayer(0, false, 0, false, false);
+      scrollSpy.mockClear();
+
+      seekCompanionPlayer(0, false, 0, false, true);
+      jumpCompanionPlayback(6);
+      videoEl.currentTime = 6;
+      trigger(videoEl, 'seeked');
+      expect(scrollSpy).toHaveBeenCalledTimes(1);
+
+      // 3. Reset back to segment 0, then trigger silent seek followed by manual seek slider commit while paused
+      seekCompanionPlayer(0, false, 0, false, false);
+      scrollSpy.mockClear();
+
+      seekCompanionPlayer(0, false, 0, false, true);
+      seekSlider.value = '10'; // 10% of 60s = 6s
+      trigger(seekSlider, 'pointerdown');
+      trigger(seekSlider, 'change');
+      videoEl.currentTime = 6;
+      trigger(videoEl, 'seeked');
+      expect(scrollSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      unloadCompanionPlayer();
+      transcriptViewer.lines = [];
+      vi.useRealTimers();
     }
   });
 });

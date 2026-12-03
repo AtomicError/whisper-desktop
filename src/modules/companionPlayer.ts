@@ -158,6 +158,8 @@ function armSeekWatchdog(): void {
     seekWatchdogTimer = null;
     isSeeking = false;
     isVideoSeeking = false;
+    explicitTargetLineId = null;
+    suppressNextSeekScroll = false;
   }, 1000);
 }
 
@@ -630,6 +632,8 @@ export function jumpCompanionPlayback(seconds: number): void {
   if (!videoEl) return;
   const dur = videoEl.duration || activeMediaInfo?.durationSec || 0;
   const targetTime = Math.max(0, Math.min(dur || 999999, videoEl.currentTime + seconds));
+  explicitTargetLineId = null;
+  suppressNextSeekScroll = false;
   isSeeking = true;
   isVideoSeeking = true;
   videoEl.currentTime = targetTime;
@@ -1446,6 +1450,8 @@ export function initCompanionPlayerDOM(): void {
     const commitSeek = () => {
       if (!isSeeking) return;
       isSeeking = false;
+      explicitTargetLineId = null;
+      suppressNextSeekScroll = false;
       const dur = videoEl.duration || activeMediaInfo?.durationSec || 0;
       const pct = parseFloat(seekSlider.value) || 0;
       updateSliderTrackProgress(seekSlider, pct, '--seek-pct');

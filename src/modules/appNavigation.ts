@@ -22,7 +22,7 @@ declare global {
     wakeCompanionPlayerSurface?: () => void;
     unloadCompanionPlayer?: () => void;
     getActiveMediaInfo?: () => unknown;
-    highlightActiveTranscriptSegment?: (currentSec: number, forcedLineId?: number) => void;
+    highlightActiveTranscriptSegment?: (currentSec: number, forcedLineId?: number, suppressScroll?: boolean) => void;
   }
 }
 

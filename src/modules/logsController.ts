@@ -36,7 +36,7 @@ let _searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 export function setupLogsControls(): void {
   setupViewportLogsControls({
-    onAutoScrollReengaged: () => trimLogViewportToLimit(MAX_VIEWPORT_LINES, false)
+    onAutoScrollReengaged: () => trimLogViewportToLimit(MAX_VIEWPORT_LINES, true)
   });
 }
 
@@ -438,6 +438,8 @@ function trimLogViewportToLimit(maxLines = MAX_VIEWPORT_LINES, preserveVisualScr
 
   const prevScrollHeight =
     preserveVisualScroll && typeof viewport.scrollHeight === 'number' ? viewport.scrollHeight : 0;
+  const prevScrollTop =
+    preserveVisualScroll && typeof viewport.scrollTop === 'number' ? viewport.scrollTop : 0;
   let removedAny = false;
   while (viewport.children.length > maxLines && viewport.firstElementChild) {
     viewport.removeChild(viewport.firstElementChild);
@@ -446,10 +448,10 @@ function trimLogViewportToLimit(maxLines = MAX_VIEWPORT_LINES, preserveVisualScr
 
   if (removedAny) {
     promoteFirstLogLineHeader(viewport);
-    if (preserveVisualScroll && typeof viewport.scrollHeight === 'number' && prevScrollHeight > 0) {
+    if (preserveVisualScroll && typeof viewport.scrollHeight === 'number' && prevScrollHeight > 0 && prevScrollTop > 0) {
       const removedDelta = prevScrollHeight - viewport.scrollHeight;
-      if (removedDelta > 0 && viewport.scrollTop > 0) {
-        viewport.scrollTop = Math.max(0, viewport.scrollTop - removedDelta);
+      if (removedDelta > 0) {
+        viewport.scrollTop = Math.max(0, prevScrollTop - removedDelta);
         syncLastViewportScrollTop(viewport.scrollTop);
       }
     }

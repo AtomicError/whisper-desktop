@@ -1207,6 +1207,94 @@ describe('logsController', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('preserves relative scroll offset during trim on smooth scrollToBottom(true) so smooth animation is not skipped', () => {
+    logsController.clear();
+    const makeMockNode = (tag = 'div'): any => {
+      const node: any = {
+        tagName: tag.toUpperCase(),
+        className: '',
+        textContent: '',
+        dataset: {} as Record<string, string>,
+        children: [] as any[],
+        scrollTop: 0,
+        scrollHeight: 0,
+        clientHeight: 300,
+        classList: { add: vi.fn(), remove: vi.fn(), toggle: vi.fn() },
+        setAttribute: vi.fn(),
+        removeAttribute: vi.fn(),
+        querySelector: (sel: string) => {
+          if (sel === '.log-time-spacer') return node.children.find((c: any) => c.className === 'log-time-spacer') || null;
+          if (sel === '.log-cat-spacer') return node.children.find((c: any) => c.className === 'log-cat-spacer') || null;
+          return null;
+        },
+        appendChild: (c: any) => {
+          node.children.push(c);
+          if (node === viewport) node.scrollHeight += 24;
+          return c;
+        },
+        removeChild: (c: any) => {
+          const idx = node.children.indexOf(c);
+          if (idx >= 0) {
+            node.children.splice(idx, 1);
+            if (node === viewport) {
+              node.scrollHeight -= 24;
+              const maxScroll = Math.max(0, node.scrollHeight - node.clientHeight);
+              if (node.scrollTop > maxScroll) node.scrollTop = maxScroll;
+            }
+          }
+          return c;
+        },
+        replaceChild: (next: any, prev: any) => {
+          const idx = node.children.indexOf(prev);
+          if (idx >= 0) node.children.splice(idx, 1, next);
+          return prev;
+        },
+        get firstElementChild() { return node.children[0] || null; },
+        addEventListener: vi.fn(),
+        scrollTo: vi.fn(),
+      };
+      return node;
+    };
+
+    const viewport = makeMockNode('div');
+    const autoScroll = makeMockNode('input');
+    autoScroll.checked = false;
+    const pill = makeMockNode('button');
+
+    vi.stubGlobal('document', {
+      getElementById: (id: string) =>
+        id === 'log-viewport' ? viewport : id === 'log-autoscroll' ? autoScroll : id === 'btn-logs-jump-bottom' ? pill : null,
+      createElement: (tag: string) => makeMockNode(tag),
+    });
+    vi.stubGlobal('window', {
+      matchMedia: () => ({ matches: false }),
+    });
+
+    try {
+      logsController.setup();
+
+      // 2000 lines * 24px = 48000px total height; user reading near line 1600 (scrollTop = 38400)
+      for (let i = 0; i < 2000; i++) {
+        logsController.appendLogToViewport({
+          seq: i + 1,
+          timestamp: '10:00:00',
+          category: 'Whisper',
+          message: `Line ${i}`,
+        });
+      }
+      viewport.scrollTop = 38400;
+
+      // Re-engaging with smooth=true must compensate scrollTop during 500-line trim so scrollTo(..., 'smooth') runs
+      logsController.scrollToBottom(true);
+
+      expect(viewport.children.length).toBe(1500);
+      expect(viewport.scrollTop).toBe(26400); // 38400 - (500 * 24)
+      expect(viewport.scrollTo).toHaveBeenCalledWith({ top: 36000, behavior: 'smooth' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('themeManager', () => {
