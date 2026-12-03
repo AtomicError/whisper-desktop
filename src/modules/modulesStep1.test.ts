@@ -1453,6 +1453,83 @@ describe('logsController', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('keeps Auto Scroll engaged on redrawLogsViewport even if rAF is delayed past 100ms, and defaults missing #log-autoscroll to enabled', () => {
+    vi.useFakeTimers();
+    logsController.clear();
+    const listeners: Record<string, Function[]> = {};
+    const rafQueue: FrameRequestCallback[] = [];
+
+    const viewport: any = {
+      scrollTop: 0,
+      scrollHeight: 2000,
+      clientHeight: 300,
+      children: [] as any[],
+      appendChild: (node: any) => {
+        viewport.children.push(node);
+      },
+      querySelector: () => null,
+      addEventListener: (ev: string, fn: Function) => {
+        listeners[ev] = [...(listeners[ev] || []), fn];
+      },
+    };
+    const autoScroll: any = { checked: true, addEventListener: vi.fn() };
+    const makeEl = () => ({
+      className: '',
+      dataset: {} as Record<string, string>,
+      textContent: '',
+      children: [] as any[],
+      appendChild(c: any) {
+        this.children.push(c);
+      },
+    });
+
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    });
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+      if (id >= 1 && id <= rafQueue.length) rafQueue[id - 1] = () => {};
+    });
+    vi.stubGlobal('document', {
+      getElementById: (id: string) => (id === 'log-viewport' ? viewport : id === 'log-autoscroll' ? autoScroll : null),
+      createElement: () => makeEl(),
+      querySelectorAll: () => [],
+    });
+
+    try {
+      logsController.setup();
+      logsController.push({ timestamp: '10:00:00', category: 'Whisper', message: 'Line 1' });
+      logsController.redraw();
+
+      // Simulate background tab where 100ms redraw timer fires before rAF executes
+      vi.advanceTimersByTime(150);
+      expect(autoScroll.checked).toBe(true);
+
+      // Flush delayed rAF -> snaps to bottom
+      while (rafQueue.length > 0) rafQueue.shift()!(0);
+      expect(viewport.scrollTop).toBe(2000);
+
+      // Missing #log-autoscroll element in DOM must still default to auto-scroll enabled
+      vi.stubGlobal('document', {
+        getElementById: (id: string) => (id === 'log-viewport' ? viewport : null),
+        createElement: () => makeEl(),
+        querySelectorAll: () => [],
+      });
+      viewport.scrollTop = 0;
+      logsController.redraw();
+      while (rafQueue.length > 0) rafQueue.shift()!(0);
+      expect(viewport.scrollTop).toBe(2000);
+
+      viewport.scrollTop = 0;
+      logsController.appendLogToViewport({ timestamp: '10:00:01', category: 'Whisper', message: 'Line 2' });
+      vi.advanceTimersByTime(100);
+      expect(viewport.scrollTop).toBe(2000);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('themeManager', () => {

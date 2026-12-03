@@ -418,4 +418,38 @@ describe('transcriptViewportScroll & smart live transcript following', () => {
     flushRaf();
     expect(isTranscriptAutoFollowActive()).toBe(true);
   });
+
+  it('disengages auto-follow and shows jump pill if smooth scrollTranscriptToBottom(true) hits 6000ms cap short of bottom without pointerdown', () => {
+    const { viewport, pillClasses, listeners, flushRaf } = createMockTranscriptDom();
+    viewport.scrollTo = vi.fn();
+    setupTranscriptScrollControls();
+
+    for (let i = 0; i < 8; i++) {
+      appendTranscriptLine(`[00:00:0${i} --> 00:00:0${i + 1}]`, `Segment ${i}`);
+    }
+    vi.advanceTimersByTime(100);
+    viewport.scrollHeight = 5000;
+    viewport.scrollTop = 100;
+    listeners['scroll'][0]();
+    flushRaf();
+    expect(isTranscriptAutoFollowActive()).toBe(false);
+
+    scrollTranscriptToBottom(true);
+    expect(isTranscriptAutoFollowActive()).toBe(true);
+    expect(pillClasses.has('visible')).toBe(false);
+
+    // Advance downward every 900ms until past the 6000ms cap while still far from bottom
+    for (let step = 1; step <= 7; step++) {
+      vi.advanceTimersByTime(900);
+      viewport.scrollTop = 100 + step * 300; // max 2200; distanceFromBottom = 2500 > 140
+      listeners['scroll'][0]();
+      flushRaf();
+    }
+    // Wait out final watchdog slice so finishProgrammaticBottomScroll fires
+    vi.advanceTimersByTime(1250);
+
+    expect(isTranscriptAutoFollowActive()).toBe(false);
+    expect(hasUserDetachedFromTranscriptFollow()).toBe(true);
+    expect(pillClasses.has('visible')).toBe(true);
+  });
 });

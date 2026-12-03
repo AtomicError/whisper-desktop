@@ -38,7 +38,7 @@ export interface ViewportScrollController {
   cancelProgrammaticBottomScroll: () => void;
   resetScrollState: () => void;
   syncLastScrollTop: (scrollTop: number) => void;
-  armProgrammaticBottomScroll: (durationMs?: number) => void;
+  armProgrammaticBottomScroll: (durationMs?: number, disengageIfIncomplete?: boolean) => void;
   isProgrammaticBottomScrollActive: () => boolean;
   updateJumpPillVisibility: () => void;
   scheduleAppendAutoScroll: (viewport: HTMLElement) => void;
@@ -79,6 +79,7 @@ export function createViewportScrollController(
   let lastViewportScrollTop = 0;
   let isProgrammaticBottomScroll = false;
   let userInteractedDuringProgrammaticScroll = false;
+  let disengageIfIncompleteOnFinish = false;
   let programmaticBottomScrollTimer: ReturnType<typeof setTimeout> | null = null;
   let programmaticBottomScrollDurationMs = 100;
   let programmaticBottomScrollStartedAt = 0;
@@ -111,6 +112,7 @@ export function createViewportScrollController(
   function cancelProgrammaticBottomScroll(): void {
     isProgrammaticBottomScroll = false;
     userInteractedDuringProgrammaticScroll = false;
+    disengageIfIncompleteOnFinish = false;
     programmaticBottomScrollStartedAt = 0;
     if (programmaticBottomScrollTimer !== null) {
       clearTimeout(programmaticBottomScrollTimer);
@@ -140,6 +142,7 @@ export function createViewportScrollController(
 
   function finishProgrammaticBottomScroll(viewport: HTMLElement): void {
     const interacted = userInteractedDuringProgrammaticScroll;
+    const shouldDisengageIfIncomplete = disengageIfIncompleteOnFinish;
     syncLastScrollTop(viewport.scrollTop);
     cancelProgrammaticBottomScroll();
 
@@ -147,7 +150,7 @@ export function createViewportScrollController(
     if (
       distanceFromBottom > jumpPillThresholdPx &&
       appendScrollDebounceTimer === null &&
-      (interacted || !config.isFollowing())
+      (shouldDisengageIfIncomplete || interacted || !config.isFollowing())
     ) {
       config.setFollowing(false, 'scroll');
     }
@@ -161,23 +164,19 @@ export function createViewportScrollController(
     }
     programmaticBottomScrollTimer = setTimeout(() => {
       programmaticBottomScrollTimer = null;
-      if (typeof document === 'undefined') {
-        cancelProgrammaticBottomScroll();
-        return;
-      }
       const viewport = getViewport();
       if (viewport) {
         finishProgrammaticBottomScroll(viewport);
       } else {
-        isProgrammaticBottomScroll = false;
-        userInteractedDuringProgrammaticScroll = false;
+        cancelProgrammaticBottomScroll();
       }
     }, durationMs);
   }
 
-  function armProgrammaticBottomScroll(durationMs = 100): void {
+  function armProgrammaticBottomScroll(durationMs = 100, disengageIfIncomplete = false): void {
     cancelProgrammaticBottomScroll();
     isProgrammaticBottomScroll = true;
+    disengageIfIncompleteOnFinish = disengageIfIncomplete;
     programmaticBottomScrollDurationMs = durationMs;
     programmaticBottomScrollStartedAt = Date.now();
     scheduleProgrammaticBottomScrollTimer(durationMs);
@@ -243,7 +242,7 @@ export function createViewportScrollController(
 
     cancelProgrammaticBottomScroll();
     if (effectiveSmooth) {
-      armProgrammaticBottomScroll(PROGRAMMATIC_SCROLL_LOCK_MS);
+      armProgrammaticBottomScroll(PROGRAMMATIC_SCROLL_LOCK_MS, true);
       viewport.scrollTo({ top: viewport.scrollHeight, behavior: 'smooth' });
     } else {
       viewport.scrollTop = viewport.scrollHeight;

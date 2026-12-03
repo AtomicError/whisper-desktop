@@ -431,6 +431,10 @@ function isAutoScrollPaused(): boolean {
   return Boolean(autoScrollEl && !autoScrollEl.checked);
 }
 
+function isAutoScrollEnabled(): boolean {
+  return !isAutoScrollPaused();
+}
+
 function trimLogViewportToLimit(maxLines = MAX_VIEWPORT_LINES, preserveVisualScroll = false): void {
   if (typeof document === 'undefined') return;
   const viewport = document.getElementById('log-viewport');
@@ -549,8 +553,7 @@ export function appendLogToViewport(payload: LogEntry, isBatchRedraw = false): v
 
   if (isBatchRedraw) return;
 
-  const autoScrollEl = document.getElementById('log-autoscroll') as HTMLInputElement | null;
-  if (autoScrollEl?.checked) {
+  if (isAutoScrollEnabled()) {
     scheduleAppendAutoScroll(viewport);
   } else {
     updateLogJumpPillVisibility();
@@ -584,7 +587,7 @@ export function redrawLogsViewport(preserveScroll = false): void {
   updateLogsButtonsState();
   if (!viewport) return;
 
-  const autoScroll = (document.getElementById('log-autoscroll') as HTMLInputElement | null)?.checked;
+  const autoScroll = isAutoScrollEnabled();
   const savedScrollTop = preserveScroll && !autoScroll ? viewport.scrollTop : 0;
   if (autoScroll) {
     armRedrawProgrammaticBottomScroll();

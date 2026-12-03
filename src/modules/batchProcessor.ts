@@ -1454,13 +1454,11 @@ export async function runBatchExtraction(): Promise<void> {
         if (subFile) {
           const sep = outputDir.includes('\\') && !outputDir.includes('/') ? '\\' : '/';
           const subFullPath = `${outputDir}${sep}${subFile}`;
-          let loadedResult: any[] = [];
-          if (shouldPreserveReadingPosition) {
-            loadedResult = await loadTranscriptFromFileWithScrollOption(subFullPath, shouldRender, true);
-          } else {
-            const loaded = await loadTranscriptFromFile(subFullPath, shouldRender);
-            loadedResult = loaded;
-          }
+          const loadedResult = await loadTranscriptFromFileWithScrollOption(
+            subFullPath,
+            shouldRender,
+            shouldPreserveReadingPosition
+          );
           item.transcriptLines = (loadedResult || []).map(cloneTranscriptLine);
           if (shouldRender && win && win.transcriptLines !== transcriptViewer.lines) {
             win.transcriptLines = transcriptViewer.lines;

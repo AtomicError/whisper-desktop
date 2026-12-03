@@ -1367,7 +1367,7 @@ it releases chemicals that hit your eyes
 
     // 8. Verify loadTranscriptFromFile supports background parsing without touching viewer DOM
     expect(viewerContent).toContain('export async function loadTranscriptFromFile(fullPath: string, shouldRender = true)');
-    expect(batchContent).toContain('const loaded = await loadTranscriptFromFile(subFullPath, shouldRender);');
+    expect(batchContent).toContain('const loadedResult = await loadTranscriptFromFileWithScrollOption(\n            subFullPath,\n            shouldRender,\n            shouldPreserveReadingPosition\n          );');
   });
 
   it('supports silent background transcript loading via loadTranscriptFromFile without UI flicker', async () => {
