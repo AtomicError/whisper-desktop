@@ -265,6 +265,8 @@ Switch to the **Files** tab in the setup deck when processing a folder of record
 * **Per-item review:** Click any finished file to play back and edit its transcript with an isolated undo history
 * **Sequential execution:** Global transcription settings apply to every item, and jobs run sequentially so one bad file won't derail the queue
 
+---
+
 ### Translation Studio
 
 Translate `.srt`, `.vtt`, `.lrc`, or `.txt` files into **122 target languages** (searchable by native script, English name, or ISO code) while keeping every cue index and millisecond timestamp intact.
@@ -289,6 +291,8 @@ Translate `.srt`, `.vtt`, `.lrc`, or `.txt` files into **122 target languages** 
   * **Linux:** Secret Service / KWallet
   * **Windows:** Credential Manager
   * **macOS:** Keychain
+
+---
 
 ### Hardsub Studio
 
@@ -325,6 +329,8 @@ Streams locally over `127.0.0.1` (ephemeral port + access token) into a player c
 * **Quick presets:** *Draft*, *Balanced*, *High Quality*, and *Ultra / Master*
 * **FFmpeg command preview:** Copyable live command reflecting your export settings
 * **Progress telemetry:** Real-time encoding progress, speed, and elapsed time
+
+---
 
 ### Model Hub
 
