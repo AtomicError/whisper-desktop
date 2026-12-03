@@ -17,6 +17,7 @@ import {
   createModelRowElement,
   setActiveModelFromTable,
   fetchActiveProviderModels,
+  deleteProviderByName,
   renderProvidersGrid,
   renderModelsRegistryTable,
   saveActiveProviderModels,
@@ -2158,6 +2159,655 @@ describe('translationProviders module', () => {
       const provA = JSON.parse(getSettingsState().translateAiProviders)[0];
       expect(provA.baseUrl).toBe('https://a.example/v3');
       expect(provA.apiKey).toBe('__KEYRING__');
+    });
+
+    it('does not revert opt-out checkbox over a newly typed key on keyring failure and preserves re-check keyring intent across provider switch', async () => {
+      let rejectOptOutKeyring!: (err: Error) => void;
+      let resolveOptOutKeyring!: (val: string) => void;
+      let mode: 'failed-optout-new-key' | 'optout-recheck-switch' = 'failed-optout-new-key';
+      const keyringStore = new Map<string, string>([['ProvA', 'secret-a']]);
+
+      const invokeSpy = vi.fn().mockImplementation((cmd: string, args: any) => {
+        if (cmd === 'get_keyring_credential') {
+          if (mode === 'failed-optout-new-key') {
+            return new Promise<string>((_res, rej) => {
+              rejectOptOutKeyring = rej;
+            });
+          }
+          return new Promise<string>(res => {
+            resolveOptOutKeyring = res;
+          });
+        }
+        if (cmd === 'delete_keyring_credential') {
+          keyringStore.delete(args.providerName);
+          return Promise.resolve(undefined);
+        }
+        if (cmd === 'store_keyring_credential') {
+          keyringStore.set(args.providerName, args.key);
+          return Promise.resolve(undefined);
+        }
+        return Promise.resolve(undefined);
+      });
+      (globalThis as any).window.__TAURI__ = { core: { invoke: invokeSpy } };
+
+      const provSelect = makeEl('select', 'opt-translateAiProvider');
+      provSelect.value = 'ProvA';
+      makeEl('select', 'opt-translateAiModel');
+      makeEl('div', 'provider-manager-card');
+      makeEl('input', 'mgr-provider-url');
+      makeEl('select', 'mgr-provider-format');
+      const keyInput = makeEl('input', 'mgr-provider-key');
+      keyInput.nextElementSibling = makeEl('button');
+      const keyringChk = makeEl('input', 'mgr-provider-use-keyring');
+      makeEl('textarea', 'mgr-provider-prompt');
+
+      setSettingsState({
+        translateAiProvider: 'ProvA',
+        translateAiProviders: JSON.stringify([
+          { name: 'ProvA', baseUrl: 'https://a.example/v1', apiKey: '__KEYRING__', useKeyring: true, models: [] },
+          { name: 'ProvB', baseUrl: 'https://b.example/v1', apiKey: '__KEYRING__', useKeyring: true, models: [] }
+        ])
+      });
+      setupTranslationEventListeners();
+      onProviderChanged('general', true);
+
+      // Case 1: Opt-out starts, user types a replacement plaintext key with keyring unchecked, then old opt-out fails
+      keyringChk.checked = false;
+      const failedOptOut = saveActiveProviderGeneral(true);
+
+      keyInput.value = 'sk-user-replacement';
+      (keyInput.listeners.input || []).forEach((fn: any) => fn({ target: keyInput }));
+      const saveNewKey = saveActiveProviderGeneral(true);
+
+      rejectOptOutKeyring(new Error('Old entry missing'));
+      await Promise.all([failedOptOut, saveNewKey]);
+
+      expect(keyringChk.checked).toBe(false);
+      expect(keyInput.value).toBe('sk-user-replacement');
+      expect(keyInput.dataset.isKeyring).toBe('false');
+      expect(invokeSpy).not.toHaveBeenCalledWith('store_keyring_credential', {
+        providerName: 'ProvA',
+        key: 'sk-user-replacement'
+      });
+      let provA = JSON.parse(getSettingsState().translateAiProviders).find((p: any) => p.name === 'ProvA');
+      expect(provA.apiKey).toBe('sk-user-replacement');
+      expect(provA.useKeyring).toBe(false);
+
+      // Case 2: Opt-out starts, user re-checks keyring and immediately switches to ProvB before opt-out settles
+      mode = 'optout-recheck-switch';
+      invokeSpy.mockClear();
+      keyringStore.set('ProvA', 'secret-a');
+      setSettingsState({
+        translateAiProvider: 'ProvA',
+        translateAiProviders: JSON.stringify([
+          { name: 'ProvA', baseUrl: 'https://a.example/v1', apiKey: '__KEYRING__', useKeyring: true, models: [] },
+          { name: 'ProvB', baseUrl: 'https://b.example/v1', apiKey: '__KEYRING__', useKeyring: true, models: [] }
+        ])
+      });
+      onProviderChanged('general', true);
+
+      keyringChk.checked = false;
+      const optOutPromise = saveActiveProviderGeneral(true);
+
+      keyringChk.checked = true;
+      const recheckPromise = saveActiveProviderGeneral(true);
+
+      provSelect.value = 'ProvB';
+      onProviderChanged('general', true);
+
+      resolveOptOutKeyring('secret-a');
+      await Promise.all([optOutPromise, recheckPromise]);
+
+      expect(provSelect.value).toBe('ProvB');
+      expect(keyInput.value).toBe('••••••••••••••••');
+      expect(keyInput.dataset.isKeyring).toBe('true');
+      expect(keyringStore.get('ProvA')).toBe('secret-a');
+      provA = JSON.parse(getSettingsState().translateAiProviders).find((p: any) => p.name === 'ProvA');
+      expect(provA.apiKey).toBe('__KEYRING__');
+      expect(provA.useKeyring).toBe(true);
+    });
+
+    it('syncs opt-out checkbox across round-trip + concurrent edit, reverts opt-out checkbox if eye reveal succeeded before opt-out failed, and propagates false from flush', async () => {
+      let resolveOptOutKeyring!: (val: string) => void;
+      let rejectOptOutKeyring!: (err: Error) => void;
+      let resolveEyeKeyring!: (val: string) => void;
+      let mode: 'roundtrip-edit' | 'eye-ok-optout-fail' | 'flush-false' = 'roundtrip-edit';
+      const keyringStore = new Map<string, string>([['ProvA', 'secret-a']]);
+
+      const invokeSpy = vi.fn().mockImplementation((cmd: string, args: any) => {
+        if (cmd === 'get_keyring_credential') {
+          if (mode === 'roundtrip-edit') {
+            return new Promise<string>(res => {
+              resolveOptOutKeyring = res;
+            });
+          }
+          if (mode === 'eye-ok-optout-fail') {
+            if (!rejectOptOutKeyring) {
+              return new Promise<string>((_res, rej) => {
+                rejectOptOutKeyring = rej;
+              });
+            }
+            return new Promise<string>(res => {
+              resolveEyeKeyring = res;
+            });
+          }
+        }
+        if (cmd === 'delete_keyring_credential') {
+          keyringStore.delete(args.providerName);
+          return Promise.resolve(undefined);
+        }
+        if (cmd === 'store_keyring_credential') {
+          keyringStore.set(args.providerName, args.key);
+          return Promise.resolve(undefined);
+        }
+        return Promise.resolve(undefined);
+      });
+      (globalThis as any).window.__TAURI__ = { core: { invoke: invokeSpy } };
+
+      const provSelect = makeEl('select', 'opt-translateAiProvider');
+      provSelect.value = 'ProvA';
+      makeEl('select', 'opt-translateAiModel');
+      makeEl('div', 'provider-manager-card');
+      const urlInput = makeEl('input', 'mgr-provider-url');
+      makeEl('select', 'mgr-provider-format');
+      const keyInput = makeEl('input', 'mgr-provider-key');
+      const eyeBtn = makeEl('button');
+      keyInput.nextElementSibling = eyeBtn;
+      const keyringChk = makeEl('input', 'mgr-provider-use-keyring');
+      makeEl('textarea', 'mgr-provider-prompt');
+
+      setSettingsState({
+        translateAiProvider: 'ProvA',
+        translateAiProviders: JSON.stringify([
+          { name: 'ProvA', baseUrl: 'https://a.example/v1', apiKey: '__KEYRING__', useKeyring: true, models: [] },
+          { name: 'ProvB', baseUrl: 'https://b.example/v1', apiKey: '__KEYRING__', useKeyring: true, models: [] }
+        ])
+      });
+      setupTranslationEventListeners();
+      onProviderChanged('general', true);
+
+      // Case 1: Opt-out -> round-trip (ProvA -> ProvB -> ProvA) -> URL edited while opt-out still pending
+      keyringChk.checked = false;
+      (keyringChk.listeners.change || []).forEach((fn: any) => fn({ target: keyringChk }));
+      await new Promise(r => setTimeout(r, 0));
+
+      provSelect.value = 'ProvB';
+      onProviderChanged('general', true);
+      provSelect.value = 'ProvA';
+      onProviderChanged('general', true);
+      expect(keyringChk.checked).toBe(true);
+
+      urlInput.value = 'https://a.example/v2';
+      (urlInput.listeners.input || []).forEach((fn: any) => fn({ target: urlInput }));
+
+      resolveOptOutKeyring('secret-a');
+      await new Promise(r => setTimeout(r, 0));
+
+      expect(keyInput.value).toBe('secret-a');
+      expect(keyInput.dataset.isKeyring).toBe('false');
+      expect(keyringChk.checked).toBe(false);
+
+      await saveActiveProviderGeneral(true);
+      expect(invokeSpy).not.toHaveBeenCalledWith('store_keyring_credential', expect.anything());
+      const provA = JSON.parse(getSettingsState().translateAiProviders).find((p: any) => p.name === 'ProvA');
+      expect(provA.baseUrl).toBe('https://a.example/v2');
+      expect(provA.apiKey).toBe('secret-a');
+      expect(provA.useKeyring).toBe(false);
+
+      // Case 2: Opt-out fails after eye reveal transiently succeeded -> checkbox reverts to true to match useKeyring=true
+      mode = 'eye-ok-optout-fail';
+      keyringStore.set('ProvA', 'secret-a');
+      setSettingsState({
+        translateAiProvider: 'ProvA',
+        translateAiProviders: JSON.stringify([
+          { name: 'ProvA', baseUrl: 'https://a.example/v1', apiKey: '__KEYRING__', useKeyring: true, models: [] }
+        ])
+      });
+      onProviderChanged('general', true);
+
+      keyringChk.checked = false;
+      const failedOptOut = saveActiveProviderGeneral(true);
+      const eyeReveal = togglePasswordVisibility('mgr-provider-key', eyeBtn);
+
+      resolveEyeKeyring('secret-a');
+      await eyeReveal;
+      expect(keyInput.value).toBe('secret-a');
+      expect(keyInput.dataset.loadedKey).toBe('secret-a');
+
+      rejectOptOutKeyring(new Error('Keyring locked'));
+      await failedOptOut;
+      expect(keyringChk.checked).toBe(true);
+      const provAAfterFail = JSON.parse(getSettingsState().translateAiProviders)[0];
+      expect(provAAfterFail.apiKey).toBe('__KEYRING__');
+      expect(provAAfterFail.useKeyring).toBe(true);
+
+      // Case 3: flushPendingProviderGeneralChanges returns false when in-flight save fails and nothing is dirty
+      mode = 'flush-false';
+      onProviderChanged('general', true);
+      urlInput.value = '';
+      const inFlightFail = saveActiveProviderGeneral(true);
+      const flushPromise = flushPendingProviderGeneralChanges();
+      expect(flushPromise).not.toBeNull();
+      const [saveResult, flushResult] = await Promise.all([inFlightFail, flushPromise!]);
+      expect(saveResult).toBe(false);
+      expect(flushResult).toBe(false);
+    });
+
+    it('handles fetchActiveProviderModels across round-trip switches while respecting newer fetches and manual model edits', async () => {
+      const fetchResolvers: Array<(val: any) => void> = [];
+      const invokeSpy = vi.fn().mockImplementation((cmd: string) => {
+        if (cmd === 'fetch_provider_models') {
+          return new Promise(res => {
+            fetchResolvers.push(res);
+          });
+        }
+        return Promise.resolve(undefined);
+      });
+      (globalThis as any).window.__TAURI__ = { core: { invoke: invokeSpy } };
+
+      const provSelect = makeEl('select', 'opt-translateAiProvider');
+      provSelect.value = 'ProvA';
+      makeEl('select', 'opt-translateAiModel');
+      makeEl('div', 'provider-manager-card');
+      makeEl('input', 'mgr-provider-url');
+      makeEl('select', 'mgr-provider-format');
+      makeEl('input', 'mgr-provider-key');
+      makeEl('input', 'mgr-provider-use-keyring');
+      makeEl('textarea', 'mgr-provider-prompt');
+      const fetchBtn = makeEl('button', 'mgr-btn-fetch-models');
+      fetchBtn.innerHTML = '<span>Fetch</span>';
+
+      setSettingsState({
+        translateAiProvider: 'ProvA',
+        translateAiModel: '',
+        translateAiProviders: JSON.stringify([
+          { name: 'ProvA', baseUrl: 'https://a.example/v1', apiKey: 'key-a', useKeyring: false, models: [] },
+          { name: 'ProvB', baseUrl: 'https://b.example/v1', apiKey: 'key-b', useKeyring: false, models: [] }
+        ])
+      });
+      onProviderChanged('models', true);
+
+      // Case 1: Round-trip ProvA -> ProvB -> ProvA without manual edits persists ProvA models cleanly
+      const fetch1 = fetchActiveProviderModels();
+      provSelect.value = 'ProvB';
+      onProviderChanged('models', true);
+      provSelect.value = 'ProvA';
+      onProviderChanged('models', true);
+
+      fetchResolvers[0]([{ id: 'a-roundtrip-model', contextWindow: 128000 }]);
+      await fetch1;
+
+      expect(translationProviders.getModels().map(m => m.id)).toEqual(['a-roundtrip-model']);
+      let provA = JSON.parse(getSettingsState().translateAiProviders).find((p: any) => p.name === 'ProvA');
+      expect(provA.models.map((m: any) => m.id)).toEqual(['a-roundtrip-model']);
+
+      // Case 2: Round-trip followed by manual edit on ProvA drops stale fetch result without clobbering manual model
+      const fetch2 = fetchActiveProviderModels();
+      provSelect.value = 'ProvB';
+      onProviderChanged('models', true);
+      provSelect.value = 'ProvA';
+      onProviderChanged('models', true);
+      addManualModelRow('manual-custom-model', 64000, 'None', false, false);
+      await saveActiveProviderModels(true, true, 'ProvA');
+
+      fetchResolvers[1]([{ id: 'stale-fetched-model', contextWindow: 128000 }]);
+      await fetch2;
+
+      expect(translationProviders.getModels().map(m => m.id)).toEqual(['manual-custom-model', 'a-roundtrip-model']);
+      provA = JSON.parse(getSettingsState().translateAiProviders).find((p: any) => p.name === 'ProvA');
+      expect(provA.models.map((m: any) => m.id)).toEqual(['manual-custom-model', 'a-roundtrip-model']);
+    });
+
+    it('preserves opt-out after round-trip with eye reveal or queued switch without explicit keyring re-check, and resolves flush to false on save rejection', async () => {
+      let resolveOptOutKeyring!: (val: string) => void;
+      const keyringStore = new Map<string, string>([['ProvA', 'secret-a']]);
+
+      const invokeSpy = vi.fn().mockImplementation((cmd: string, args: any) => {
+        if (cmd === 'get_keyring_credential') {
+          if (args.providerName === 'ProvA' && !resolveOptOutKeyring) {
+            return new Promise<string>(res => {
+              resolveOptOutKeyring = res;
+            });
+          }
+          return Promise.resolve(keyringStore.get(args.providerName) || '');
+        }
+        if (cmd === 'delete_keyring_credential') {
+          keyringStore.delete(args.providerName);
+          return Promise.resolve(undefined);
+        }
+        if (cmd === 'store_keyring_credential') {
+          keyringStore.set(args.providerName, args.key);
+          return Promise.resolve(undefined);
+        }
+        return Promise.resolve(undefined);
+      });
+      (globalThis as any).window.__TAURI__ = { core: { invoke: invokeSpy } };
+
+      const provSelect = makeEl('select', 'opt-translateAiProvider');
+      provSelect.value = 'ProvA';
+      makeEl('select', 'opt-translateAiModel');
+      makeEl('div', 'provider-manager-card');
+      const urlInput = makeEl('input', 'mgr-provider-url');
+      makeEl('select', 'mgr-provider-format');
+      const keyInput = makeEl('input', 'mgr-provider-key');
+      const eyeBtn = makeEl('button');
+      keyInput.nextElementSibling = eyeBtn;
+      const keyringChk = makeEl('input', 'mgr-provider-use-keyring');
+      makeEl('textarea', 'mgr-provider-prompt');
+
+      // Case 1: Opt-out -> round-trip -> eye reveal -> URL edit -> opt-out settles -> URL save must keep useKeyring=false
+      setSettingsState({
+        translateAiProvider: 'ProvA',
+        translateAiProviders: JSON.stringify([
+          { name: 'ProvA', baseUrl: 'https://a.example/v1', apiKey: '__KEYRING__', useKeyring: true, models: [] },
+          { name: 'ProvB', baseUrl: 'https://b.example/v1', apiKey: '__KEYRING__', useKeyring: true, models: [] }
+        ])
+      });
+      setupTranslationEventListeners();
+      onProviderChanged('general', true);
+
+      keyringChk.checked = false;
+      (keyringChk.listeners.change || []).forEach((fn: any) => fn({ target: keyringChk }));
+      await new Promise(r => setTimeout(r, 0));
+
+      provSelect.value = 'ProvB';
+      onProviderChanged('general', true);
+      provSelect.value = 'ProvA';
+      onProviderChanged('general', true);
+      expect(keyringChk.checked).toBe(true);
+
+      await togglePasswordVisibility('mgr-provider-key', eyeBtn);
+      expect(keyInput.value).toBe('secret-a');
+      expect(keyInput.dataset.loadedKey).toBe('secret-a');
+      expect(keyInput.dataset.isKeyring).toBe('false');
+
+      urlInput.value = 'https://a.example/v2';
+      (urlInput.listeners.input || []).forEach((fn: any) => fn({ target: urlInput }));
+
+      const optOutResolver1 = resolveOptOutKeyring;
+      resolveOptOutKeyring = undefined as any;
+      optOutResolver1('secret-a');
+      await new Promise(r => setTimeout(r, 0));
+
+      expect(keyringChk.checked).toBe(false);
+      expect(keyInput.dataset.loadedKey).toBeUndefined();
+      expect(keyInput.value).toBe('secret-a');
+
+      await saveActiveProviderGeneral(true);
+      expect(invokeSpy).not.toHaveBeenCalledWith('store_keyring_credential', expect.anything());
+      let provA = JSON.parse(getSettingsState().translateAiProviders).find((p: any) => p.name === 'ProvA');
+      expect(provA.baseUrl).toBe('https://a.example/v2');
+      expect(provA.apiKey).toBe('secret-a');
+      expect(provA.useKeyring).toBe(false);
+
+      // Case 2: Opt-out -> round-trip -> URL edit & switch to ProvB without touching keyringChk -> opt-out settles -> queued URL save preserves opt-out
+      invokeSpy.mockClear();
+      resolveOptOutKeyring = undefined as any;
+      keyringStore.set('ProvA', 'secret-a');
+      setSettingsState({
+        translateAiProvider: 'ProvA',
+        translateAiProviders: JSON.stringify([
+          { name: 'ProvA', baseUrl: 'https://a.example/v1', apiKey: '__KEYRING__', useKeyring: true, models: [] },
+          { name: 'ProvB', baseUrl: 'https://b.example/v1', apiKey: '__KEYRING__', useKeyring: true, models: [] }
+        ])
+      });
+      onProviderChanged('general', true);
+
+      keyringChk.checked = false;
+      (keyringChk.listeners.change || []).forEach((fn: any) => fn({ target: keyringChk }));
+      await new Promise(r => setTimeout(r, 0));
+
+      provSelect.value = 'ProvB';
+      onProviderChanged('general', true);
+      provSelect.value = 'ProvA';
+      onProviderChanged('general', true);
+
+      urlInput.value = 'https://a.example/v3';
+      (urlInput.listeners.input || []).forEach((fn: any) => fn({ target: urlInput }));
+      const queuedUrlSave = saveActiveProviderGeneral(true);
+
+      provSelect.value = 'ProvB';
+      onProviderChanged('general', true);
+
+      const optOutResolver2 = resolveOptOutKeyring;
+      resolveOptOutKeyring = undefined as any;
+      optOutResolver2('secret-a');
+      await queuedUrlSave;
+
+      expect(invokeSpy).not.toHaveBeenCalledWith('store_keyring_credential', expect.anything());
+      provA = JSON.parse(getSettingsState().translateAiProviders).find((p: any) => p.name === 'ProvA');
+      expect(provA.baseUrl).toBe('https://a.example/v3');
+      expect(provA.apiKey).toBe('secret-a');
+      expect(provA.useKeyring).toBe(false);
+
+      // Case 3: Explicit re-check after round-trip still restores keyring intent across switch
+      invokeSpy.mockClear();
+      resolveOptOutKeyring = undefined as any;
+      keyringStore.set('ProvA', 'secret-a');
+      setSettingsState({
+        translateAiProvider: 'ProvA',
+        translateAiProviders: JSON.stringify([
+          { name: 'ProvA', baseUrl: 'https://a.example/v1', apiKey: '__KEYRING__', useKeyring: true, models: [] },
+          { name: 'ProvB', baseUrl: 'https://b.example/v1', apiKey: '__KEYRING__', useKeyring: true, models: [] }
+        ])
+      });
+      provSelect.value = 'ProvA';
+      onProviderChanged('general', true);
+
+      keyringChk.checked = false;
+      (keyringChk.listeners.change || []).forEach((fn: any) => fn({ target: keyringChk }));
+      await new Promise(r => setTimeout(r, 0));
+
+      provSelect.value = 'ProvB';
+      onProviderChanged('general', true);
+      provSelect.value = 'ProvA';
+      onProviderChanged('general', true);
+
+      keyringChk.checked = false;
+      (keyringChk.listeners.change || []).forEach((fn: any) => fn({ target: keyringChk }));
+      keyringChk.checked = true;
+      (keyringChk.listeners.change || []).forEach((fn: any) => fn({ target: keyringChk }));
+
+      provSelect.value = 'ProvB';
+      onProviderChanged('general', true);
+
+      const optOutResolver3 = resolveOptOutKeyring;
+      resolveOptOutKeyring = undefined as any;
+      optOutResolver3('secret-a');
+      await new Promise(r => setTimeout(r, 0));
+
+      expect(invokeSpy).toHaveBeenCalledWith('store_keyring_credential', {
+        providerName: 'ProvA',
+        key: 'secret-a'
+      });
+      provA = JSON.parse(getSettingsState().translateAiProviders).find((p: any) => p.name === 'ProvA');
+      expect(provA.apiKey).toBe('__KEYRING__');
+      expect(provA.useKeyring).toBe(true);
+
+      // Case 4: flushPendingProviderGeneralChanges resolves to false if saveCurrentSettings rejects
+      const prevSaveSettings = (globalThis as any).window.saveCurrentSettings;
+      provSelect.value = 'ProvA';
+      onProviderChanged('general', true);
+      (globalThis as any).window.saveCurrentSettings = vi.fn().mockRejectedValue(new Error('Disk full'));
+      try {
+        urlInput.value = 'https://a.example/v4';
+        (urlInput.listeners.input || []).forEach((fn: any) => fn({ target: urlInput }));
+        const flushPromise = flushPendingProviderGeneralChanges();
+        expect(flushPromise).not.toBeNull();
+        await expect(flushPromise!).resolves.toBe(false);
+      } finally {
+        (globalThis as any).window.saveCurrentSettings = prevSaveSettings;
+      }
+    });
+
+    it('flushes pending debounced model edits before fetchActiveProviderModels, handles keyring/error round-trips, and suppresses opt-out error toast if provider was deleted', async () => {
+      let resolveKeyring!: (val: string) => void;
+      let rejectKeyring!: (err: Error) => void;
+      let resolveFetch!: (val: any) => void;
+      let rejectFetch!: (err: Error) => void;
+      let mode: 'debounced-fetch' | 'keyring-roundtrip' | 'fetch-error-roundtrip' | 'deleted-optout-fail' = 'debounced-fetch';
+
+      const invokeSpy = vi.fn().mockImplementation((cmd: string, args: any) => {
+        if (cmd === 'get_keyring_credential') {
+          if (mode === 'keyring-roundtrip') {
+            return new Promise<string>(res => {
+              resolveKeyring = res;
+            });
+          }
+          if (mode === 'deleted-optout-fail') {
+            return new Promise<string>((_res, rej) => {
+              rejectKeyring = rej;
+            });
+          }
+          return Promise.resolve(`secret-${args.providerName}`);
+        }
+        if (cmd === 'fetch_provider_models') {
+          if (mode === 'debounced-fetch' || mode === 'keyring-roundtrip') {
+            return new Promise(res => {
+              resolveFetch = res;
+            });
+          }
+          if (mode === 'fetch-error-roundtrip') {
+            return new Promise((_res, rej) => {
+              rejectFetch = rej;
+            });
+          }
+        }
+        return Promise.resolve(undefined);
+      });
+      (globalThis as any).window.__TAURI__ = { core: { invoke: invokeSpy } };
+
+      const provSelect = makeEl('select', 'opt-translateAiProvider');
+      provSelect.value = 'ProvA';
+      makeEl('select', 'opt-translateAiModel');
+      makeEl('div', 'provider-manager-card');
+      makeEl('input', 'mgr-provider-url');
+      makeEl('select', 'mgr-provider-format');
+      const keyInput = makeEl('input', 'mgr-provider-key');
+      keyInput.nextElementSibling = makeEl('button');
+      const keyringChk = makeEl('input', 'mgr-provider-use-keyring');
+      makeEl('textarea', 'mgr-provider-prompt');
+      const fetchBtn = makeEl('button', 'mgr-btn-fetch-models');
+      fetchBtn.innerHTML = '<span>Fetch</span>';
+      const tbody = makeEl('tbody', 'mgr-models-tbody');
+
+      // Case 1: Pending 200ms debounced model edit is flushed before fetchActiveProviderModels builds existingMap
+      const modelOld: ModelObject = {
+        id: 'old-alias',
+        contextWindow: 128000,
+        reasoning: 'High',
+        supportsReasoning: true,
+        enabled: false
+      };
+      setSettingsState({
+        translateAiProvider: 'ProvA',
+        translateAiModel: '',
+        translateAiProviders: JSON.stringify([
+          { name: 'ProvA', baseUrl: 'https://a.example/v1', apiKey: 'key-a', useKeyring: false, models: [modelOld] },
+          { name: 'ProvB', baseUrl: 'https://b.example/v1', apiKey: 'key-b', useKeyring: false, models: [] }
+        ])
+      });
+      onProviderChanged('models', true);
+
+      const row = createModelRowElement(translationProviders.getModels()[0], false, 0);
+      tbody.appendChild(row);
+      (row as any)._idDisplay.listeners.dblclick[0]({ stopPropagation: () => {} });
+      const renameInput = (row as any)._replacedInput;
+      renameInput.value = 'gpt-4o';
+      renameInput.listeners.keydown[0]({ key: 'Enter', preventDefault: () => {} });
+
+      // Trigger fetch immediately within the 200ms debounce window
+      const debouncedFetchPromise = fetchActiveProviderModels();
+      // Let the 200ms debounce window elapse before fetch resolves
+      await new Promise(r => setTimeout(r, 230));
+      resolveFetch([{ id: 'gpt-4o', contextWindow: 128000, supports_reasoning: true }]);
+      await debouncedFetchPromise;
+
+      let provA = JSON.parse(getSettingsState().translateAiProviders).find((p: any) => p.name === 'ProvA');
+      expect(provA.models).toHaveLength(1);
+      expect(provA.models[0].id).toBe('gpt-4o');
+      expect(provA.models[0].reasoning).toBe('High');
+      expect(provA.models[0].enabled).toBe(false);
+
+      // Case 2: Keyring-backed fetchActiveProviderModels survives ProvA -> ProvB -> ProvA round-trip
+      mode = 'keyring-roundtrip';
+      setSettingsState({
+        translateAiProvider: 'ProvA',
+        translateAiModel: '',
+        translateAiProviders: JSON.stringify([
+          { name: 'ProvA', baseUrl: 'https://a.example/v1', apiKey: '__KEYRING__', useKeyring: true, models: [] },
+          { name: 'ProvB', baseUrl: 'https://b.example/v1', apiKey: 'key-b', useKeyring: false, models: [] }
+        ])
+      });
+      onProviderChanged('models', true);
+
+      const keyringFetchPromise = fetchActiveProviderModels();
+      provSelect.value = 'ProvB';
+      onProviderChanged('models', true);
+      provSelect.value = 'ProvA';
+      onProviderChanged('models', true);
+
+      resolveKeyring('secret-a');
+      await new Promise(r => setTimeout(r, 0));
+      expect(invokeSpy).toHaveBeenCalledWith('fetch_provider_models', {
+        baseUrl: 'https://a.example/v1',
+        apiKey: 'secret-a',
+        apiFormat: 'Chat completions'
+      });
+
+      resolveFetch([{ id: 'a-keyring-roundtrip', contextWindow: 128000 }]);
+      await keyringFetchPromise;
+      provA = JSON.parse(getSettingsState().translateAiProviders).find((p: any) => p.name === 'ProvA');
+      expect(provA.models.map((m: any) => m.id)).toEqual(['a-keyring-roundtrip']);
+
+      // Case 3: Round-trip ProvA -> ProvB -> ProvA surfaces fetch error toast when back on ProvA
+      mode = 'fetch-error-roundtrip';
+      ((globalThis as any).window.showNotification as any).mockClear();
+      setSettingsState({
+        translateAiProvider: 'ProvA',
+        translateAiModel: '',
+        translateAiProviders: JSON.stringify([
+          { name: 'ProvA', baseUrl: 'https://a.example/v1', apiKey: 'key-a', useKeyring: false, models: [] },
+          { name: 'ProvB', baseUrl: 'https://b.example/v1', apiKey: 'key-b', useKeyring: false, models: [] }
+        ])
+      });
+      onProviderChanged('models', true);
+
+      const errFetchPromise = fetchActiveProviderModels();
+      provSelect.value = 'ProvB';
+      onProviderChanged('models', true);
+      provSelect.value = 'ProvA';
+      onProviderChanged('models', true);
+
+      rejectFetch(new Error('Upstream 503'));
+      await errFetchPromise;
+      expect((globalThis as any).window.showNotification).toHaveBeenCalledWith(expect.any(String), 'error');
+
+      // Case 4: Opt-out keyring rejection after provider is deleted aborts silently without error toast
+      mode = 'deleted-optout-fail';
+      ((globalThis as any).window.showNotification as any).mockClear();
+      const prevConfirmModal = (globalThis as any).window.showConfirmModal;
+      (globalThis as any).window.showConfirmModal = vi.fn().mockResolvedValue(true);
+      try {
+        setSettingsState({
+          translateAiProvider: 'ProvA',
+          translateAiProviders: JSON.stringify([
+            { name: 'ProvA', baseUrl: 'https://a.example/v1', apiKey: '__KEYRING__', useKeyring: true, models: [] },
+            { name: 'ProvB', baseUrl: 'https://b.example/v1', apiKey: 'key-b', useKeyring: false, models: [] }
+          ])
+        });
+        onProviderChanged('general', true);
+
+        keyringChk.checked = false;
+        const optOutPromise = saveActiveProviderGeneral(true);
+        await deleteProviderByName('ProvA');
+        rejectKeyring(new Error('Credential already deleted'));
+
+        await expect(optOutPromise).resolves.toBe(false);
+        expect((globalThis as any).window.showNotification).not.toHaveBeenCalledWith(expect.any(String), 'error');
+      } finally {
+        (globalThis as any).window.showConfirmModal = prevConfirmModal;
+      }
     });
   });
 });
