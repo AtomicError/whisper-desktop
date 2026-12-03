@@ -20,6 +20,7 @@ import {
   deleteProviderByName,
   renderProvidersGrid,
   renderModelsRegistryTable,
+  applyModelsFilterAndRender,
   saveActiveProviderModels,
   testTranslationConnection,
   closeProviderModal,
@@ -3245,6 +3246,180 @@ describe('translationProviders module', () => {
 
       // Restore default page size
       translationProviders.setPageSize(20);
+    });
+
+    it('keeps #mgr-models-tbody virtualized when recovering from empty filter state and defers DOM build while #panel-settings is inactive', () => {
+      const settingsPanel = makeEl('section', 'panel-settings');
+      const translationGroup = makeEl('div', 'group-translation');
+      translationGroup.classList.add('active');
+      makeEl('div', 'provider-manager-card');
+      makeEl('select', 'opt-translateAiProvider');
+      makeEl('select', 'opt-translateAiModel');
+      makeEl('div', 'models-placeholder-overlay');
+      makeEl('div', 'models-catalog-fields');
+      const searchInput = makeEl('input', 'mgr-models-search');
+      const emptyState = makeEl('div', 'mgr-models-empty-state');
+      const headEl = makeEl('div', 'models-table-head');
+      const tbody = makeEl('div', 'mgr-models-tbody');
+      tbody.className = 'models-table-body';
+      const origQuerySelector = (globalThis as any).document.querySelector;
+      (globalThis as any).document.querySelector = (sel: string) => {
+        if (sel === '.models-table-head') return headEl;
+        if (sel === '.models-table-body') return tbody;
+        return origQuerySelector?.(sel) ?? null;
+      };
+      Object.defineProperty(tbody, 'clientHeight', {
+        get: () => (tbody.style.display === 'none' ? 0 : 360),
+        configurable: true,
+      });
+      tbody.scrollTop = 0;
+      tbody.appendChild = (child: any) => {
+        if (child && child.tagName === 'FRAGMENT' && Array.isArray(child.children)) {
+          tbody.children.push(...child.children);
+        } else {
+          tbody.children.push(child);
+        }
+        return child;
+      };
+      const origInnerHtmlDescriptor = Object.getOwnPropertyDescriptor(tbody, 'innerHTML');
+      Object.defineProperty(tbody, 'innerHTML', {
+        get: () => origInnerHtmlDescriptor?.get?.call(tbody) ?? tbody._innerHTML,
+        set: (v: string) => {
+          tbody.children = [];
+          origInnerHtmlDescriptor?.set?.call(tbody, v);
+        },
+        configurable: true,
+      });
+      makeEl('div', 'provider-tab-auto');
+      makeEl('div', 'provider-tab-providers');
+      makeEl('div', 'provider-tab-general');
+      const modelsTab = makeEl('div', 'provider-tab-models');
+      modelsTab.style.display = 'block';
+
+      const models = Array.from({ length: 420 }, (_, i) => ({
+        id: `openrouter/model-${i}`,
+        contextWindow: 128000,
+        reasoning: 'None',
+        supportsReasoning: false,
+        enabled: true
+      }));
+      setSettingsState({
+        translateAiProvider: 'OpenRouter',
+        translateAiModel: 'openrouter/model-0',
+        translateAiProviders: JSON.stringify([
+          { name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'k', useKeyring: false, models }
+        ])
+      });
+
+      translationProviders.setPageSize('all');
+
+      // 1. While #panel-settings is inactive, applyModelsFilterAndRender must defer without building 420 rows
+      translationProviders.setModels(models);
+      applyModelsFilterAndRender(0);
+      expect(tbody.children).toHaveLength(0);
+
+      // 2. Activating Settings and switching to Models tab renders virtualized window
+      settingsPanel.classList.add('active');
+      switchProviderTab('models');
+      expect(tbody.classList.contains('is-virtualized')).toBe(true);
+      expect(tbody.children.filter((c: any) => c.classList?.contains('model-data-row')).length).toBeLessThan(35);
+
+      // 3. Filtering to 0 matches hides tbody (clientHeight becomes 0)
+      searchInput.value = 'no-such-model-xyz';
+      applyModelsFilterAndRender(0);
+      expect(tbody.style.display).toBe('none');
+      expect(emptyState.style.display).toBe('flex');
+      expect(headEl.style.display).toBe('none');
+
+      // 4. Clearing search must unhide tbody BEFORE measuring clientHeight so virtualization stays active
+      searchInput.value = '';
+      applyModelsFilterAndRender(0);
+      expect(tbody.style.display).toBe('block');
+      expect(tbody.classList.contains('is-virtualized')).toBe(true);
+      expect(tbody.children.filter((c: any) => c.classList?.contains('model-data-row')).length).toBeLessThan(35);
+
+      translationProviders.setPageSize(20);
+    });
+
+    it('preserves keyboard focus on the active virtualized model row when scrolling shifts the rendered window', () => {
+      makeEl('div', 'provider-manager-card');
+      makeEl('select', 'opt-translateAiProvider');
+      makeEl('select', 'opt-translateAiModel');
+      makeEl('div', 'models-placeholder-overlay');
+      makeEl('div', 'models-catalog-fields');
+      const tbody = makeEl('div', 'mgr-models-tbody');
+      tbody.clientHeight = 360;
+      tbody.scrollTop = 0;
+      tbody.contains = (node: any) =>
+        tbody.children.some((c: any) => c === node || (Array.isArray(c.children) && c.children.includes(node)));
+      tbody.appendChild = (child: any) => {
+        if (child && child.tagName === 'FRAGMENT' && Array.isArray(child.children)) {
+          tbody.children.push(...child.children);
+        } else {
+          tbody.children.push(child);
+        }
+        return child;
+      };
+      const origInnerHtmlDescriptor = Object.getOwnPropertyDescriptor(tbody, 'innerHTML');
+      Object.defineProperty(tbody, 'innerHTML', {
+        get: () => origInnerHtmlDescriptor?.get?.call(tbody) ?? tbody._innerHTML,
+        set: (v: string) => {
+          tbody.children = [];
+          origInnerHtmlDescriptor?.set?.call(tbody, v);
+        },
+        configurable: true,
+      });
+
+      const models = Array.from({ length: 200 }, (_, i) => ({
+        id: `openrouter/model-${i}`,
+        contextWindow: 128000,
+        reasoning: 'None',
+        supportsReasoning: false,
+        enabled: true
+      }));
+      setSettingsState({
+        translateAiProvider: 'OpenRouter',
+        translateAiModel: 'openrouter/model-0',
+        translateAiProviders: JSON.stringify([
+          { name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'k', useKeyring: false, models }
+        ])
+      });
+
+      const prevCreateElement = (globalThis as any).document.createElement;
+      (globalThis as any).document.createElement = (tag: string) => {
+        const el = prevCreateElement(tag);
+        el.focus = () => {
+          (globalThis as any).document.activeElement = el;
+        };
+        return el;
+      };
+      const prevRaf = (globalThis as any).requestAnimationFrame;
+      (globalThis as any).requestAnimationFrame = (cb: () => void) => {
+        cb();
+        return 1;
+      };
+      try {
+        translationProviders.setPageSize('all');
+        renderModelsRegistryTable({ name: 'OpenRouter', models });
+
+        const targetRow = tbody.children.find((c: any) => c.dataset?.modelId === 'openrouter/model-10');
+        expect(targetRow).toBeTruthy();
+        targetRow.focus();
+
+        // Scroll slightly so window shifts (model-10 remains inside overscan window)
+        tbody.scrollTop = 450;
+        (tbody.listeners.scroll || []).forEach((fn: any) => fn({ type: 'scroll' }));
+
+        const recreatedRow = tbody.children.find((c: any) => c.dataset?.modelId === 'openrouter/model-10');
+        expect(recreatedRow).toBeTruthy();
+        expect(recreatedRow).not.toBe(targetRow);
+        expect((globalThis as any).document.activeElement).toBe(recreatedRow);
+      } finally {
+        (globalThis as any).document.createElement = prevCreateElement;
+        (globalThis as any).requestAnimationFrame = prevRaf;
+        (globalThis as any).document.activeElement = null;
+        translationProviders.setPageSize(20);
+      }
     });
   });
 });

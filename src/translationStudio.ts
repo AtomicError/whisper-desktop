@@ -2110,6 +2110,12 @@ export class TranslationStudioController {
       this.state.targetLang = settings.translateAiTargetLang;
       if (this.targetLangSelect && this.targetLangSelect.value !== this.state.targetLang) {
         this.targetLangSelect.value = this.state.targetLang;
+        const targetLangCs =
+          win.customSelectsMap?.get?.(this.targetLangSelect.id) ||
+          win.customSelectsMap?.get?.(this.targetLangSelect);
+        if (targetLangCs && typeof targetLangCs.syncSelectedValue === 'function') {
+          targetLangCs.syncSelectedValue(true);
+        }
       }
     }
 
@@ -2161,7 +2167,7 @@ export class TranslationStudioController {
 
     this.refreshProviderOptions(force);
 
-    if (typeof win.syncCustomSelects === 'function') {
+    if ((!this.providerSelect || !this.modelSelect) && typeof win.syncCustomSelects === 'function') {
       win.syncCustomSelects(false, true);
     }
     this.scheduleCheckpointCheck(0);

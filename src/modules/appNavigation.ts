@@ -86,6 +86,9 @@ export function switchView(viewName: string): void {
       }
     });
   }
+  if (typeof window !== 'undefined' && typeof (window as any).closeSharedReasoningMenu === 'function') {
+    (window as any).closeSharedReasoningMenu();
+  }
 
   // Update nav link active states and accessibility (never mutate frozen theme-wipe clone)
   const navItems = document.querySelectorAll('.nav-item');

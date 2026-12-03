@@ -842,6 +842,9 @@ export function switchSettingsCategory(catName: string): void {
   if (targetGroup) {
     targetGroup.classList.add('active');
     const win = getGlobal();
+    if (typeof win.closeSharedReasoningMenu === 'function') {
+      win.closeSharedReasoningMenu();
+    }
     if (typeof win.syncCustomSelects === 'function') {
       win.syncCustomSelects(false, true);
     }

@@ -48,6 +48,7 @@ declare global {
     updateActiveModelBannerUI: (modelId: string) => void;
     syncActiveModelSelectionUI: (modelId: string) => void;
     syncTranslationSettingsViewIfVisible: () => void;
+    closeSharedReasoningMenu?: () => void;
     setActiveModelFromTable: (modelId: string) => Promise<void>;
     toggleSortModels: (col: string) => void;
     changeModelsPage: (delta: number) => void;
@@ -219,6 +220,27 @@ let isSavingProviderConfig = false;
 let isDeletingProvider = false;
 let isModelsTableDirty = true;
 let renderedActiveModelId = '';
+
+function isModelsTableViewVisible(): boolean {
+  if (typeof document === 'undefined') return false;
+  const settingsPanel = document.getElementById('panel-settings');
+  if (settingsPanel && !settingsPanel.classList?.contains('active')) {
+    return false;
+  }
+  const translationGroup = document.getElementById('group-translation');
+  if (translationGroup) {
+    const isGroupVisible =
+      translationGroup.classList?.contains('active') ||
+      translationGroup.style.display === 'block' ||
+      translationGroup.style.display === 'flex';
+    if (!isGroupVisible) return false;
+  }
+  const modelsTab = document.getElementById('provider-tab-models');
+  if (modelsTab && modelsTab.style.display === 'none') {
+    return false;
+  }
+  return true;
+}
 
 const MODELS_VIRTUAL_THRESHOLD = 50;
 const MODELS_VIRTUAL_ROW_HEIGHT = 45;
@@ -1048,8 +1070,7 @@ export function onProviderChanged(keepCurrentTab: boolean | string = false, skip
     
     syncProviderModelDropdownOptions(modelSelect, provider.models || [], settingsState);
     
-    const modelsTabEl = document.getElementById('provider-tab-models');
-    const isModelsTabVisible = !modelsTabEl || modelsTabEl.style.display !== 'none';
+    const isModelsTabVisible = isModelsTableViewVisible();
     if (!skipTableRender && isModelsTabVisible) {
       renderModelsRegistryTable(provider);
     } else {
@@ -2175,7 +2196,9 @@ function applyActiveModelRowHighlights(modelId: string): void {
   }
   if (currentModelsSortCol === 'active') {
     isModelsTableDirty = true;
-    applyModelsFilterAndRender(0);
+    if (isModelsTableViewVisible()) {
+      applyModelsFilterAndRender(0);
+    }
     return;
   }
 
@@ -2233,7 +2256,6 @@ function applyActiveModelRowHighlights(modelId: string): void {
       }
     }
   });
-  isModelsTableDirty = false;
 }
 
 export function syncActiveModelSelectionUI(modelId: string): void {
@@ -2298,6 +2320,7 @@ export async function setActiveModelFromTable(modelId: string): Promise<void> {
   const prevActiveModelId = settingsState ? settingsState.translateAiModel : '';
   if (prevActiveModelId === modelId) return;
 
+  const wasTableDirty = isModelsTableDirty;
   if (settingsState) {
     settingsState.translateAiModel = modelId;
     markProviderModelsCatalogEdited(settingsState.translateAiProvider);
@@ -2316,6 +2339,9 @@ export async function setActiveModelFromTable(modelId: string): Promise<void> {
   }
 
   applyActiveModelRowHighlights(modelId);
+  if (!wasTableDirty && isModelsTableViewVisible() && currentModelsSortCol !== 'active') {
+    isModelsTableDirty = false;
+  }
 }
 
 export function toggleSortModels(col: string): void {
@@ -2395,6 +2421,7 @@ function renderModelsVirtualWindow(tbody: HTMLElement, force = false): void {
   const frag = document.createDocumentFragment();
   frag.appendChild(virtualTableTopSpacer!);
   let firstRowEl: HTMLElement | null = null;
+  const renderedRows: HTMLElement[] = [];
   for (let i = startIdx; i <= endIdx; i++) {
     const modelObj = state.pageItems[i];
     const isActive = isModelIdMatch(modelObj.id, state.activeModelId);
@@ -2403,13 +2430,51 @@ function renderModelsVirtualWindow(tbody: HTMLElement, force = false): void {
       row.classList.add('row-even');
     }
     if (!firstRowEl) firstRowEl = row;
+    renderedRows.push(row);
     frag.appendChild(row);
   }
   frag.appendChild(virtualTableBottomSpacer!);
 
+  let focusedModelId: string | null = null;
+  let focusedControlSelector: string | null = null;
+  const activeEl = typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
+  if (activeEl && typeof tbody.contains === 'function' && tbody.contains(activeEl)) {
+    const focusedRow = typeof activeEl.closest === 'function'
+      ? (activeEl.closest('.model-data-row') as HTMLElement | null)
+      : null;
+    if (focusedRow && focusedRow.dataset?.modelId) {
+      focusedModelId = focusedRow.dataset.modelId;
+      if (activeEl !== focusedRow) {
+        if (activeEl.classList?.contains('model-radio-btn')) {
+          focusedControlSelector = '.model-radio-btn';
+        } else if (activeEl.classList?.contains('model-reasoning-trigger')) {
+          focusedControlSelector = '.model-reasoning-trigger';
+        } else if (activeEl.classList?.contains('model-btn-trash')) {
+          focusedControlSelector = '.model-btn-trash';
+        }
+      }
+    }
+  }
+
   closeSharedReasoningMenu(false);
   tbody.innerHTML = '';
   tbody.appendChild(frag);
+
+  if (focusedModelId) {
+    const targetRow = renderedRows.find(r => r.dataset?.modelId === focusedModelId) || null;
+    if (targetRow) {
+      const focusTarget = focusedControlSelector
+        ? ((targetRow.querySelector(focusedControlSelector) as HTMLElement | null) || targetRow)
+        : targetRow;
+      if (typeof focusTarget.focus === 'function') {
+        try {
+          focusTarget.focus({ preventScroll: true });
+        } catch (_) {
+          focusTarget.focus();
+        }
+      }
+    }
+  }
 
   if (firstRowEl && typeof firstRowEl.offsetHeight === 'number' && firstRowEl.offsetHeight > 0 && firstRowEl.offsetHeight !== state.rowHeight) {
     state.rowHeight = firstRowEl.offsetHeight;
@@ -2442,6 +2507,10 @@ export function applyModelsFilterAndRender(delay = 0): void {
   clearTimeout(filterTimeout);
   const execute = () => {
     if (typeof document === 'undefined') return;
+    if (!isModelsTableViewVisible()) {
+      isModelsTableDirty = true;
+      return;
+    }
     const searchEl = document.getElementById('mgr-models-search') as HTMLInputElement | null;
     if (searchEl) applyDynamicDir(searchEl);
     const rawQuery = searchEl ? searchEl.value : '';
@@ -2544,7 +2613,38 @@ export function applyModelsFilterAndRender(delay = 0): void {
       }
     }
 
+    const emptyState = document.getElementById('mgr-models-empty-state');
+    const emptyTitle = emptyState ? emptyState.querySelector('.models-empty-title') : null;
+    const emptyDesc = emptyState ? emptyState.querySelector('.models-empty-desc') : null;
+    const emptyResetBtn = document.getElementById('mgr-models-empty-reset-btn');
+    const headEl = document.querySelector('.models-table-head') as HTMLElement | null;
+    const bodyEl = document.querySelector('.models-table-body') as HTMLElement | null;
     const tbody = document.getElementById('mgr-models-tbody');
+
+    if (currentProviderModels.length === 0) {
+      if (emptyState) {
+        emptyState.style.display = 'flex';
+        if (emptyTitle) emptyTitle.textContent = t('settings.noModelsConfiguredTitle');
+        if (emptyDesc) emptyDesc.textContent = t('settings.noModelsConfiguredDesc');
+        if (emptyResetBtn) emptyResetBtn.style.display = 'none';
+      }
+      if (headEl) headEl.style.display = 'none';
+      if (bodyEl) bodyEl.style.display = 'none';
+    } else if (totalFiltered === 0) {
+      if (emptyState) {
+        emptyState.style.display = 'flex';
+        if (emptyTitle) emptyTitle.textContent = t('settings.noMatchingModelsTitle');
+        if (emptyDesc) emptyDesc.textContent = t('settings.noMatchingModelsDesc');
+        if (emptyResetBtn) emptyResetBtn.style.display = 'inline-flex';
+      }
+      if (headEl) headEl.style.display = 'none';
+      if (bodyEl) bodyEl.style.display = 'none';
+    } else {
+      if (emptyState) emptyState.style.display = 'none';
+      if (headEl) headEl.style.display = 'grid';
+      if (bodyEl) bodyEl.style.display = 'block';
+    }
+
     const settings = getSettingsState();
     const activeModelId = (settings && settings.translateAiModel) || '';
     isModelsTableDirty = false;
@@ -2660,35 +2760,6 @@ export function applyModelsFilterAndRender(delay = 0): void {
       } else {
         pagContainer.style.display = 'none';
         if (tableWrapper) tableWrapper.classList.remove('has-pagination');
-      }
-    }
-
-    const emptyState = document.getElementById('mgr-models-empty-state');
-    const emptyTitle = emptyState ? emptyState.querySelector('.models-empty-title') : null;
-    const emptyDesc = emptyState ? emptyState.querySelector('.models-empty-desc') : null;
-    const emptyResetBtn = document.getElementById('mgr-models-empty-reset-btn');
-    const headEl = document.querySelector('.models-table-head') as HTMLElement | null;
-    const bodyEl = document.querySelector('.models-table-body') as HTMLElement | null;
-
-    if (emptyState) {
-      if (currentProviderModels.length === 0) {
-        emptyState.style.display = 'flex';
-        if (emptyTitle) emptyTitle.textContent = t('settings.noModelsConfiguredTitle');
-        if (emptyDesc) emptyDesc.textContent = t('settings.noModelsConfiguredDesc');
-        if (emptyResetBtn) emptyResetBtn.style.display = 'none';
-        if (headEl) headEl.style.display = 'none';
-        if (bodyEl) bodyEl.style.display = 'none';
-      } else if (totalFiltered === 0) {
-        emptyState.style.display = 'flex';
-        if (emptyTitle) emptyTitle.textContent = t('settings.noMatchingModelsTitle');
-        if (emptyDesc) emptyDesc.textContent = t('settings.noMatchingModelsDesc');
-        if (emptyResetBtn) emptyResetBtn.style.display = 'inline-flex';
-        if (headEl) headEl.style.display = 'none';
-        if (bodyEl) bodyEl.style.display = 'none';
-      } else {
-        emptyState.style.display = 'none';
-        if (headEl) headEl.style.display = 'grid';
-        if (bodyEl) bodyEl.style.display = 'block';
       }
     }
   };
@@ -4016,6 +4087,7 @@ export function syncTranslationProvidersWindowBindings(): void {
   window.toggleTranslationSubSettingsVisibility = toggleTranslationSubSettingsVisibility;
   window.syncProviderModelsFromSettings = syncProviderModelsFromSettings;
   window.flushPendingModelCatalogChanges = flushPendingModelCatalogChanges;
+  window.closeSharedReasoningMenu = () => closeSharedReasoningMenu(false);
   (window as any).flushPendingProviderGeneralChanges = flushPendingProviderGeneralChanges;
   (window as any).hasPendingProviderGeneralChanges = hasPendingProviderGeneralChanges;
 

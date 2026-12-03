@@ -1695,5 +1695,55 @@ describe('CustomSelect Module', () => {
       expect(cs.isOpen).toBe(false);
       cs.destroy();
     });
+
+    it('mounts virtual spacers before scrolling to a bottom-selected option on open and detaches scroll listener when shrinking below threshold', () => {
+      const selectEl = new MockDOMNode('SELECT');
+      selectEl.id = 'virtual-bottom-open-select';
+      selectEl.setAttribute('data-searchable', 'true');
+      for (let i = 0; i < 450; i++) {
+        const opt = new MockDOMNode('OPTION');
+        opt.value = `provider/model-${i}`;
+        opt.textContent = `provider/model-${i}`;
+        selectEl.appendChild(opt);
+      }
+      selectEl.value = 'provider/model-350';
+      selectEl.selectedIndex = 350;
+
+      const cs = new CustomSelect(selectEl as any);
+      const listEl = cs.optionsList as any;
+      expect(listEl).toBeTruthy();
+
+      // Simulate browser scrollTop clamping when optionsList has 0 virtual spacers yet
+      let clampedScrollTop = 0;
+      Object.defineProperty(listEl, 'scrollTop', {
+        get: () => clampedScrollTop,
+        set: (val: number) => {
+          const hasSpacers = (listEl.children || []).some((c: any) =>
+            c.classList?.contains('custom-select-virtual-spacer')
+          );
+          clampedScrollTop = hasSpacers ? Math.max(0, val) : 0;
+        },
+        configurable: true,
+      });
+
+      const removeScrollSpy = vi.spyOn(listEl, 'removeEventListener');
+      cs.open();
+
+      expect(clampedScrollTop).toBeGreaterThan(10000);
+      expect(cs.getOptionDivs().some(d => d.dataset.value === 'provider/model-350')).toBe(true);
+      cs.close();
+
+      // Shrink below VIRTUAL_SELECT_THRESHOLD (60) -> detaches virtual scroll listener
+      while (selectEl.children.length > 5) {
+        selectEl.children.pop();
+      }
+      selectEl.value = 'provider/model-0';
+      selectEl.selectedIndex = 0;
+      cs.updateOptions(true);
+
+      expect(cs.optionsContainer?.classList.contains('is-virtualized')).toBe(false);
+      expect(removeScrollSpy).toHaveBeenCalledWith('scroll', expect.any(Function));
+      cs.destroy();
+    });
   });
 });

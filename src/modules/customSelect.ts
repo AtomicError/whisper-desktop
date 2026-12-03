@@ -735,6 +735,18 @@ export class CustomSelect {
     return (this.isSearchable() && this.optionsList) ? this.optionsList : this.optionsContainer;
   }
 
+  private detachVirtualScrollListener(): void {
+    if (this._virtualScrollRaf !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this._virtualScrollRaf);
+      this._virtualScrollRaf = null;
+    }
+    if (this._virtualScrollHost && this._virtualScrollHandler && typeof this._virtualScrollHost.removeEventListener === 'function') {
+      this._virtualScrollHost.removeEventListener('scroll', this._virtualScrollHandler);
+    }
+    this._virtualScrollHost = null;
+    this._virtualScrollHandler = null;
+  }
+
   private attachVirtualScrollListener(): void {
     const host = this.getVirtualScrollHost();
     if (!host || this._virtualScrollHost === host) return;
@@ -1160,6 +1172,7 @@ export class CustomSelect {
     } else {
       this._isVirtualized = false;
       this.optionsContainer.classList.remove('is-virtualized');
+      this.detachVirtualScrollListener();
       this._virtualAllItems = [];
       this._virtualFilteredItems = [];
       this._virtualNavigableItems = [];
@@ -1894,14 +1907,17 @@ export class CustomSelect {
       initialSelectedIdx = this.findSelectedVirtualNavIndex();
       if (initialSelectedIdx === -1) {
         initialSelectedIdx = this.getFirstAvailableIndex();
-        const scrollHost = this.getVirtualScrollHost();
-        if (scrollHost && typeof scrollHost.scrollTop === 'number') {
-          scrollHost.scrollTop = 0;
-        }
-      } else {
-        this.scrollVirtualItemIntoView(this._virtualNavigableItems[initialSelectedIdx], true);
       }
+      const scrollHost = this.getVirtualScrollHost();
+      if (initialSelectedIdx <= 0 && scrollHost && typeof scrollHost.scrollTop === 'number') {
+        scrollHost.scrollTop = 0;
+      }
+      // Mount virtual spacers first so scrollHost has real scrollHeight before scrolling
       this.renderVirtualWindow(true);
+      if (initialSelectedIdx > 0) {
+        this.scrollVirtualItemIntoView(this._virtualNavigableItems[initialSelectedIdx], true);
+        this.renderVirtualWindow(false);
+      }
     }
 
     this.updatePosition();
@@ -2078,15 +2094,7 @@ export class CustomSelect {
       window.removeEventListener('scroll', this._scrollResizeHandler, true);
       window.removeEventListener('resize', this._scrollResizeHandler);
     }
-    if (this._virtualScrollRaf !== null && typeof cancelAnimationFrame === 'function') {
-      cancelAnimationFrame(this._virtualScrollRaf);
-      this._virtualScrollRaf = null;
-    }
-    if (this._virtualScrollHost && this._virtualScrollHandler && typeof this._virtualScrollHost.removeEventListener === 'function') {
-      this._virtualScrollHost.removeEventListener('scroll', this._virtualScrollHandler);
-    }
-    this._virtualScrollHost = null;
-    this._virtualScrollHandler = null;
+    this.detachVirtualScrollListener();
     this._virtualAllItems = [];
     this._virtualFilteredItems = [];
     this._virtualNavigableItems = [];

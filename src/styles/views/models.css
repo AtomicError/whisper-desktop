@@ -754,7 +754,8 @@
   background: var(--surface-subtle, rgba(255, 255, 255, 0.038));
 }
 
-.model-data-row:focus-visible {
+.model-data-row:focus-visible,
+.models-table-body.is-virtualized .model-data-row:focus-visible {
   background: rgba(255, 255, 255, 0.05);
   box-shadow: inset 0 0 0 1.5px var(--color-royal-blue);
 }
@@ -1590,6 +1591,11 @@ select.pagination-size-select {
 .custom-select-options.is-virtualized .custom-select-group-label {
   height: 28px;
   box-sizing: border-box;
+}
+
+.custom-select-options.is-virtualized .custom-select-option:not(.hidden) ~ .custom-select-group-label {
+  margin-top: 0;
+  padding-top: 8px;
 }
 
 .custom-select-option::before {
