@@ -5,6 +5,7 @@ export const DEFAULT_JUMP_PILL_THRESHOLD_PX = 140;
 export const DEFAULT_SCROLL_UP_DISENGAGE_THRESHOLD_PX = 16;
 
 const PROGRAMMATIC_SCROLL_LOCK_MS = 1200;
+const PROGRAMMATIC_SCROLL_MAX_MS = 6000;
 
 export function prefersReducedMotion(): boolean {
   return (
@@ -79,6 +80,8 @@ export function createViewportScrollController(
   let isProgrammaticBottomScroll = false;
   let userInteractedDuringProgrammaticScroll = false;
   let programmaticBottomScrollTimer: ReturnType<typeof setTimeout> | null = null;
+  let programmaticBottomScrollDurationMs = 100;
+  let programmaticBottomScrollStartedAt = 0;
   let appendScrollDebounceTimer: ReturnType<typeof setTimeout> | null = null;
   let scrollRafId: number | null = null;
 
@@ -108,6 +111,7 @@ export function createViewportScrollController(
   function cancelProgrammaticBottomScroll(): void {
     isProgrammaticBottomScroll = false;
     userInteractedDuringProgrammaticScroll = false;
+    programmaticBottomScrollStartedAt = 0;
     if (programmaticBottomScrollTimer !== null) {
       clearTimeout(programmaticBottomScrollTimer);
       programmaticBottomScrollTimer = null;
@@ -150,9 +154,11 @@ export function createViewportScrollController(
     updateJumpPillVisibility();
   }
 
-  function armProgrammaticBottomScroll(durationMs = 100): void {
-    cancelProgrammaticBottomScroll();
-    isProgrammaticBottomScroll = true;
+  function scheduleProgrammaticBottomScrollTimer(durationMs: number): void {
+    if (programmaticBottomScrollTimer !== null) {
+      clearTimeout(programmaticBottomScrollTimer);
+      programmaticBottomScrollTimer = null;
+    }
     programmaticBottomScrollTimer = setTimeout(() => {
       programmaticBottomScrollTimer = null;
       if (typeof document === 'undefined') {
@@ -167,6 +173,22 @@ export function createViewportScrollController(
         userInteractedDuringProgrammaticScroll = false;
       }
     }, durationMs);
+  }
+
+  function armProgrammaticBottomScroll(durationMs = 100): void {
+    cancelProgrammaticBottomScroll();
+    isProgrammaticBottomScroll = true;
+    programmaticBottomScrollDurationMs = durationMs;
+    programmaticBottomScrollStartedAt = Date.now();
+    scheduleProgrammaticBottomScrollTimer(durationMs);
+  }
+
+  function extendProgrammaticBottomScrollWatchdog(): void {
+    if (!isProgrammaticBottomScroll || userInteractedDuringProgrammaticScroll) return;
+    const elapsed = Date.now() - programmaticBottomScrollStartedAt;
+    const remainingCap = PROGRAMMATIC_SCROLL_MAX_MS - elapsed;
+    if (remainingCap <= 0) return;
+    scheduleProgrammaticBottomScrollTimer(Math.min(programmaticBottomScrollDurationMs, remainingCap));
   }
 
   function resetScrollState(): void {
@@ -320,9 +342,11 @@ export function createViewportScrollController(
           ) {
             cancelProgrammaticBottomScroll();
             config.setFollowing(false, 'scroll');
+          } else if (isProgrammaticBottomScroll && scrolledDown) {
+            extendProgrammaticBottomScrollWatchdog();
           } else if (
             !isProgrammaticBottomScroll &&
-            ((distanceFromBottom > jumpPillThresholdPx && appendScrollDebounceTimer === null) ||
+            ((distanceFromBottom > jumpPillThresholdPx && appendScrollDebounceTimer === null && !scrolledDown) ||
               (scrolledUp && distanceFromBottom > scrollUpThresholdPx))
           ) {
             config.setFollowing(false, 'scroll');

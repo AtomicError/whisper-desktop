@@ -836,6 +836,7 @@ export function renderTranscriptLines(lines: TranscriptLine[], preserveScroll = 
 
   if (!lines || lines.length === 0) {
     viewport.innerHTML = `<div style="color: var(--color-text-dim); text-align: center; margin-top: 40px;" data-i18n="transcribe.noSegments">${escapeHTML(t('transcribe.noSegments') || 'No transcript segments generated yet.')}</div>`;
+    viewport.scrollTop = 0;
     if (btnCopy) btnCopy.disabled = true;
     if (confidenceHighlightingActive) {
       toggleConfidenceHighlighting(false);
@@ -843,6 +844,7 @@ export function renderTranscriptLines(lines: TranscriptLine[], preserveScroll = 
       syncConfidenceButtonAndReviewBar(lines);
     }
     updateUndoRedoButtonsUI();
+    syncLastTranscriptScrollTop(0);
     updateTranscriptJumpPillVisibility();
     return;
   }

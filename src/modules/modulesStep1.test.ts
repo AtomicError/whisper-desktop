@@ -1378,6 +1378,81 @@ describe('logsController', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('keeps Auto Scroll engaged and pill hidden when smooth scrollLogsToBottom(true) takes longer than 1200ms while progressing downward', () => {
+    vi.useFakeTimers();
+    logsController.clear();
+    const listeners: Record<string, Function[]> = {};
+    const rafQueue: FrameRequestCallback[] = [];
+    const pillClasses = new Set<string>(['visible']);
+
+    const viewport: any = {
+      scrollTop: 0,
+      scrollHeight: 5000,
+      clientHeight: 300,
+      children: [],
+      addEventListener: (ev: string, fn: Function) => {
+        listeners[ev] = [...(listeners[ev] || []), fn];
+      },
+      scrollTo: vi.fn(),
+    };
+    const autoScroll: any = { checked: false, addEventListener: vi.fn() };
+    const pill: any = {
+      classList: {
+        add: (c: string) => pillClasses.add(c),
+        remove: (c: string) => pillClasses.delete(c),
+        contains: (c: string) => pillClasses.has(c),
+      },
+    };
+
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    });
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+      if (id >= 1 && id <= rafQueue.length) rafQueue[id - 1] = () => {};
+    });
+    vi.stubGlobal('document', {
+      getElementById: (id: string) =>
+        id === 'log-viewport' ? viewport : id === 'log-autoscroll' ? autoScroll : id === 'btn-logs-jump-bottom' ? pill : null,
+    });
+
+    try {
+      logsController.setup();
+
+      logsController.scrollToBottom(true);
+      expect(autoScroll.checked).toBe(true);
+      expect(pillClasses.has('visible')).toBe(false);
+
+      // Simulate active downward smooth animation frames spanning beyond 1200ms
+      vi.advanceTimersByTime(700);
+      viewport.scrollTop = 1800;
+      listeners['scroll'][0]();
+      while (rafQueue.length > 0) rafQueue.shift()!(0);
+      expect(autoScroll.checked).toBe(true);
+      expect(pillClasses.has('visible')).toBe(false);
+
+      vi.advanceTimersByTime(700); // 1400ms total elapsed, still animating downward
+      viewport.scrollTop = 3600; // distanceFromBottom = 5000 - 3600 - 300 = 1100 > 140
+      listeners['scroll'][0]();
+      while (rafQueue.length > 0) rafQueue.shift()!(0);
+      expect(autoScroll.checked).toBe(true);
+      expect(pillClasses.has('visible')).toBe(false);
+
+      // Reaches bottom and fires scrollend
+      vi.advanceTimersByTime(300);
+      viewport.scrollTop = 4700;
+      listeners['scroll'][0]();
+      while (rafQueue.length > 0) rafQueue.shift()!(0);
+      listeners['scrollend'][0]();
+
+      expect(autoScroll.checked).toBe(true);
+      expect(pillClasses.has('visible')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('themeManager', () => {

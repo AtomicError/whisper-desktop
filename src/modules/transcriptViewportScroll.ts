@@ -97,7 +97,19 @@ export function isTranscriptAutoFollowActive(): boolean {
 }
 
 export function hasUserDetachedFromTranscriptFollow(): boolean {
-  return _userDetachedDuringLive || !_autoFollow;
+  if (_userDetachedDuringLive || !_autoFollow) {
+    return true;
+  }
+  if (_isLiveStreaming && typeof document !== 'undefined') {
+    const viewport = document.getElementById('transcript-viewport');
+    if (viewport && isUserEditingOrSelectingInViewport(viewport)) {
+      const distanceFromBottom = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
+      if (viewport.scrollTop > 0 && distanceFromBottom > BOTTOM_REENGAGE_THRESHOLD_PX) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 export function updateTranscriptJumpPillVisibility(): void {

@@ -129,6 +129,7 @@ let activeBatchSelectSeq = 0;
 let batchQueueEpoch = 0;
 let batchProcessingIndex = -1;
 let userExplicitlySelectedBatchItem = false;
+let preservedFinalItemReadingPosition = false;
 
 const getGlobal = (): any => (typeof window !== 'undefined' ? window : globalThis);
 
@@ -655,6 +656,7 @@ export async function selectBatchItemTranscript(index: number): Promise<void> {
     if (typeof win.unloadCompanionPlayer === 'function') {
       win.unloadCompanionPlayer();
     }
+    preservedFinalItemReadingPosition = false;
     resetTranscriptScrollState(true);
     setTranscriptLiveStreaming(true);
     if (item.transcriptLines && item.transcriptLines.length > 0) {
@@ -693,6 +695,7 @@ export async function selectBatchItemTranscript(index: number): Promise<void> {
       if (btnCopy) btnCopy.disabled = ((transcriptViewer.lines?.length ?? 0) === 0);
     }
   } else if (isCompleted) {
+    preservedFinalItemReadingPosition = false;
     resetTranscriptScrollState(true);
     setTranscriptLiveStreaming(false);
     if (Array.isArray(item.transcriptLines)) {
@@ -1054,6 +1057,7 @@ function cleanupBatchExtractionState(
   isBatchExtracting = false;
   batchCancelActive = false;
   batchProcessingIndex = -1;
+  preservedFinalItemReadingPosition = false;
 
   const win = getGlobal();
   if (win) {
@@ -1242,6 +1246,7 @@ export async function runBatchExtraction(): Promise<void> {
     activeBatchSelectSeq++;
     batchProcessingIndex = -1;
     userExplicitlySelectedBatchItem = false;
+    preservedFinalItemReadingPosition = false;
     window.lastTranscribedSubtitlePath = null;
     window.lastTranscribedOutputDir = null;
     window.lastTranscribedVideoPath = null;
@@ -1384,6 +1389,7 @@ export async function runBatchExtraction(): Promise<void> {
 
       if (activeBatchViewerIndex === i) {
         transcriptViewer.lines = [];
+        preservedFinalItemReadingPosition = false;
         resetTranscriptScrollState(true);
         setTranscriptLiveStreaming(true);
         if (win) win.transcriptLines = [];
@@ -1415,6 +1421,9 @@ export async function runBatchExtraction(): Promise<void> {
       // Populate transcript lines with exact word-level timestamps & confidence from internal JSON
       const shouldRender = (activeBatchViewerIndex === i);
       const shouldPreserveReadingPosition = shouldRender && hasUserDetachedFromTranscriptFollow();
+      if (shouldRender) {
+        preservedFinalItemReadingPosition = shouldPreserveReadingPosition;
+      }
       let loadedFromInternalJson = false;
       try {
         if (result.internalJsonPath) {
@@ -1613,7 +1622,7 @@ export async function runBatchExtraction(): Promise<void> {
               viewedItem.durationSec ?? undefined
             );
             if (!alreadyLoadedInPlayer && firstStartMs > 0 && loadResult !== false && typeof win.seekCompanionPlayer === 'function') {
-              if (hasUserDetachedFromTranscriptFollow()) {
+              if (hasUserDetachedFromTranscriptFollow() || preservedFinalItemReadingPosition) {
                 win.seekCompanionPlayer(firstStartMs, false, firstLine?.id, false, true);
               } else {
                 win.seekCompanionPlayer(firstStartMs, false, firstLine?.id, false);

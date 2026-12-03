@@ -374,4 +374,48 @@ describe('transcriptViewportScroll & smart live transcript following', () => {
     listeners['keydown'][0]({ key: 'ArrowUp', shiftKey: false, target: textarea });
     expect(isTranscriptAutoFollowActive()).toBe(true);
   });
+
+  it('treats active editing/selection away from bottom as detached on completion and syncs scrollTop on empty render', () => {
+    const { viewport, doc, listeners, flushRaf } = createMockTranscriptDom();
+    setupTranscriptScrollControls();
+
+    // Stream 4 lines (scrollHeight = 420, clientHeight = 300 => realistic bottom scrollTop = 120)
+    for (let i = 0; i < 4; i++) {
+      appendTranscriptLine(`[00:00:0${i} --> 00:00:0${i + 1}]`, `Segment ${i}`);
+    }
+    vi.advanceTimersByTime(100);
+    viewport.scrollTop = 120;
+    listeners['scroll'][0]();
+    flushRaf();
+    expect(isTranscriptAutoFollowActive()).toBe(true);
+
+    // Focus a textarea at scrollTop=120 while 4 more segments stream in (scrollHeight grows to 740)
+    const targetTextarea = viewport.children[2].querySelector('.transcript-text-input');
+    doc.activeElement = targetTextarea;
+    for (let i = 4; i < 8; i++) {
+      appendTranscriptLine(`[00:00:0${i} --> 00:00:0${i + 1}]`, `Segment ${i}`);
+    }
+    vi.advanceTimersByTime(100);
+    expect(viewport.scrollTop).toBe(120);
+    expect(hasUserDetachedFromTranscriptFollow()).toBe(true);
+
+    // Slight downward scroll while paused must NOT disengage _autoFollow
+    viewport.scrollTop = 160;
+    listeners['scroll'][0]();
+    flushRaf();
+    expect(isTranscriptAutoFollowActive()).toBe(true);
+
+    // Clearing via renderTranscriptLines([], true) must sync lastViewportScrollTop back to 0
+    doc.activeElement = null;
+    viewport.scrollHeight = 100;
+    renderTranscriptLines([], true);
+    expect(viewport.scrollTop).toBe(0);
+
+    // After empty render, scrolling down from 0 to 80 must not falsely trigger scrolledUp against stale 160
+    viewport.scrollHeight = 400;
+    viewport.scrollTop = 80;
+    listeners['scroll'][0]();
+    flushRaf();
+    expect(isTranscriptAutoFollowActive()).toBe(true);
+  });
 });
