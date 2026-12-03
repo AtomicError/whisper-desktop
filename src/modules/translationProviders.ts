@@ -1472,11 +1472,12 @@ export function saveActiveProviderGeneral(silent = false): Promise<boolean> {
     }
 
     const liveProviderName = providerSelect.value;
-    const switchedDuringQueue = Boolean(
+    const queuedSnapshot =
       initialProviderName &&
-      (liveProviderName !== initialProviderName || initialLoadSeq !== providerLoadSeq) &&
-      initialSnapshot
-    );
+      (liveProviderName !== initialProviderName || initialLoadSeq !== providerLoadSeq)
+        ? initialSnapshot
+        : null;
+    const switchedDuringQueue = queuedSnapshot !== null;
     const providerName = switchedDuringQueue ? initialProviderName : liveProviderName;
     if (!providerName) {
       hasDirtyProviderGeneral = false;
@@ -1504,10 +1505,10 @@ export function saveActiveProviderGeneral(silent = false): Promise<boolean> {
       keyringChk: document.getElementById('mgr-provider-use-keyring') as HTMLInputElement | null,
     };
 
-    const baseUrl = switchedDuringQueue ? initialSnapshot!.baseUrl : (ui.urlEl ? ui.urlEl.value.trim() : '');
-    const apiFormat = switchedDuringQueue ? initialSnapshot!.apiFormat : (ui.fmtEl ? ui.fmtEl.value : 'Chat completions');
-    const key = switchedDuringQueue ? initialSnapshot!.key : (ui.keyEl ? ui.keyEl.value.trim() : '');
-    const customPrompt = switchedDuringQueue ? initialSnapshot!.customPrompt : (ui.promptEl ? ui.promptEl.value.trim() : '');
+    const baseUrl = queuedSnapshot ? queuedSnapshot.baseUrl : (ui.urlEl ? ui.urlEl.value.trim() : '');
+    const apiFormat = queuedSnapshot ? queuedSnapshot.apiFormat : (ui.fmtEl ? ui.fmtEl.value : 'Chat completions');
+    const key = queuedSnapshot ? queuedSnapshot.key : (ui.keyEl ? ui.keyEl.value.trim() : '');
+    const customPrompt = queuedSnapshot ? queuedSnapshot.customPrompt : (ui.promptEl ? ui.promptEl.value.trim() : '');
     
     if (!baseUrl) {
       if (!switchedDuringQueue) {
@@ -1549,11 +1550,11 @@ export function saveActiveProviderGeneral(silent = false): Promise<boolean> {
       );
     
     const existingUseKeyring = provider.useKeyring !== false && provider.use_keyring !== false;
-    const preferKeyring = switchedDuringQueue
-      ? (initialSnapshot!.preferKeyring ?? existingUseKeyring)
+    const preferKeyring = queuedSnapshot
+      ? (queuedSnapshot.preferKeyring ?? existingUseKeyring)
       : (ui.keyringChk ? ui.keyringChk.checked : existingUseKeyring);
-    const hadKeyringError = switchedDuringQueue ? initialSnapshot!.hadKeyringError : (ui.keyEl?.dataset.keyringError === 'true');
-    const loadedKey = switchedDuringQueue ? initialSnapshot!.loadedKey : ui.keyEl?.dataset.loadedKey;
+    const hadKeyringError = queuedSnapshot ? queuedSnapshot.hadKeyringError : (ui.keyEl?.dataset.keyringError === 'true');
+    const loadedKey = queuedSnapshot ? queuedSnapshot.loadedKey : ui.keyEl?.dataset.loadedKey;
 
     const keyResult = await resolveProviderKeyForSave({
       providerName,
