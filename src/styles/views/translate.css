@@ -1688,11 +1688,15 @@
 }
 
 /* Translation Connection Test Modal Preview & Results */
+#translation-test-modal .modal-card {
+  max-width: 620px;
+}
+
 #test-modal-result {
   width: 100%;
-  height: 180px;
-  min-height: 180px;
-  max-height: 260px;
+  height: auto;
+  min-height: 230px;
+  max-height: calc(100vh - 240px);
   overflow-y: auto;
   white-space: pre-wrap;
   font-family: var(--font-sans);
