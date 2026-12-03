@@ -660,7 +660,7 @@ export async function selectBatchItemTranscript(index: number): Promise<void> {
     if (item.transcriptLines && item.transcriptLines.length > 0) {
       transcriptViewer.lines = item.transcriptLines.map(cloneTranscriptLine);
       if (win && win.transcriptLines !== transcriptViewer.lines) win.transcriptLines = transcriptViewer.lines;
-      transcriptViewer.render(transcriptViewer.lines);
+      transcriptViewer.render(transcriptViewer.lines, false);
       if (typeof document !== 'undefined') {
         const viewport = document.getElementById('transcript-viewport');
         if (viewport) {
@@ -1624,6 +1624,7 @@ export async function runBatchExtraction(): Promise<void> {
       } else if (latestCompletedIdx === -1) {
         activeBatchViewerIndex = -1;
         transcriptViewer.lines = [];
+        resetTranscriptScrollState(true);
         if (win) win.transcriptLines = [];
         if (typeof document !== 'undefined') {
           const viewport = document.getElementById('transcript-viewport');

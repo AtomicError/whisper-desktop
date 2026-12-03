@@ -1295,6 +1295,89 @@ describe('logsController', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('disengages Auto Scroll when smooth scrollLogsToBottom(true) is interrupted via scrollbar drag or PageUp and syncs scrollTop on watchdog timeout', () => {
+    vi.useFakeTimers();
+    logsController.clear();
+    const listeners: Record<string, Function[]> = {};
+    const rafQueue: FrameRequestCallback[] = [];
+    const pillClasses = new Set<string>(['visible']);
+
+    const viewport: any = {
+      scrollTop: 100,
+      scrollHeight: 2000,
+      clientHeight: 300,
+      children: [],
+      addEventListener: (ev: string, fn: Function) => {
+        listeners[ev] = [...(listeners[ev] || []), fn];
+      },
+      scrollTo: vi.fn(),
+    };
+    const autoScroll: any = { checked: false, addEventListener: vi.fn() };
+    const pill: any = {
+      classList: {
+        add: (c: string) => pillClasses.add(c),
+        remove: (c: string) => pillClasses.delete(c),
+        contains: (c: string) => pillClasses.has(c),
+      },
+    };
+
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    });
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+      if (id >= 1 && id <= rafQueue.length) rafQueue[id - 1] = () => {};
+    });
+    vi.stubGlobal('document', {
+      getElementById: (id: string) =>
+        id === 'log-viewport' ? viewport : id === 'log-autoscroll' ? autoScroll : id === 'btn-logs-jump-bottom' ? pill : null,
+    });
+
+    try {
+      logsController.setup();
+
+      // 1. Start smooth scroll, advance partially to 500, then drag scrollbar up to 150
+      logsController.scrollToBottom(true);
+      expect(autoScroll.checked).toBe(true);
+      viewport.scrollTop = 500;
+      listeners['scroll'][0]();
+      while (rafQueue.length > 0) rafQueue.shift()!(0);
+      expect(autoScroll.checked).toBe(true);
+
+      listeners['pointerdown'][0]({});
+      viewport.scrollTop = 150;
+      listeners['scroll'][0]();
+      while (rafQueue.length > 0) rafQueue.shift()!(0);
+      listeners['scrollend'][0]();
+      expect(autoScroll.checked).toBe(false);
+      expect(pillClasses.has('visible')).toBe(true);
+
+      // 2. Re-engage smooth scroll and interrupt via PageUp key
+      logsController.scrollToBottom(true);
+      expect(autoScroll.checked).toBe(true);
+      viewport.scrollTop = 400;
+      listeners['keydown'][0]({ key: 'PageUp', shiftKey: false, target: viewport });
+      expect(autoScroll.checked).toBe(false);
+      expect(pillClasses.has('visible')).toBe(true);
+
+      // 3. Watchdog 1200ms timer syncs lastViewportScrollTop when smooth scroll reaches bottom without scrollend
+      viewport.scrollTop = 100;
+      logsController.scrollToBottom(true);
+      viewport.scrollTop = 1700;
+      vi.advanceTimersByTime(1250);
+      expect(autoScroll.checked).toBe(true);
+
+      // Subsequent upward scroll from 1700 to 1600 must immediately register as scrolledUp
+      viewport.scrollTop = 1600;
+      listeners['scroll'][0]();
+      while (rafQueue.length > 0) rafQueue.shift()!(0);
+      expect(autoScroll.checked).toBe(false);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('themeManager', () => {

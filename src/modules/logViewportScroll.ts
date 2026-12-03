@@ -1,36 +1,50 @@
 // Scroll, Auto-Scroll Coalescing, and Jump-Pill State for the Activity Log Viewport
-const APPEND_SCROLL_COALESCE_MS = 80;
-const JUMP_PILL_THRESHOLD_PX = 140;
-const SCROLL_UP_DISENGAGE_THRESHOLD_PX = 16;
+import { createViewportScrollController, prefersReducedMotion } from './viewportAutoScrollShared';
 
-const attachedScrollViewports = new WeakSet<object>();
+const BOTTOM_REENGAGE_THRESHOLD_PX = 8;
+
 const attachedAutoScrollInputs = new WeakSet<object>();
 
-let _lastViewportScrollTop = 0;
-let _isProgrammaticBottomScroll = false;
-let _programmaticBottomScrollTimer: ReturnType<typeof setTimeout> | null = null;
-let _appendScrollDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-let _scrollRafId: number | null = null;
 let _redrawScrollRafId: number | null = null;
 let _onAutoScrollReengaged: (() => void) | null = null;
 
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
+function getAutoScrollInput(): HTMLInputElement | null {
+  if (typeof document === 'undefined') return null;
+  return document.getElementById('log-autoscroll') as HTMLInputElement | null;
 }
 
+const logScrollController = createViewportScrollController({
+  viewportId: 'log-viewport',
+  pillId: 'btn-logs-jump-bottom',
+  bottomReengageThresholdPx: BOTTOM_REENGAGE_THRESHOLD_PX,
+  isFollowing: () => getAutoScrollInput()?.checked ?? true,
+  setFollowing: (following) => {
+    const autoScrollEl = getAutoScrollInput();
+    if (autoScrollEl) {
+      autoScrollEl.checked = following;
+    }
+  },
+  shouldShowJumpPill: (_viewport, distanceFromBottom, isScrollable) =>
+    isScrollable && distanceFromBottom > 140,
+  onBeforeScrollToBottom: () => {
+    if (_onAutoScrollReengaged) {
+      _onAutoScrollReengaged();
+    }
+  },
+  onBottomReengaged: (viewport) => {
+    if (_onAutoScrollReengaged) {
+      _onAutoScrollReengaged();
+      viewport.scrollTop = viewport.scrollHeight;
+      logScrollController.syncLastScrollTop(viewport.scrollTop);
+    }
+  }
+});
+
 export function cancelPendingScrollRaf(): void {
+  logScrollController.cancelPendingScrollRaf();
   if (typeof cancelAnimationFrame !== 'function') {
-    _scrollRafId = null;
     _redrawScrollRafId = null;
     return;
-  }
-  if (_scrollRafId !== null) {
-    cancelAnimationFrame(_scrollRafId);
-    _scrollRafId = null;
   }
   if (_redrawScrollRafId !== null) {
     cancelAnimationFrame(_redrawScrollRafId);
@@ -39,38 +53,24 @@ export function cancelPendingScrollRaf(): void {
 }
 
 export function cancelPendingAppendScroll(): void {
-  if (_appendScrollDebounceTimer !== null) {
-    clearTimeout(_appendScrollDebounceTimer);
-    _appendScrollDebounceTimer = null;
-  }
+  logScrollController.cancelPendingAppendScroll();
 }
 
 export function cancelProgrammaticBottomScroll(): void {
-  _isProgrammaticBottomScroll = false;
-  if (_programmaticBottomScrollTimer !== null) {
-    clearTimeout(_programmaticBottomScrollTimer);
-    _programmaticBottomScrollTimer = null;
-  }
+  logScrollController.cancelProgrammaticBottomScroll();
 }
 
 export function resetLogScrollState(): void {
-  _lastViewportScrollTop = 0;
-  cancelPendingAppendScroll();
   cancelPendingScrollRaf();
-  cancelProgrammaticBottomScroll();
+  logScrollController.resetScrollState();
 }
 
 export function syncLastViewportScrollTop(scrollTop: number): void {
-  _lastViewportScrollTop = scrollTop;
+  logScrollController.syncLastScrollTop(scrollTop);
 }
 
 export function armRedrawProgrammaticBottomScroll(): void {
-  cancelProgrammaticBottomScroll();
-  _isProgrammaticBottomScroll = true;
-  _programmaticBottomScrollTimer = setTimeout(() => {
-    _isProgrammaticBottomScroll = false;
-    _programmaticBottomScrollTimer = null;
-  }, 100);
+  logScrollController.armProgrammaticBottomScroll(100);
 }
 
 export function scheduleRedrawBottomScroll(viewport: HTMLElement): void {
@@ -81,7 +81,7 @@ export function scheduleRedrawBottomScroll(viewport: HTMLElement): void {
       return;
     }
     viewport.scrollTop = viewport.scrollHeight;
-    _lastViewportScrollTop = viewport.scrollTop;
+    logScrollController.syncLastScrollTop(viewport.scrollTop);
     cancelProgrammaticBottomScroll();
     updateLogJumpPillVisibility();
   };
@@ -93,78 +93,15 @@ export function scheduleRedrawBottomScroll(viewport: HTMLElement): void {
 }
 
 export function scheduleAppendAutoScroll(viewport: HTMLElement): void {
-  // Coalesce rapid bursts without resetting the timer so continuous streams stay pinned to bottom
-  if (_appendScrollDebounceTimer !== null) return;
-  _appendScrollDebounceTimer = setTimeout(() => {
-    _appendScrollDebounceTimer = null;
-    if (typeof document === 'undefined') return;
-    const liveAutoScroll = (document.getElementById('log-autoscroll') as HTMLInputElement | null)?.checked;
-    if (!liveAutoScroll) {
-      updateLogJumpPillVisibility();
-      return;
-    }
-    viewport.scrollTop = viewport.scrollHeight;
-    _lastViewportScrollTop = viewport.scrollTop;
-    updateLogJumpPillVisibility();
-  }, APPEND_SCROLL_COALESCE_MS);
+  logScrollController.scheduleAppendAutoScroll(viewport);
 }
 
 export function updateLogJumpPillVisibility(): void {
-  if (typeof document === 'undefined') return;
-  const viewport = document.getElementById('log-viewport');
-  const pill = document.getElementById('btn-logs-jump-bottom');
-  if (!viewport || !pill) return;
-
-  const distanceFromBottom = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
-  const isScrollable = viewport.scrollHeight > viewport.clientHeight + 60;
-
-  if (isScrollable && distanceFromBottom > JUMP_PILL_THRESHOLD_PX) {
-    pill.classList.add('visible');
-  } else {
-    pill.classList.remove('visible');
-  }
+  logScrollController.updateJumpPillVisibility();
 }
 
 export function scrollLogsToBottom(smooth = false): void {
-  if (typeof document === 'undefined') return;
-  const viewport = document.getElementById('log-viewport');
-  if (!viewport) return;
-  cancelPendingAppendScroll();
-  cancelPendingScrollRaf();
-
-  if (_onAutoScrollReengaged) {
-    _onAutoScrollReengaged();
-  }
-
-  const pill = document.getElementById('btn-logs-jump-bottom');
-  if (pill) {
-    pill.classList.remove('visible');
-  }
-  const distanceFromBottom = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
-  const isScrollable = viewport.scrollHeight > viewport.clientHeight + 2;
-  const effectiveSmooth = smooth && isScrollable && distanceFromBottom > 2 && !prefersReducedMotion();
-
-  cancelProgrammaticBottomScroll();
-  if (effectiveSmooth) {
-    _isProgrammaticBottomScroll = true;
-    _programmaticBottomScrollTimer = setTimeout(() => {
-      _isProgrammaticBottomScroll = false;
-      _programmaticBottomScrollTimer = null;
-      updateLogJumpPillVisibility();
-    }, 1200);
-    viewport.scrollTo({ top: viewport.scrollHeight, behavior: 'smooth' });
-  } else {
-    viewport.scrollTop = viewport.scrollHeight;
-    _lastViewportScrollTop = viewport.scrollTop;
-  }
-
-  const autoScroll = document.getElementById('log-autoscroll') as HTMLInputElement | null;
-  if (autoScroll && !autoScroll.checked) {
-    autoScroll.checked = true;
-  }
-  if (!effectiveSmooth) {
-    updateLogJumpPillVisibility();
-  }
+  logScrollController.scrollToBottom(smooth);
 }
 
 export function scrollLogsToTop(smooth = false): void {
@@ -175,94 +112,18 @@ export function scrollLogsToTop(smooth = false): void {
   cancelPendingScrollRaf();
   cancelProgrammaticBottomScroll();
 
-  const effectiveSmooth = smooth && !prefersReducedMotion();
+  const effectiveSmooth = smooth && !prefersReducedMotion() && typeof viewport.scrollTo === 'function';
   if (effectiveSmooth) {
     viewport.scrollTo({ top: 0, behavior: 'smooth' });
   } else {
     viewport.scrollTop = 0;
-    _lastViewportScrollTop = viewport.scrollTop;
+    logScrollController.syncLastScrollTop(viewport.scrollTop);
   }
-  const autoScroll = document.getElementById('log-autoscroll') as HTMLInputElement | null;
+  const autoScroll = getAutoScrollInput();
   if (autoScroll) {
     autoScroll.checked = false;
   }
   updateLogJumpPillVisibility();
-}
-
-function attachViewportScrollListeners(logViewport: HTMLElement): void {
-  attachedScrollViewports.add(logViewport);
-  _lastViewportScrollTop = logViewport.scrollTop || 0;
-
-  logViewport.addEventListener('wheel', (e: WheelEvent) => {
-    if (e.deltaY < 0 && logViewport.scrollHeight > logViewport.clientHeight) {
-      cancelPendingAppendScroll();
-      cancelProgrammaticBottomScroll();
-      if (typeof document === 'undefined') return;
-      const autoScrollEl = document.getElementById('log-autoscroll') as HTMLInputElement | null;
-      if (autoScrollEl && autoScrollEl.checked) {
-        autoScrollEl.checked = false;
-      }
-    }
-  }, { passive: true });
-
-  logViewport.addEventListener('scroll', () => {
-    const immediateDistance = logViewport.scrollHeight - logViewport.scrollTop - logViewport.clientHeight;
-    const immediateScrolledUp = logViewport.scrollTop < _lastViewportScrollTop;
-    // Cancel pending append scroll only when user actually scrolled up or an explicit scroll-up crossed threshold
-    if (
-      !_isProgrammaticBottomScroll &&
-      immediateScrolledUp &&
-      immediateDistance > SCROLL_UP_DISENGAGE_THRESHOLD_PX
-    ) {
-      cancelPendingAppendScroll();
-    }
-    if (_scrollRafId !== null || typeof requestAnimationFrame !== 'function') return;
-    _scrollRafId = requestAnimationFrame(() => {
-      _scrollRafId = null;
-      if (typeof document === 'undefined') return;
-      const currentScrollTop = logViewport.scrollTop;
-      const scrolledDown = currentScrollTop > _lastViewportScrollTop;
-      const scrolledUp = currentScrollTop < _lastViewportScrollTop;
-      _lastViewportScrollTop = currentScrollTop;
-
-      const autoScrollEl = document.getElementById('log-autoscroll') as HTMLInputElement | null;
-      const distanceFromBottom = logViewport.scrollHeight - currentScrollTop - logViewport.clientHeight;
-      const isScrollable = logViewport.scrollHeight > logViewport.clientHeight + 2;
-
-      if (_isProgrammaticBottomScroll && distanceFromBottom <= 2) {
-        cancelProgrammaticBottomScroll();
-      } else if (
-        !_isProgrammaticBottomScroll &&
-        ((distanceFromBottom > JUMP_PILL_THRESHOLD_PX && _appendScrollDebounceTimer === null) ||
-          (scrolledUp && distanceFromBottom > SCROLL_UP_DISENGAGE_THRESHOLD_PX))
-      ) {
-        if (autoScrollEl && autoScrollEl.checked) {
-          autoScrollEl.checked = false;
-        }
-      } else if (!_isProgrammaticBottomScroll && isScrollable && scrolledDown && distanceFromBottom <= 8) {
-        if (autoScrollEl && !autoScrollEl.checked) {
-          autoScrollEl.checked = true;
-          if (_onAutoScrollReengaged) {
-            _onAutoScrollReengaged();
-            logViewport.scrollTop = logViewport.scrollHeight;
-            _lastViewportScrollTop = logViewport.scrollTop;
-          }
-        }
-      }
-
-      if (!_isProgrammaticBottomScroll) {
-        updateLogJumpPillVisibility();
-      }
-    });
-  }, { passive: true });
-
-  logViewport.addEventListener('scrollend', () => {
-    if (_isProgrammaticBottomScroll) {
-      _lastViewportScrollTop = logViewport.scrollTop;
-      cancelProgrammaticBottomScroll();
-      updateLogJumpPillVisibility();
-    }
-  }, { passive: true });
 }
 
 export interface LogsScrollControlOptions {
@@ -274,12 +135,9 @@ export function setupLogsControls(options?: LogsScrollControlOptions): void {
     _onAutoScrollReengaged = options.onAutoScrollReengaged;
   }
   if (typeof document === 'undefined') return;
-  const logViewport = document.getElementById('log-viewport');
-  if (logViewport && !attachedScrollViewports.has(logViewport)) {
-    attachViewportScrollListeners(logViewport);
-  }
+  logScrollController.attachViewportListeners();
 
-  const autoScrollEl = document.getElementById('log-autoscroll') as HTMLInputElement | null;
+  const autoScrollEl = getAutoScrollInput();
   if (autoScrollEl && !attachedAutoScrollInputs.has(autoScrollEl)) {
     attachedAutoScrollInputs.add(autoScrollEl);
     autoScrollEl.addEventListener('change', () => {

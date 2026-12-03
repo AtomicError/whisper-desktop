@@ -319,4 +319,59 @@ describe('transcriptViewportScroll & smart live transcript following', () => {
     renderTranscriptLines([]);
     expect(pillClasses.has('visible')).toBe(false);
   });
+
+  it('disengages auto-follow when smooth scrollTranscriptToBottom(true) is interrupted via scrollbar drag or PageUp', () => {
+    const { viewport, pillClasses, listeners, flushRaf } = createMockTranscriptDom();
+    // Simulate async smooth scrolling where scrollTo does not jump to bottom synchronously
+    viewport.scrollTo = vi.fn();
+    setupTranscriptScrollControls();
+
+    for (let i = 0; i < 8; i++) {
+      appendTranscriptLine(`[00:00:0${i} --> 00:00:0${i + 1}]`, `Segment ${i}`);
+    }
+    vi.advanceTimersByTime(100);
+
+    // Detach first so jump pill click triggers smooth scroll
+    viewport.scrollTop = 60;
+    listeners['scroll'][0]();
+    flushRaf();
+    expect(isTranscriptAutoFollowActive()).toBe(false);
+
+    // Start smooth scroll from 60 toward bottom (740), progressing partially to 240
+    scrollTranscriptToBottom(true);
+    expect(isTranscriptAutoFollowActive()).toBe(true);
+    viewport.scrollTop = 240;
+    listeners['scroll'][0]();
+    flushRaf();
+    expect(isTranscriptAutoFollowActive()).toBe(true);
+
+    // User grabs scrollbar thumb and drags upward before smooth scroll finishes
+    listeners['pointerdown'][0]({});
+    viewport.scrollTop = 100;
+    listeners['scroll'][0]();
+    flushRaf();
+    listeners['scrollend'][0]();
+
+    expect(isTranscriptAutoFollowActive()).toBe(false);
+    expect(hasUserDetachedFromTranscriptFollow()).toBe(true);
+    expect(pillClasses.has('visible')).toBe(true);
+
+    // Incoming live segment must NOT yank user back down
+    appendTranscriptLine('[00:00:08 --> 00:00:09]', 'Segment 8');
+    vi.advanceTimersByTime(100);
+    expect(viewport.scrollTop).toBe(100);
+
+    // Re-engage smooth scroll and interrupt via PageUp key
+    scrollTranscriptToBottom(true);
+    viewport.scrollTop = 200;
+    listeners['keydown'][0]({ key: 'PageUp', shiftKey: false, target: viewport });
+    expect(isTranscriptAutoFollowActive()).toBe(false);
+    expect(pillClasses.has('visible')).toBe(true);
+
+    // ArrowUp inside an editable textarea must NOT falsely disengage via keydown
+    scrollTranscriptToBottom(true);
+    const textarea = viewport.children[0].querySelector('.transcript-text-input');
+    listeners['keydown'][0]({ key: 'ArrowUp', shiftKey: false, target: textarea });
+    expect(isTranscriptAutoFollowActive()).toBe(true);
+  });
 });

@@ -152,6 +152,18 @@ export function syncTranscribeDeckTabsUI(): void {
   setTabButtonState(mediaTabPlayer, isPlayerActive);
 }
 
+function clearSeekState(): void {
+  if (seekWatchdogTimer) {
+    clearTimeout(seekWatchdogTimer);
+    seekWatchdogTimer = null;
+  }
+  isSeeking = false;
+  isVideoSeeking = false;
+  clearPendingMetadataSeek();
+  explicitTargetLineId = null;
+  suppressNextSeekScroll = false;
+}
+
 function armSeekWatchdog(): void {
   if (seekWatchdogTimer) clearTimeout(seekWatchdogTimer);
   seekWatchdogTimer = setTimeout(() => {
@@ -679,9 +691,9 @@ export function seekCompanionPlayer(
 
   isSeeking = true;
   isVideoSeeking = true;
-  armSeekWatchdog();
 
   if (videoEl.readyState >= 1) {
+    armSeekWatchdog();
     videoEl.currentTime = targetSec;
     if (shouldPlay && videoEl.paused) {
       videoEl.play().catch(e => console.warn('Autoplay error:', e));
@@ -689,6 +701,10 @@ export function seekCompanionPlayer(
       videoEl.pause();
     }
   } else {
+    if (seekWatchdogTimer) {
+      clearTimeout(seekWatchdogTimer);
+      seekWatchdogTimer = null;
+    }
     pendingSeekTargetSec = targetSec;
     pendingSeekShouldPlay = shouldPlay;
     if (activeMetadataSeekVideoEl !== videoEl || !activeMetadataSeekHandler) {
@@ -707,6 +723,7 @@ export function seekCompanionPlayer(
         const applyPlay = pendingSeekShouldPlay ?? false;
         pendingSeekTargetSec = null;
         pendingSeekShouldPlay = null;
+        armSeekWatchdog();
         if (target !== null) {
           videoEl.currentTime = target;
         }
@@ -752,20 +769,12 @@ export function unloadCompanionPlayer(): void {
   activeLoadSequence++;
   activeMediaInfo = null;
   pauseCompanionPlayer();
-  if (seekWatchdogTimer) {
-    clearTimeout(seekWatchdogTimer);
-    seekWatchdogTimer = null;
-  }
   if (companionWakeTimer) {
     clearTimeout(companionWakeTimer);
     companionWakeTimer = null;
   }
-  isSeeking = false;
-  isVideoSeeking = false;
-  clearPendingMetadataSeek();
+  clearSeekState();
   currentHighlightedLineId = null;
-  explicitTargetLineId = null;
-  suppressNextSeekScroll = false;
   lastRenderedSubtitleText = '';
   if (companionSubtitleCanvas) {
     if (companionCanvasCtx) {
@@ -1422,6 +1431,7 @@ export function initCompanionPlayerDOM(): void {
   });
 
   videoEl.addEventListener('error', () => {
+    clearSeekState();
     const err = videoEl.error;
     console.warn('Companion media decoding error encountered:', err);
     videoEl.style.display = 'none';

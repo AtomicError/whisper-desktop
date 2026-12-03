@@ -4790,4 +4790,64 @@ describe('Modern Confidence Proofreading Workflow (Threshold, Review Bar, Filter
       vi.useRealTimers();
     }
   });
+
+  it('defers seek watchdog until loadedmetadata fires when readyState < 1 and cleans up on media error', async () => {
+    vi.useFakeTimers();
+    try {
+      registerMockEl('transcript-viewport', 'DIV');
+      const videoEl = registerMockEl('companion-media-element', 'VIDEO') as any;
+      videoEl.readyState = 0;
+      videoEl.duration = 60;
+      videoEl.currentTime = 0;
+      videoEl.paused = true;
+
+      initCompanionPlayerDOM();
+
+      transcriptViewer.lines = [
+        { id: 0, timeRange: 'Line 1', text: 'First' },
+        { id: 1, timeRange: 'Line 2', text: 'Second' },
+        { id: 2, timeRange: 'Line 3', text: 'Third' }
+      ];
+      renderTranscriptLines(transcriptViewer.lines);
+
+      const firstCard = mockDocument.querySelector('.transcript-card[data-id="0"]') as any;
+      const thirdCard = mockDocument.querySelector('.transcript-card[data-id="2"]') as any;
+      const firstScrollSpy = vi.spyOn(firstCard, 'scrollIntoView');
+      const thirdScrollSpy = vi.spyOn(thirdCard, 'scrollIntoView');
+
+      const trigger = (el: any, evt: string) => {
+        (el._listeners.get(evt) || []).forEach((fn: any) => fn({ target: el }));
+      };
+
+      // Silent seek to 5s (offsetT) forcing line 0 while metadata takes > 1s to load
+      seekCompanionPlayer(5000, false, 0, false, true);
+      expect(firstScrollSpy).not.toHaveBeenCalled();
+
+      // Advance 1200ms BEFORE loadedmetadata arrives; deferred watchdog must NOT clear suppressNextSeekScroll/explicitTargetLineId
+      vi.advanceTimersByTime(1200);
+      videoEl.readyState = 2;
+      trigger(videoEl, 'loadedmetadata');
+      expect(videoEl.currentTime).toBe(5);
+
+      trigger(videoEl, 'seeked');
+      // Segment 0 stays highlighted without scrolling to segment 0 or segment 2
+      expect(firstCard.classList.contains('active-playback')).toBe(true);
+      expect(thirdCard.classList.contains('active-playback')).toBe(false);
+      expect(firstScrollSpy).not.toHaveBeenCalled();
+      expect(thirdScrollSpy).not.toHaveBeenCalled();
+
+      // Media error must also clear pending seek state so a subsequent loaded seek scrolls normally
+      videoEl.readyState = 0;
+      seekCompanionPlayer(0, false, 0, false, true);
+      trigger(videoEl, 'error');
+      videoEl.readyState = 2;
+      videoEl.currentTime = 5;
+      trigger(videoEl, 'seeked');
+      expect(thirdScrollSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      unloadCompanionPlayer();
+      transcriptViewer.lines = [];
+      vi.useRealTimers();
+    }
+  });
 });
