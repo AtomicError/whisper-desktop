@@ -378,6 +378,11 @@ describe('locale consistency for speed presets', () => {
       expect(transcribe.vadActiveStatus).toBeUndefined();
       expect(transcribe.vadDisabledStatus).toBeUndefined();
       expect(transcribe.vadNoModelStatus).toBeUndefined();
+
+      const toasts = (dict as any).toasts;
+      expect(toasts.transcriptionCancelled).toBeUndefined();
+      expect(toasts.batchCancelled).toBeUndefined();
+      expect(toasts.cancellingTask).toBeUndefined();
     });
 
     it(`locale ${code} has all startup update checker and preference keys`, () => {
