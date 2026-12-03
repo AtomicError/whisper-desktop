@@ -36,7 +36,7 @@ getrandom = "0.3"
 tempfile = "3"
 tokio-util = { version = "0.7", features = ["rt"] }
 regex = "1"
-tauri-plugin-dialog = "2"
+tauri-plugin-dialog = { version = "2", default-features = false, features = ["xdg-portal"] }
 tauri-plugin-notification = "2"
 chrono = { version = "0.4", features = ["serde"] }
 reqwest = { version = "0.12", features = ["json", "stream"] }

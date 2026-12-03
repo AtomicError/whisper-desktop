@@ -427,7 +427,18 @@ async fn scan_models(models_dir: String, backend: String) -> Result<ModelScanRes
     .map_err(|e| format!("model scan failed: {}", e))
 }
 
-use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
+
+fn build_file_dialog<R: tauri::Runtime>(
+    app: &AppHandle<R>,
+    window: &tauri::WebviewWindow<R>,
+    title: &str,
+) -> FileDialogBuilder<R> {
+    app.dialog()
+        .file()
+        .set_title(title)
+        .set_parent(window)
+}
 
 pub const AUDIO_EXTENSIONS: &[&str] = &[
     "mp3", "wav", "m4a", "aac", "flac", "ogg", "opus", "wma", "amr", "3ga", "aiff", "aif", "caf", "ape", "alac", "ac3", "dts", "oga",
@@ -451,13 +462,12 @@ fn get_filter_variants(exts: &[&str]) -> Vec<String> {
 }
 
 #[tauri::command]
-async fn select_file(app: AppHandle) -> Option<String> {
+async fn select_file(app: AppHandle, window: tauri::WebviewWindow) -> Option<String> {
     let video_variants = get_filter_variants(VIDEO_EXTENSIONS);
     let video_refs: Vec<&str> = video_variants.iter().map(|s| s.as_str()).collect();
 
     let (tx, rx) = tokio::sync::oneshot::channel();
-    app.dialog()
-        .file()
+    build_file_dialog(&app, &window, "Select Video File")
         .add_filter("Video Files (*.mp4, *.mkv, *.webm, ...)", &video_refs)
         .add_filter("All Files (*)", &["*"])
         .pick_file(move |file| {
@@ -474,7 +484,11 @@ async fn select_file(app: AppHandle) -> Option<String> {
 }
 
 #[tauri::command]
-async fn select_subtitle_file(app: AppHandle, extensions: Option<Vec<String>>) -> Option<String> {
+async fn select_subtitle_file(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    extensions: Option<Vec<String>>,
+) -> Option<String> {
     let custom_exts: Vec<String> = extensions
         .unwrap_or_default()
         .into_iter()
@@ -500,8 +514,7 @@ async fn select_subtitle_file(app: AppHandle, extensions: Option<Vec<String>>) -
     let sub_refs: Vec<&str> = sub_variants.iter().map(|s| s.as_str()).collect();
 
     let (tx, rx) = tokio::sync::oneshot::channel();
-    app.dialog()
-        .file()
+    build_file_dialog(&app, &window, "Select Subtitle File")
         .add_filter(&filter_label, &sub_refs)
         .add_filter("All Files (*)", &["*"])
         .pick_file(move |file| {
@@ -518,7 +531,7 @@ async fn select_subtitle_file(app: AppHandle, extensions: Option<Vec<String>>) -
 }
 
 #[tauri::command]
-async fn select_files(app: AppHandle) -> Option<Vec<String>> {
+async fn select_files(app: AppHandle, window: tauri::WebviewWindow) -> Option<Vec<String>> {
     let audio_variants = get_filter_variants(AUDIO_EXTENSIONS);
     let video_variants = get_filter_variants(VIDEO_EXTENSIONS);
     let mut all_media_variants = Vec::with_capacity(audio_variants.len() + video_variants.len());
@@ -530,8 +543,7 @@ async fn select_files(app: AppHandle) -> Option<Vec<String>> {
     let video_refs: Vec<&str> = video_variants.iter().map(|s| s.as_str()).collect();
 
     let (tx, rx) = tokio::sync::oneshot::channel();
-    app.dialog()
-        .file()
+    build_file_dialog(&app, &window, "Select Media Files")
         .add_filter("All Media (*.mp3, *.wav, *.mp4, *.mkv, *.opus, ...)", &all_media_refs)
         .add_filter("Audio Files (*.mp3, *.wav, *.m4a, *.opus, *.flac, ...)", &audio_refs)
         .add_filter("Video Files (*.mp4, *.mkv, *.mov, *.webm, ...)", &video_refs)
@@ -550,10 +562,9 @@ async fn select_files(app: AppHandle) -> Option<Vec<String>> {
 }
 
 #[tauri::command]
-async fn select_directory(app: AppHandle) -> Option<String> {
+async fn select_directory(app: AppHandle, window: tauri::WebviewWindow) -> Option<String> {
     let (tx, rx) = tokio::sync::oneshot::channel();
-    app.dialog()
-        .file()
+    build_file_dialog(&app, &window, "Select Folder")
         .pick_folder(move |dir| {
             let _ = tx.send(dir);
         });
