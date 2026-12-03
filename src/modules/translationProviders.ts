@@ -1121,12 +1121,15 @@ async function resolveProviderKeyForSave(ctx: ProviderSaveKeyContext): Promise<P
   // Recover plaintext secret only when an earlier queued opt-out moved it out of keyring
   // while this queued save snapshot saw a genuine preferKeyring=true intent (not stale round-trip UI).
   const optOutLoadSeq = lastOptOutLoadSeqByProvider.get(providerName);
+  const effectiveLoadSeq = switchedDuringQueue && initialSnapshot ? initialSnapshot.loadSeq : initialLoadSeq;
+  const effectiveKeyringMutationSeq =
+    switchedDuringQueue && initialSnapshot ? initialSnapshot.keyringMutationSeq : providerKeyringMutationSeq;
+  const effectiveLoadKeyringSeq =
+    switchedDuringQueue && initialSnapshot ? initialSnapshot.loadKeyringSeq : lastProviderLoadKeyringSeq;
   const isStaleRoundTripPreferKeyring = Boolean(
-    switchedDuringQueue &&
-    initialSnapshot &&
     optOutLoadSeq !== undefined &&
-    initialSnapshot.loadSeq !== optOutLoadSeq &&
-    initialSnapshot.keyringMutationSeq === initialSnapshot.loadKeyringSeq
+    effectiveLoadSeq !== optOutLoadSeq &&
+    effectiveKeyringMutationSeq === effectiveLoadKeyringSeq
   );
   const queuedOptOutPlainKey =
     key === '••••••••••••••••' &&
@@ -1171,7 +1174,9 @@ async function resolveProviderKeyForSave(ctx: ProviderSaveKeyContext): Promise<P
         if (!providersNow.some(p => p.name === providerName)) {
           return { keyToSave, useKeyring, storedNewKeyInKeyring: false, aborted: true };
         }
-        if (shouldRevertFailedOptOutCheckbox()) keyringChk!.checked = true;
+        if (keyringChk && shouldRevertFailedOptOutCheckbox()) {
+          keyringChk.checked = true;
+        }
         useKeyring = true;
         notify(t('toasts.keyringLoadError', { error: errMsg }), 'error');
         return null;
@@ -1190,27 +1195,17 @@ async function resolveProviderKeyForSave(ctx: ProviderSaveKeyContext): Promise<P
           lastOptOutLoadSeqByProvider.set(providerName, initialLoadSeq);
           keyToSave = retrievedKey;
           useKeyring = false;
-          const isUnmodifiedKeyAfterOptOut =
-            !switchedDuringQueue &&
-            isStillActiveProvider() &&
-            Boolean(keyEl) &&
-            isKeyFieldUnmodifiedFromKeyring();
-          const shouldSyncKeyringChkAfterRoundTrip =
-            isUnmodifiedKeyAfterOptOut &&
-            initialLoadSeq !== providerLoadSeq &&
-            lastProviderLoadKeyringSeq === providerKeyringMutationSeq;
-          const canRevealInKeyEl = canSyncActiveUi() || isUnmodifiedKeyAfterOptOut;
-          if (canRevealInKeyEl) {
-            syncProviderKeyUiState({
-              keyEl,
-              keyringChk,
-              mode: 'plaintext',
-              keyValue: retrievedKey,
-              syncInputValue: true,
-              syncKeyringChk: canSyncActiveUi() || shouldSyncKeyringChkAfterRoundTrip,
-              keyringChecked: false,
-            });
-          }
+          syncPostOptOutUi({
+            keyEl,
+            keyringChk,
+            plainKey: retrievedKey,
+            wasUsingKeyring: true,
+            switchedDuringQueue,
+            initialLoadSeq,
+            canSyncActiveUi,
+            isStillActiveProvider,
+            isKeyFieldUnmodifiedFromKeyring,
+          });
         } else {
           const abortedResult = handleOptOutKeyringFailure('Empty keyring response');
           if (abortedResult) return abortedResult;
@@ -1293,20 +1288,71 @@ async function resolveProviderKeyForSave(ctx: ProviderSaveKeyContext): Promise<P
     try {
       await invoke('delete_keyring_credential', { providerName });
     } catch (_) {}
+    lastOptOutLoadSeqByProvider.set(providerName, initialLoadSeq);
   }
-  lastOptOutLoadSeqByProvider.delete(providerName);
-  if (canSyncActiveUi()) {
-    syncProviderKeyUiState({
-      keyEl,
-      keyringChk,
-      mode: 'plaintext',
-      keyValue: key,
-      syncInputValue: switchedDuringQueue || initialLoadSeq !== providerLoadSeq,
-      syncKeyringChk: true,
-      keyringChecked: false,
-    });
-  }
+  syncPostOptOutUi({
+    keyEl,
+    keyringChk,
+    plainKey: key,
+    wasUsingKeyring,
+    switchedDuringQueue,
+    initialLoadSeq,
+    canSyncActiveUi,
+    isStillActiveProvider,
+    isKeyFieldUnmodifiedFromKeyring,
+  });
   return { keyToSave: key, useKeyring: false, storedNewKeyInKeyring: false, aborted: false };
+}
+
+function syncPostOptOutUi(params: {
+  keyEl: HTMLInputElement | null;
+  keyringChk: HTMLInputElement | null;
+  plainKey: string;
+  wasUsingKeyring: boolean;
+  switchedDuringQueue: boolean;
+  initialLoadSeq: number;
+  canSyncActiveUi: () => boolean;
+  isStillActiveProvider: () => boolean;
+  isKeyFieldUnmodifiedFromKeyring: () => boolean;
+}): void {
+  const {
+    keyEl,
+    keyringChk,
+    plainKey,
+    wasUsingKeyring,
+    switchedDuringQueue,
+    initialLoadSeq,
+    canSyncActiveUi,
+    isStillActiveProvider,
+    isKeyFieldUnmodifiedFromKeyring,
+  } = params;
+
+  const isUnmodifiedKeyAfterOptOut =
+    wasUsingKeyring &&
+    isStillActiveProvider() &&
+    Boolean(keyEl) &&
+    isKeyFieldUnmodifiedFromKeyring();
+  const shouldSyncKeyringChkAfterRoundTrip =
+    isUnmodifiedKeyAfterOptOut &&
+    initialLoadSeq !== providerLoadSeq &&
+    lastProviderLoadKeyringSeq === providerKeyringMutationSeq;
+  const activeUiSyncable = canSyncActiveUi();
+
+  if (!activeUiSyncable && !isUnmodifiedKeyAfterOptOut) {
+    return;
+  }
+
+  syncProviderKeyUiState({
+    keyEl,
+    keyringChk,
+    mode: 'plaintext',
+    keyValue: plainKey,
+    syncInputValue: activeUiSyncable
+      ? (wasUsingKeyring || switchedDuringQueue || initialLoadSeq !== providerLoadSeq)
+      : true,
+    syncKeyringChk: activeUiSyncable || shouldSyncKeyringChkAfterRoundTrip,
+    keyringChecked: false,
+  });
 }
 
 function syncSavedProviderUi(params: {
@@ -1314,7 +1360,6 @@ function syncSavedProviderUi(params: {
   baseUrl: string;
   apiFormat: string;
   customPrompt: string;
-  latestProviders: ProviderConfig[];
   switchedDuringQueue: boolean;
   initialLoadSeq: number;
   silent: boolean;
@@ -1328,7 +1373,6 @@ function syncSavedProviderUi(params: {
     baseUrl,
     apiFormat,
     customPrompt,
-    latestProviders,
     switchedDuringQueue,
     initialLoadSeq,
     silent,
@@ -1339,7 +1383,7 @@ function syncSavedProviderUi(params: {
   } = params;
 
   if (!isStillActiveProvider()) {
-    renderProvidersGrid(latestProviders);
+    renderProvidersGrid();
     return;
   }
 
@@ -1356,7 +1400,7 @@ function syncSavedProviderUi(params: {
       applyDynamicDir(ui.promptEl);
     }
   }
-  renderProvidersGrid(latestProviders);
+  renderProvidersGrid();
   if (!silent && isCurrentContext()) {
     notify(t('toasts.providerSettingsSaved'), "success");
   }
@@ -1573,7 +1617,6 @@ export function saveActiveProviderGeneral(silent = false): Promise<boolean> {
       baseUrl,
       apiFormat,
       customPrompt,
-      latestProviders,
       switchedDuringQueue,
       initialLoadSeq,
       silent,
@@ -2649,15 +2692,15 @@ export async function fetchActiveProviderModels(): Promise<void> {
   }
   const providers = readProvidersSafe(settingsState);
   
-  const provider = providers.find(p => p.name === providerName);
+  let provider = providers.find(p => p.name === providerName);
   if (!provider) return;
   
   const urlEl = document.getElementById('mgr-provider-url') as HTMLInputElement | null;
   const fmtEl = document.getElementById('mgr-provider-format') as HTMLSelectElement | null;
   const keyEl = document.getElementById('mgr-provider-key') as HTMLInputElement | null;
 
-  const baseUrl = urlEl ? urlEl.value.trim() : '';
-  const apiFormat = fmtEl ? fmtEl.value : 'Chat completions';
+  let baseUrl = urlEl ? urlEl.value.trim() : '';
+  let apiFormat = fmtEl ? fmtEl.value : 'Chat completions';
   let apiKey = keyEl ? keyEl.value.trim() : '';
   
   if (!baseUrl) {
@@ -2684,6 +2727,23 @@ export async function fetchActiveProviderModels(): Promise<void> {
   modelsFetchSeqByProvider.set(providerName, fetchSeq);
   const startCatalogEditSeq = modelsCatalogEditSeqByProvider.get(providerName) || 0;
 
+  const resetFetchButtonIfCurrent = () => {
+    if (fetchSeq === modelsFetchSeq) {
+      modelsFetchActiveProvider = null;
+      btn.disabled = false;
+      btn.innerHTML = originalHtml;
+    }
+  };
+
+  const isFetchStaleOrSuperseded = (): boolean => {
+    const liveProviderName = (getSettingsState()?.translateAiProvider) || providerSelect?.value || '';
+    return (
+      modelsFetchSeqByProvider.get(providerName) !== fetchSeq ||
+      (modelsCatalogEditSeqByProvider.get(providerName) || 0) !== startCatalogEditSeq ||
+      (fetchSeq !== modelsFetchSeq && liveProviderName !== providerName)
+    );
+  };
+
   const shouldNotifyForFetchError = (): boolean => {
     const liveProviderName = (getSettingsState()?.translateAiProvider) || providerSelect?.value || '';
     return (
@@ -2694,29 +2754,59 @@ export async function fetchActiveProviderModels(): Promise<void> {
     );
   };
 
+  if (hasPendingProviderGeneralChanges()) {
+    try {
+      await flushPendingProviderGeneralChanges();
+    } catch (_) {}
+    if (isFetchStaleOrSuperseded()) {
+      resetFetchButtonIfCurrent();
+      return;
+    }
+    const refreshedSettings = getSettingsState();
+    const refreshedProvider = readProvidersSafe(refreshedSettings).find(p => p.name === providerName);
+    if (!refreshedProvider) {
+      resetFetchButtonIfCurrent();
+      return;
+    }
+    provider = refreshedProvider;
+    const liveProviderName = refreshedSettings?.translateAiProvider || providerSelect?.value || '';
+    if (liveProviderName === providerName) {
+      baseUrl = urlEl ? urlEl.value.trim() : (provider.baseUrl || provider.base_url || '');
+      apiFormat = fmtEl ? fmtEl.value : (provider.apiFormat || provider.api_format || 'Chat completions');
+      apiKey = keyEl ? keyEl.value.trim() : '';
+    } else {
+      baseUrl = provider.baseUrl || provider.base_url || baseUrl;
+      apiFormat = provider.apiFormat || provider.api_format || apiFormat;
+      apiKey = provider.apiKey || provider.api_key || '';
+      if (apiKey === '__KEYRING__') apiKey = '';
+    }
+    if ((!apiKey || apiKey === '••••••••••••••••') && !provider.useKeyring && !provider.use_keyring) {
+      const storedPlain = provider.apiKey || provider.api_key || '';
+      if (storedPlain && storedPlain !== '__KEYRING__') {
+        apiKey = storedPlain;
+      }
+    }
+    if (!baseUrl) {
+      resetFetchButtonIfCurrent();
+      return;
+    }
+  }
+
   if (
     (!apiKey || apiKey === '••••••••••••••••') &&
     (provider.useKeyring || provider.use_keyring || provider.apiKey === '__KEYRING__' || provider.api_key === '__KEYRING__')
   ) {
     try {
       apiKey = await invoke('get_keyring_credential', { providerName });
-      const liveProviderName = (getSettingsState()?.translateAiProvider) || providerSelect?.value || '';
-      if (
-        modelsFetchSeqByProvider.get(providerName) !== fetchSeq ||
-        (modelsCatalogEditSeqByProvider.get(providerName) || 0) !== startCatalogEditSeq ||
-        (fetchSeq !== modelsFetchSeq && liveProviderName !== providerName)
-      ) {
+      if (isFetchStaleOrSuperseded()) {
+        resetFetchButtonIfCurrent();
         return;
       }
     } catch (e) {
       if (shouldNotifyForFetchError()) {
         notify(t('toasts.keyringLoadError', { error: String(e) }), "error");
       }
-      if (fetchSeq === modelsFetchSeq) {
-        modelsFetchActiveProvider = null;
-        btn.disabled = false;
-        btn.innerHTML = originalHtml;
-      }
+      resetFetchButtonIfCurrent();
       return;
     }
   }
@@ -2810,11 +2900,7 @@ export async function fetchActiveProviderModels(): Promise<void> {
       notify(t('toasts.modelsFetchError', { error: String(e) }), "error");
     }
   } finally {
-    if (fetchSeq === modelsFetchSeq) {
-      modelsFetchActiveProvider = null;
-      btn.disabled = false;
-      btn.innerHTML = originalHtml;
-    }
+    resetFetchButtonIfCurrent();
   }
 }
 

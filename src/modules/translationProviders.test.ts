@@ -2809,5 +2809,260 @@ describe('translationProviders module', () => {
         (globalThis as any).window.showConfirmModal = prevConfirmModal;
       }
     });
+
+    it('resets fetch button on catalog-edited keyring early return, preserves revealed/queued round-trip opt-outs, coordinates fetch with in-flight opt-out, and renders live provider grid', async () => {
+      let resolveGetKeyring!: (val: string) => void;
+      let resolveDeleteKeyring!: () => void;
+      let resolveSaveSettings!: () => void;
+      const keyringStore = new Map<string, string>([['ProvA', 'secret-a']]);
+      let holdGetKeyring = false;
+      let holdDeleteKeyring = false;
+      let holdSaveSettings = false;
+
+      const invokeSpy = vi.fn().mockImplementation((cmd: string, args: any) => {
+        if (cmd === 'get_keyring_credential') {
+          if (holdGetKeyring) {
+            return new Promise<string>(res => {
+              resolveGetKeyring = res;
+            });
+          }
+          return Promise.resolve(keyringStore.get(args.providerName) || '');
+        }
+        if (cmd === 'delete_keyring_credential') {
+          keyringStore.delete(args.providerName);
+          if (holdDeleteKeyring) {
+            return new Promise<void>(res => {
+              resolveDeleteKeyring = res;
+            });
+          }
+          return Promise.resolve(undefined);
+        }
+        if (cmd === 'store_keyring_credential') {
+          keyringStore.set(args.providerName, args.key);
+          return Promise.resolve(undefined);
+        }
+        if (cmd === 'fetch_provider_models') {
+          return Promise.resolve([{ id: 'fetched-after-optout', contextWindow: 128000 }]);
+        }
+        return Promise.resolve(undefined);
+      });
+      (globalThis as any).window.__TAURI__ = { core: { invoke: invokeSpy } };
+
+      const provSelect = makeEl('select', 'opt-translateAiProvider');
+      provSelect.value = 'ProvA';
+      makeEl('select', 'opt-translateAiModel');
+      makeEl('div', 'provider-manager-card');
+      const gridEl = makeEl('div', 'providers-tiles-grid');
+      const urlInput = makeEl('input', 'mgr-provider-url');
+      makeEl('select', 'mgr-provider-format');
+      const keyInput = makeEl('input', 'mgr-provider-key');
+      const eyeBtn = makeEl('button');
+      keyInput.nextElementSibling = eyeBtn;
+      const keyringChk = makeEl('input', 'mgr-provider-use-keyring');
+      makeEl('textarea', 'mgr-provider-prompt');
+      const fetchBtn = makeEl('button', 'mgr-btn-fetch-models');
+      fetchBtn.innerHTML = '<span>Fetch Models</span>';
+
+      // Case 1: Editing models catalog while get_keyring_credential is in-flight resets #mgr-btn-fetch-models
+      holdGetKeyring = true;
+      setSettingsState({
+        translateAiProvider: 'ProvA',
+        translateAiModel: '',
+        translateAiProviders: JSON.stringify([
+          { name: 'ProvA', baseUrl: 'https://a.example/v1', apiKey: '__KEYRING__', useKeyring: true, models: [] },
+          { name: 'ProvB', baseUrl: 'https://b.example/v1', apiKey: 'key-b', useKeyring: false, models: [] }
+        ])
+      });
+      setupTranslationEventListeners();
+      onProviderChanged('models', true);
+
+      const fetchEarlyReturnPromise = fetchActiveProviderModels();
+      expect(fetchBtn.disabled).toBe(true);
+      addManualModelRow('manual-during-keyring', 64000, 'None', false, false);
+      resolveGetKeyring('secret-a');
+      await fetchEarlyReturnPromise;
+
+      expect(fetchBtn.disabled).toBe(false);
+      expect(fetchBtn.innerHTML).toBe('<span>Fetch Models</span>');
+      expect(invokeSpy).not.toHaveBeenCalledWith('fetch_provider_models', expect.anything());
+
+      // Case 2: Reveal via eye button -> opt-out -> ProvA->ProvB->ProvA while delete_keyring_credential in flight -> queued URL save -> ProvB keeps useKeyring=false
+      invokeSpy.mockClear();
+      holdGetKeyring = false;
+      holdDeleteKeyring = true;
+      keyringStore.set('ProvA', 'secret-a');
+      setSettingsState({
+        translateAiProvider: 'ProvA',
+        translateAiProviders: JSON.stringify([
+          { name: 'ProvA', baseUrl: 'https://a.example/v1', apiKey: '__KEYRING__', useKeyring: true, models: [] },
+          { name: 'ProvB', baseUrl: 'https://b.example/v1', apiKey: 'key-b', useKeyring: false, models: [] }
+        ])
+      });
+      provSelect.value = 'ProvA';
+      onProviderChanged('general', true);
+
+      await togglePasswordVisibility('mgr-provider-key', eyeBtn);
+      expect(keyInput.value).toBe('secret-a');
+
+      keyringChk.checked = false;
+      const revealedOptOutSave = saveActiveProviderGeneral(true);
+      await new Promise(r => setTimeout(r, 0));
+
+      provSelect.value = 'ProvB';
+      onProviderChanged('general', true);
+      provSelect.value = 'ProvA';
+      onProviderChanged('general', true);
+      expect(keyringChk.checked).toBe(true);
+      expect(keyInput.value).toBe('••••••••••••••••');
+
+      urlInput.value = 'https://a.example/v2';
+      (urlInput.listeners.input || []).forEach((fn: any) => fn({ target: urlInput }));
+      const queuedSave2 = saveActiveProviderGeneral(true);
+
+      provSelect.value = 'ProvB';
+      onProviderChanged('general', true);
+
+      resolveDeleteKeyring();
+      await Promise.all([revealedOptOutSave, queuedSave2]);
+
+      expect(invokeSpy).not.toHaveBeenCalledWith('store_keyring_credential', expect.anything());
+      let provA = JSON.parse(getSettingsState().translateAiProviders).find((p: any) => p.name === 'ProvA');
+      expect(provA.baseUrl).toBe('https://a.example/v2');
+      expect(provA.apiKey).toBe('secret-a');
+      expect(provA.useKeyring).toBe(false);
+
+      // Case 3: Queued masked opt-out + round-trip + concurrent URL edit reveals key/syncs checkbox and preserves opt-out on blur save
+      invokeSpy.mockClear();
+      holdDeleteKeyring = false;
+      holdSaveSettings = true;
+      keyringStore.set('ProvA', 'secret-a');
+      const prevSaveSettings = (globalThis as any).window.saveCurrentSettings;
+      (globalThis as any).window.saveCurrentSettings = vi.fn().mockImplementation(() => {
+        if (holdSaveSettings) {
+          return new Promise<void>(res => {
+            resolveSaveSettings = res;
+          });
+        }
+        return Promise.resolve();
+      });
+
+      try {
+        setSettingsState({
+          translateAiProvider: 'ProvA',
+          translateAiProviders: JSON.stringify([
+            { name: 'ProvA', baseUrl: 'https://a.example/v1', apiKey: '__KEYRING__', useKeyring: true, models: [] },
+            { name: 'ProvB', baseUrl: 'https://b.example/v1', apiKey: 'key-b', useKeyring: false, models: [] }
+          ])
+        });
+        provSelect.value = 'ProvA';
+        onProviderChanged('general', true);
+
+        // Save #1 blocks on saveSettings
+        urlInput.value = 'https://a.example/v1b';
+        (urlInput.listeners.input || []).forEach((fn: any) => fn({ target: urlInput }));
+        const save1 = saveActiveProviderGeneral(true);
+
+        // Save #2 (opt-out) queues behind Save #1, then get_keyring_credential also pauses
+        holdGetKeyring = true;
+        keyringChk.checked = false;
+        (keyringChk.listeners.change || []).forEach((fn: any) => fn({ target: keyringChk }));
+        const save2 = flushPendingProviderGeneralChanges()!;
+
+        // Round-trip ProvA -> ProvB -> ProvA while Save #1 is still blocking Save #2
+        provSelect.value = 'ProvB';
+        onProviderChanged('general', true);
+        provSelect.value = 'ProvA';
+        onProviderChanged('general', true);
+
+        // Edit URL on ProvA without touching keyringChk
+        urlInput.value = 'https://a.example/v3';
+        (urlInput.listeners.input || []).forEach((fn: any) => fn({ target: urlInput }));
+
+        holdSaveSettings = false;
+        resolveSaveSettings();
+        await new Promise(r => setTimeout(r, 0));
+        resolveGetKeyring('secret-a');
+        await Promise.all([save1, save2]);
+
+        expect(keyInput.value).toBe('secret-a');
+        expect(keyringChk.checked).toBe(false);
+
+        const save3 = saveActiveProviderGeneral(true);
+        await save3;
+        expect(invokeSpy).not.toHaveBeenCalledWith('store_keyring_credential', expect.anything());
+        provA = JSON.parse(getSettingsState().translateAiProviders).find((p: any) => p.name === 'ProvA');
+        expect(provA.baseUrl).toBe('https://a.example/v3');
+        expect(provA.apiKey).toBe('secret-a');
+        expect(provA.useKeyring).toBe(false);
+
+        // Case 4: fetchActiveProviderModels waits for in-flight opt-out delete_keyring_credential instead of racing get_keyring_credential
+        invokeSpy.mockClear();
+        holdGetKeyring = false;
+        holdDeleteKeyring = true;
+        keyringStore.set('ProvA', 'secret-a');
+        setSettingsState({
+          translateAiProvider: 'ProvA',
+          translateAiModel: '',
+          translateAiProviders: JSON.stringify([
+            { name: 'ProvA', baseUrl: 'https://a.example/v1', apiKey: '__KEYRING__', useKeyring: true, models: [] },
+            { name: 'ProvB', baseUrl: 'https://b.example/v1', apiKey: 'key-b', useKeyring: false, models: [] }
+          ])
+        });
+        provSelect.value = 'ProvA';
+        onProviderChanged('general', true);
+
+        await togglePasswordVisibility('mgr-provider-key', eyeBtn);
+        invokeSpy.mockClear();
+        keyringChk.checked = false;
+        const optOutInFlight = saveActiveProviderGeneral(true);
+        await new Promise(r => setTimeout(r, 0));
+
+        // Reset key input to masked to simulate switching to models or race window; fetch must still wait and read persisted plaintext key
+        keyInput.value = '••••••••••••••••';
+        const fetchDuringOptOut = fetchActiveProviderModels();
+        resolveDeleteKeyring();
+        await Promise.all([optOutInFlight, fetchDuringOptOut]);
+
+        expect(invokeSpy).not.toHaveBeenCalledWith('get_keyring_credential', { providerName: 'ProvA' });
+        expect(invokeSpy).toHaveBeenCalledWith('fetch_provider_models', {
+          baseUrl: 'https://a.example/v1',
+          apiKey: 'secret-a',
+          apiFormat: 'Chat completions'
+        });
+
+        // Case 5: syncSavedProviderUi renders live providers grid even if another provider was deleted while saveSettings was awaiting
+        holdSaveSettings = true;
+        setSettingsState({
+          translateAiProvider: 'ProvA',
+          translateAiProviders: JSON.stringify([
+            { name: 'ProvA', baseUrl: 'https://a.example/v1', apiKey: 'secret-a', useKeyring: false, models: [] },
+            { name: 'ProvB', baseUrl: 'https://b.example/v1', apiKey: 'key-b', useKeyring: false, models: [] }
+          ])
+        });
+        provSelect.value = 'ProvA';
+        onProviderChanged('general', true);
+        urlInput.value = 'https://a.example/v4';
+        const saveWithGridRace = saveActiveProviderGeneral(true);
+        await new Promise(r => setTimeout(r, 0));
+
+        // Simulate ProvB removed concurrently before saveSettings resolves
+        gridEl.children = [];
+        setSettingsState({
+          translateAiProvider: 'ProvA',
+          translateAiProviders: JSON.stringify([
+            { name: 'ProvA', baseUrl: 'https://a.example/v4', apiKey: 'secret-a', useKeyring: false, models: [] }
+          ])
+        });
+        holdSaveSettings = false;
+        resolveSaveSettings();
+        await saveWithGridRace;
+
+        // Grid should contain 1 provider tile + 1 add-tile = 2 children (not stale 3 children)
+        expect(gridEl.children).toHaveLength(2);
+        expect(gridEl.children.filter((c: any) => String(c.className).includes('provider-tile-add'))).toHaveLength(1);
+      } finally {
+        (globalThis as any).window.saveCurrentSettings = prevSaveSettings;
+      }
+    });
   });
 });
