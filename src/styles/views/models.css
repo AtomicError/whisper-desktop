@@ -714,26 +714,43 @@
   min-width: 690px;
 }
 
+.models-virtual-spacer {
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
 .model-data-row {
   display: grid;
   grid-template-columns: 80px minmax(240px, 1fr) 115px 115px 44px;
   column-gap: 16px;
   align-items: center;
   padding: 7px 18px;
+  min-height: 45px;
+  box-sizing: border-box;
   border-bottom: 1px solid var(--border-hairline, rgba(255, 255, 255, 0.035));
   transition: background-color 0.15s ease, box-shadow 0.15s ease;
   min-width: 690px;
   cursor: pointer;
   outline: none;
+  contain: layout style paint;
   content-visibility: auto;
-  contain-intrinsic-size: 0 44px;
+  contain-intrinsic-size: 0 45px;
 }
 
 .model-data-row:nth-child(even) {
   background: var(--surface-faint, rgba(255, 255, 255, 0.012));
 }
 
-.model-data-row:hover {
+.models-table-body.is-virtualized .model-data-row:nth-child(even) {
+  background: transparent;
+}
+
+.models-table-body.is-virtualized .model-data-row.row-even {
+  background: var(--surface-faint, rgba(255, 255, 255, 0.012));
+}
+
+.model-data-row:hover,
+.models-table-body.is-virtualized .model-data-row:hover {
   background: var(--surface-subtle, rgba(255, 255, 255, 0.038));
 }
 
@@ -805,7 +822,7 @@
   border-radius: 50%;
   border: 1.5px solid rgba(255, 255, 255, 0.18);
   background: transparent;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.2s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   box-sizing: border-box;
   opacity: 0.2;
 }
@@ -1031,7 +1048,7 @@
   justify-content: center !important;
   box-sizing: border-box !important;
   cursor: pointer !important;
-  transition: all 0.15s ease !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease !important;
   user-select: none !important;
   line-height: 28px !important;
   position: relative !important;
@@ -1557,6 +1574,22 @@ select.pagination-size-select {
   );
   transition: --cs-opt-bg-alpha 0.15s ease, color 0.15s ease;
   display: block;
+}
+
+.custom-select-virtual-spacer {
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+.custom-select-options.is-virtualized .custom-select-option {
+  height: 40px;
+  box-sizing: border-box;
+  contain: layout style paint;
+}
+
+.custom-select-options.is-virtualized .custom-select-group-label {
+  height: 28px;
+  box-sizing: border-box;
 }
 
 .custom-select-option::before {

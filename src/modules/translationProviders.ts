@@ -217,6 +217,36 @@ const lastOptOutLoadSeqByProvider = new Map<string, number>();
 let providerModalCloseTimer: ReturnType<typeof setTimeout> | null = null;
 let isSavingProviderConfig = false;
 let isDeletingProvider = false;
+let isModelsTableDirty = true;
+let renderedActiveModelId = '';
+
+const MODELS_VIRTUAL_THRESHOLD = 50;
+const MODELS_VIRTUAL_ROW_HEIGHT = 45;
+const MODELS_VIRTUAL_OVERSCAN = 8;
+
+interface VirtualModelsTableState {
+  pageItems: ModelObject[];
+  startIndex: number;
+  activeModelId: string;
+  rowHeight: number;
+  rangeStart: number;
+  rangeEnd: number;
+  scrollRaf: number | null;
+}
+
+let virtualModelsTable: VirtualModelsTableState | null = null;
+let virtualTableTopSpacer: HTMLElement | null = null;
+let virtualTableBottomSpacer: HTMLElement | null = null;
+
+const REASONING_LEVEL_OPTIONS = ['None', 'Minimal', 'Low', 'Medium', 'High', 'XHigh', 'Max', 'Ultra'] as const;
+const reasoningPickerCallbacks = new WeakMap<HTMLElement, (newVal: string) => void>();
+let sharedReasoningMenuEl: HTMLElement | null = null;
+let activeReasoningPickerEl: HTMLElement | null = null;
+let activeReasoningTriggerEl: HTMLElement | null = null;
+let sharedReasoningFocusedIdx = -1;
+let sharedReasoningDocPointerHandler: ((e: PointerEvent) => void) | null = null;
+let sharedReasoningKeydownHandler: ((e: KeyboardEvent) => void) | null = null;
+let sharedReasoningScrollResizeHandler: ((e: Event) => void) | null = null;
 
 function dedupeLiveModels(models: ModelObject[]): ModelObject[] {
   const seen = new Set<string>();
@@ -267,7 +297,259 @@ export function isReasoningSupportedModel(modelObj: any): boolean {
   return false;
 }
 
+function closeSharedReasoningMenu(restoreFocus = false): void {
+  if (sharedReasoningDocPointerHandler && typeof document !== 'undefined') {
+    document.removeEventListener('pointerdown', sharedReasoningDocPointerHandler as any, true);
+  }
+  if (sharedReasoningKeydownHandler && typeof document !== 'undefined') {
+    document.removeEventListener('keydown', sharedReasoningKeydownHandler, true);
+  }
+  if (sharedReasoningScrollResizeHandler && typeof window !== 'undefined') {
+    window.removeEventListener('scroll', sharedReasoningScrollResizeHandler, true);
+    window.removeEventListener('resize', sharedReasoningScrollResizeHandler);
+  }
+  if (activeReasoningPickerEl) {
+    activeReasoningPickerEl.classList.remove('open');
+  }
+  if (activeReasoningTriggerEl) {
+    activeReasoningTriggerEl.setAttribute('aria-expanded', 'false');
+    if (restoreFocus && typeof activeReasoningTriggerEl.focus === 'function') {
+      activeReasoningTriggerEl.focus();
+    }
+  }
+  if (sharedReasoningMenuEl) {
+    sharedReasoningMenuEl.classList.remove('open', 'keyboard-nav');
+  }
+  activeReasoningPickerEl = null;
+  activeReasoningTriggerEl = null;
+  sharedReasoningFocusedIdx = -1;
+}
+
+function positionSharedReasoningMenu(triggerEl: HTMLElement): void {
+  if (!sharedReasoningMenuEl || typeof document === 'undefined' || typeof window === 'undefined') return;
+  const rect = triggerEl.getBoundingClientRect();
+  const cssZoom = parseFloat(document.documentElement.style.zoom || '1') || 1;
+  const normalizedRect = {
+    left: rect.left / cssZoom,
+    top: rect.top / cssZoom,
+    bottom: rect.bottom / cssZoom
+  };
+  const viewportHeight = window.innerHeight / cssZoom;
+  const viewportWidth = window.innerWidth / cssZoom;
+  const maxHeight = 290;
+  const dropdownHeight = Math.min(sharedReasoningMenuEl.scrollHeight || 260, maxHeight);
+  const spaceBelow = Math.max(0, viewportHeight - normalizedRect.bottom);
+  const spaceAbove = Math.max(0, normalizedRect.top);
+  const openUpward = spaceBelow < dropdownHeight && spaceAbove > spaceBelow;
+  const width = 110;
+  const maxLeft = Math.max(8, viewportWidth - width - 8);
+  const left = Math.max(8, Math.min(Math.round(normalizedRect.left), maxLeft));
+
+  sharedReasoningMenuEl.style.position = 'fixed';
+  sharedReasoningMenuEl.style.zIndex = 'var(--z-portal-dropdown, 1000010)';
+  sharedReasoningMenuEl.style.width = `${width}px`;
+  sharedReasoningMenuEl.style.minWidth = `${width}px`;
+  sharedReasoningMenuEl.style.maxWidth = `${width}px`;
+  sharedReasoningMenuEl.style.left = `${left}px`;
+  sharedReasoningMenuEl.style.right = 'auto';
+  sharedReasoningMenuEl.style.maxHeight = `${Math.min(maxHeight, Math.max(48, Math.floor((openUpward ? spaceAbove : spaceBelow) - 10)))}px`;
+
+  if (openUpward) {
+    sharedReasoningMenuEl.dataset.placement = 'top';
+    sharedReasoningMenuEl.style.top = 'auto';
+    sharedReasoningMenuEl.style.bottom = `${viewportHeight - normalizedRect.top + 4}px`;
+  } else {
+    sharedReasoningMenuEl.dataset.placement = 'bottom';
+    sharedReasoningMenuEl.style.bottom = 'auto';
+    sharedReasoningMenuEl.style.top = `${normalizedRect.bottom + 4}px`;
+  }
+}
+
+function setSharedReasoningFocus(idx: number): void {
+  if (!sharedReasoningMenuEl) return;
+  const optEls = Array.from(sharedReasoningMenuEl.querySelectorAll('.custom-select-option')) as HTMLElement[];
+  optEls.forEach(el => el.classList.remove('focused'));
+  if (idx >= 0 && idx < optEls.length) {
+    sharedReasoningFocusedIdx = idx;
+    optEls[idx].classList.add('focused');
+    if (activeReasoningTriggerEl && optEls[idx].id) {
+      activeReasoningTriggerEl.setAttribute('aria-activedescendant', optEls[idx].id);
+    }
+  } else {
+    sharedReasoningFocusedIdx = -1;
+    if (activeReasoningTriggerEl) {
+      activeReasoningTriggerEl.removeAttribute('aria-activedescendant');
+    }
+  }
+}
+
+function ensureSharedReasoningMenu(): HTMLElement | null {
+  if (typeof document === 'undefined') return null;
+  if (sharedReasoningMenuEl && sharedReasoningMenuEl.isConnected) {
+    return sharedReasoningMenuEl;
+  }
+  const menu = document.createElement('div');
+  menu.id = 'shared-model-reasoning-options';
+  menu.className = 'custom-select-options options-for-model-reasoning custom-select-ltr';
+  menu.setAttribute('role', 'listbox');
+  menu.setAttribute('dir', 'ltr');
+  menu.tabIndex = -1;
+
+  REASONING_LEVEL_OPTIONS.forEach((level, idx) => {
+    const opt = document.createElement('div');
+    opt.className = 'custom-select-option';
+    opt.id = `shared-reasoning-opt-${idx}`;
+    opt.setAttribute('role', 'option');
+    opt.setAttribute('aria-selected', 'false');
+    opt.dataset.value = level;
+    opt.dataset.index = String(idx);
+    opt.textContent = level;
+    menu.appendChild(opt);
+  });
+
+  menu.addEventListener('click', (e: MouseEvent) => {
+    const optEl = (e.target as HTMLElement | null)?.closest?.('.custom-select-option') as HTMLElement | null;
+    if (!optEl || optEl.dataset.value === undefined) return;
+    e.stopPropagation();
+    const picker = activeReasoningPickerEl;
+    const val = optEl.dataset.value;
+    closeSharedReasoningMenu(true);
+    if (picker) {
+      reasoningPickerCallbacks.get(picker)?.(val);
+    }
+  });
+
+  menu.addEventListener('pointermove', (e: PointerEvent) => {
+    menu.classList.remove('keyboard-nav');
+    const optEl = (e.target as HTMLElement | null)?.closest?.('.custom-select-option') as HTMLElement | null;
+    if (!optEl || optEl.dataset.index === undefined) return;
+    const idx = Number(optEl.dataset.index);
+    if (Number.isFinite(idx) && idx !== sharedReasoningFocusedIdx) {
+      setSharedReasoningFocus(idx);
+    }
+  });
+
+  document.body.appendChild(menu);
+  sharedReasoningMenuEl = menu;
+  return menu;
+}
+
+function openSharedReasoningMenu(pickerEl: HTMLElement, triggerEl: HTMLElement, keyboardNav = false): void {
+  if (activeReasoningPickerEl === pickerEl) {
+    closeSharedReasoningMenu(keyboardNav);
+    return;
+  }
+  closeSharedReasoningMenu(false);
+  const menu = ensureSharedReasoningMenu();
+  if (!menu) return;
+
+  if (window.customSelectsMap) {
+    window.customSelectsMap.forEach(cs => {
+      if (cs && cs.isOpen && typeof cs.close === 'function') cs.close();
+    });
+  }
+
+  activeReasoningPickerEl = pickerEl;
+  activeReasoningTriggerEl = triggerEl;
+  pickerEl.classList.add('open');
+  triggerEl.setAttribute('aria-expanded', 'true');
+  menu.classList.toggle('keyboard-nav', keyboardNav);
+
+  const curVal = (pickerEl.dataset.reasoning || 'None').toLowerCase();
+  let selectedIdx = 0;
+  const optEls = Array.from(menu.querySelectorAll('.custom-select-option')) as HTMLElement[];
+  optEls.forEach((optEl, idx) => {
+    const isSelected = (optEl.dataset.value || '').toLowerCase() === curVal;
+    optEl.classList.toggle('selected', isSelected);
+    optEl.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+    if (isSelected) selectedIdx = idx;
+  });
+
+  positionSharedReasoningMenu(triggerEl);
+  setSharedReasoningFocus(selectedIdx);
+
+  if (!sharedReasoningDocPointerHandler) {
+    sharedReasoningDocPointerHandler = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (
+        activeReasoningPickerEl &&
+        sharedReasoningMenuEl &&
+        !activeReasoningPickerEl.contains(target) &&
+        !sharedReasoningMenuEl.contains(target)
+      ) {
+        closeSharedReasoningMenu(false);
+      }
+    };
+  }
+  if (!sharedReasoningKeydownHandler) {
+    sharedReasoningKeydownHandler = (e: KeyboardEvent) => {
+      if (!activeReasoningPickerEl || !sharedReasoningMenuEl) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeSharedReasoningMenu(true);
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        e.stopPropagation();
+        sharedReasoningMenuEl.classList.add('keyboard-nav');
+        setSharedReasoningFocus(Math.min(REASONING_LEVEL_OPTIONS.length - 1, sharedReasoningFocusedIdx + 1));
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        e.stopPropagation();
+        sharedReasoningMenuEl.classList.add('keyboard-nav');
+        setSharedReasoningFocus(Math.max(0, sharedReasoningFocusedIdx - 1));
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        e.stopPropagation();
+        sharedReasoningMenuEl.classList.add('keyboard-nav');
+        setSharedReasoningFocus(0);
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        e.stopPropagation();
+        sharedReasoningMenuEl.classList.add('keyboard-nav');
+        setSharedReasoningFocus(REASONING_LEVEL_OPTIONS.length - 1);
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        e.stopPropagation();
+        const picker = activeReasoningPickerEl;
+        const val = REASONING_LEVEL_OPTIONS[sharedReasoningFocusedIdx] || REASONING_LEVEL_OPTIONS[0];
+        closeSharedReasoningMenu(true);
+        if (picker) {
+          reasoningPickerCallbacks.get(picker)?.(val);
+        }
+      } else if (e.key === 'Tab') {
+        closeSharedReasoningMenu(false);
+      }
+    };
+  }
+  if (!sharedReasoningScrollResizeHandler) {
+    sharedReasoningScrollResizeHandler = (e: Event) => {
+      if (e.type === 'scroll' && sharedReasoningMenuEl && !sharedReasoningMenuEl.contains(e.target as Node)) {
+        closeSharedReasoningMenu(false);
+      } else if (e.type === 'resize' && activeReasoningTriggerEl) {
+        positionSharedReasoningMenu(activeReasoningTriggerEl);
+      }
+    };
+  }
+
+  document.addEventListener('pointerdown', sharedReasoningDocPointerHandler as any, true);
+  document.addEventListener('keydown', sharedReasoningKeydownHandler, true);
+  window.addEventListener('scroll', sharedReasoningScrollResizeHandler, true);
+  window.addEventListener('resize', sharedReasoningScrollResizeHandler);
+
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => {
+      if (activeReasoningPickerEl === pickerEl && sharedReasoningMenuEl) {
+        sharedReasoningMenuEl.classList.add('open');
+      }
+    });
+  } else {
+    menu.classList.add('open');
+  }
+}
+
 function destroyModelRowCustomSelects(parentEl: HTMLElement | null): void {
+  closeSharedReasoningMenu(false);
   if (!parentEl) return;
   const selects = parentEl.querySelectorAll('select.model-reasoning-select') as NodeListOf<HTMLSelectElement>;
   selects.forEach(sel => {
@@ -327,12 +609,14 @@ function syncProviderModelDropdownOptions(
   if (modelSelect) {
     modelSelect.innerHTML = '';
     const tokensLabel = t('settings.tokensUnit') || 'tokens';
+    const lang = getLanguage();
     enabledModels.forEach(m => {
       const opt = document.createElement('option');
       opt.value = m.id;
+      const ctxVal = m.contextWindow || m.context_window || 200000;
       const formattedCtx = formatLocalizedNumber
-        ? formatLocalizedNumber(m.contextWindow || m.context_window || 200000, getLanguage(), 0)
-        : (m.contextWindow || m.context_window || 200000).toLocaleString();
+        ? formatLocalizedNumber(ctxVal, lang, 0)
+        : ctxVal.toLocaleString();
       opt.textContent = `${m.id} (${formattedCtx} ${tokensLabel})`;
       modelSelect.appendChild(opt);
     });
@@ -395,11 +679,13 @@ export function syncProviderModelsFromSettings(): void {
   if (!provider) {
     currentProviderModels = [];
     currentModelsProviderName = '';
+    isModelsTableDirty = true;
     return;
   }
 
   currentProviderModels = buildLiveModelsForProvider(provider);
   currentModelsProviderName = '';
+  isModelsTableDirty = true;
 
   if (typeof document !== 'undefined') {
     const modelSelect = document.getElementById('opt-translateAiModel') as HTMLSelectElement | null;
@@ -762,11 +1048,14 @@ export function onProviderChanged(keepCurrentTab: boolean | string = false, skip
     
     syncProviderModelDropdownOptions(modelSelect, provider.models || [], settingsState);
     
-    if (!skipTableRender) {
+    const modelsTabEl = document.getElementById('provider-tab-models');
+    const isModelsTabVisible = !modelsTabEl || modelsTabEl.style.display !== 'none';
+    if (!skipTableRender && isModelsTabVisible) {
       renderModelsRegistryTable(provider);
     } else {
       currentProviderModels = buildLiveModelsForProvider(provider);
       currentModelsProviderName = '';
+      isModelsTableDirty = true;
       updateFilterCounts();
     }
   } else {
@@ -930,6 +1219,7 @@ export async function togglePasswordVisibility(inputId: string, btn: HTMLElement
 }
 
 export function switchProviderTab(tab: string): void {
+  closeSharedReasoningMenu(false);
   if (window.customSelectsMap) {
     window.customSelectsMap.forEach(cs => {
       if (cs && cs.isOpen && typeof cs.close === 'function') cs.close();
@@ -958,47 +1248,49 @@ export function switchProviderTab(tab: string): void {
   if (divGen) divGen.style.display = 'none';
   if (divMod) divMod.style.display = 'none';
   
-  let activeDiv: HTMLElement | null = null;
   if (tab === 'auto') {
     if (btnAuto) { btnAuto.classList.add('active'); btnAuto.setAttribute('aria-selected', 'true'); }
-    if (divAuto) { divAuto.style.display = 'flex'; activeDiv = divAuto; }
+    if (divAuto) { divAuto.style.display = 'flex'; }
   } else if (tab === 'providers') {
     if (btnProv) { btnProv.classList.add('active'); btnProv.setAttribute('aria-selected', 'true'); }
-    if (divProv) { divProv.style.display = 'block'; activeDiv = divProv; }
+    if (divProv) { divProv.style.display = 'block'; }
     syncAllProviderTileTooltips();
   } else if (tab === 'general') {
     if (btnGen) { btnGen.classList.add('active'); btnGen.setAttribute('aria-selected', 'true'); }
-    if (divGen) { divGen.style.display = 'block'; activeDiv = divGen; }
+    if (divGen) { divGen.style.display = 'block'; }
   } else {
     if (btnMod) { btnMod.classList.add('active'); btnMod.setAttribute('aria-selected', 'true'); }
-    if (divMod) { divMod.style.display = 'block'; activeDiv = divMod; }
+    if (divMod) { divMod.style.display = 'block'; }
     
     const settingsState = getSettingsState();
+    const activeProviderName = settingsState?.translateAiProvider || '';
     if (
       settingsState &&
-      settingsState.translateAiProvider &&
-      (currentModelsProviderName !== settingsState.translateAiProvider || currentProviderModels.length === 0)
+      activeProviderName &&
+      (currentModelsProviderName !== activeProviderName || currentProviderModels.length === 0)
     ) {
       const providers = readProvidersSafe(settingsState);
-      const curProv = providers.find((p: any) => p.name === settingsState.translateAiProvider);
+      const curProv = providers.find((p: any) => p.name === activeProviderName);
       if (curProv && curProv.models && curProv.models.length > 0) {
         renderModelsRegistryTable(curProv);
       } else {
+        const prevCount = currentProviderModels.length;
         if (curProv) {
           currentProviderModels = [];
           currentModelsProviderName = curProv.name;
         }
-        applyModelsFilterAndRender(0);
+        if (isModelsTableDirty || prevCount !== 0 || currentModelsProviderName !== activeProviderName) {
+          applyModelsFilterAndRender(0);
+        }
       }
-    } else {
+    } else if (isModelsTableDirty) {
       applyModelsFilterAndRender(0);
+    } else {
+      const activeModelId = (settingsState && settingsState.translateAiModel) || '';
+      if (activeModelId !== renderedActiveModelId) {
+        applyActiveModelRowHighlights(activeModelId);
+      }
     }
-  }
-  
-  if (activeDiv) {
-    activeDiv.style.animation = 'none';
-    void activeDiv.offsetWidth;
-    activeDiv.style.animation = '';
   }
 }
 
@@ -1746,17 +2038,34 @@ export function changeModelsPageSize(newSize: any): void {
     if (typeof localStorage !== 'undefined') localStorage.setItem('whisper_models_page_size', String(currentModelsPageSize));
   }
   currentModelsPage = 1;
+  isModelsTableDirty = true;
   applyModelsFilterAndRender(0);
 }
 
 export function updateFilterCounts(): void {
   const totalCount = currentProviderModels.length;
-  const freeCount = currentProviderModels.filter(m => (m.id || '').toLowerCase().includes('free')).length;
-  const reasoningCount = currentProviderModels.filter(m => {
-    if (!isReasoningSupportedModel(m)) return false;
-    const r = (m && m.reasoning ? String(m.reasoning).trim().toLowerCase() : '');
-    return Boolean(r && r !== 'none');
-  }).length;
+  let freeCount = 0;
+  let reasoningCount = 0;
+  const popularCounts = new Array<number>(POPULAR_PROVIDER_FILTERS.length).fill(0);
+
+  for (let i = 0; i < totalCount; i++) {
+    const m = currentProviderModels[i];
+    const idLower = (m.id || '').toLowerCase();
+    if (idLower.includes('free')) {
+      freeCount++;
+    }
+    if (isReasoningSupportedModel(m)) {
+      const r = (m && m.reasoning ? String(m.reasoning).trim().toLowerCase() : '');
+      if (r && r !== 'none') {
+        reasoningCount++;
+      }
+    }
+    for (let j = 0; j < POPULAR_PROVIDER_FILTERS.length; j++) {
+      if (POPULAR_PROVIDER_FILTERS[j].test(idLower)) {
+        popularCounts[j]++;
+      }
+    }
+  }
 
   const countBadge = document.getElementById('provider-models-count');
   if (countBadge) countBadge.textContent = formatNumberForLang(totalCount);
@@ -1791,8 +2100,9 @@ export function updateFilterCounts(): void {
     });
   }
 
-  POPULAR_PROVIDER_FILTERS.forEach(p => {
-    const pCount = currentProviderModels.filter(m => p.test((m.id || '').toLowerCase())).length;
+  for (let j = 0; j < POPULAR_PROVIDER_FILTERS.length; j++) {
+    const p = POPULAR_PROVIDER_FILTERS[j];
+    const pCount = popularCounts[j];
     if (pCount > 0 || currentModelStatusFilter === p.id) {
       filterDefs.push({
         id: p.id,
@@ -1801,7 +2111,7 @@ export function updateFilterCounts(): void {
         dotClass: ''
       });
     }
-  });
+  }
 
   if (!filterDefs.some(f => f.id === currentModelStatusFilter)) {
     currentModelStatusFilter = 'all';
@@ -1852,13 +2162,19 @@ export function renderModelsRegistryTable(provider: ProviderConfig): void {
   currentModelsPage = 1;
   currentModelsSortCol = null;
   currentModelsSortDir = 'none';
+  isModelsTableDirty = true;
   updateFilterCounts();
   applyModelsFilterAndRender(0);
 }
 
 function applyActiveModelRowHighlights(modelId: string): void {
   if (typeof document === 'undefined') return;
+  renderedActiveModelId = modelId;
+  if (virtualModelsTable) {
+    virtualModelsTable.activeModelId = modelId;
+  }
   if (currentModelsSortCol === 'active') {
+    isModelsTableDirty = true;
     applyModelsFilterAndRender(0);
     return;
   }
@@ -1917,6 +2233,7 @@ function applyActiveModelRowHighlights(modelId: string): void {
       }
     }
   });
+  isModelsTableDirty = false;
 }
 
 export function syncActiveModelSelectionUI(modelId: string): void {
@@ -1965,9 +2282,12 @@ export function syncTranslationSettingsViewIfVisible(): void {
           currentProviderModels = [];
           currentModelsProviderName = curProv.name;
         }
+        isModelsTableDirty = true;
         updateFilterCounts();
         applyModelsFilterAndRender(0);
       }
+    } else if (isModelsTableDirty) {
+      applyModelsFilterAndRender(0);
     }
   }
 }
@@ -2016,14 +2336,106 @@ export function toggleSortModels(col: string): void {
     currentModelsSortDir = (col === 'id') ? 'asc' : 'desc';
   }
   currentModelsPage = 1;
+  isModelsTableDirty = true;
   applyModelsFilterAndRender(0);
 }
 
 export function changeModelsPage(delta: number): void {
   currentModelsPage += delta;
+  isModelsTableDirty = true;
   applyModelsFilterAndRender(0);
   const container = document.getElementById('mgr-models-tbody');
   if (container) container.scrollTop = 0;
+}
+
+function ensureVirtualTableSpacers(): void {
+  if (!virtualTableTopSpacer) {
+    virtualTableTopSpacer = document.createElement('div');
+    virtualTableTopSpacer.className = 'models-virtual-spacer';
+    virtualTableTopSpacer.setAttribute('aria-hidden', 'true');
+  }
+  if (!virtualTableBottomSpacer) {
+    virtualTableBottomSpacer = document.createElement('div');
+    virtualTableBottomSpacer.className = 'models-virtual-spacer';
+    virtualTableBottomSpacer.setAttribute('aria-hidden', 'true');
+  }
+}
+
+function renderModelsVirtualWindow(tbody: HTMLElement, force = false): void {
+  const state = virtualModelsTable;
+  if (!state) return;
+  const total = state.pageItems.length;
+  if (total === 0) return;
+
+  // Avoid tearing down an inline-edited cell while user is typing inside a row
+  if (!force && tbody.querySelector('.model-cell-input')) {
+    return;
+  }
+
+  const scrollTop = Math.max(0, tbody.scrollTop || 0);
+  const viewportHeight = Math.max(120, tbody.clientHeight || 320);
+  const rowH = state.rowHeight;
+  const firstVisible = Math.min(total - 1, Math.floor(scrollTop / rowH));
+  const lastVisible = Math.min(total - 1, Math.ceil((scrollTop + viewportHeight) / rowH));
+
+  const startIdx = Math.max(0, firstVisible - MODELS_VIRTUAL_OVERSCAN);
+  const endIdx = Math.min(total - 1, lastVisible + MODELS_VIRTUAL_OVERSCAN);
+
+  if (!force && startIdx === state.rangeStart && endIdx === state.rangeEnd) {
+    return;
+  }
+
+  state.rangeStart = startIdx;
+  state.rangeEnd = endIdx;
+  ensureVirtualTableSpacers();
+
+  virtualTableTopSpacer!.style.height = `${startIdx * rowH}px`;
+  virtualTableBottomSpacer!.style.height = `${Math.max(0, (total - 1 - endIdx) * rowH)}px`;
+
+  const frag = document.createDocumentFragment();
+  frag.appendChild(virtualTableTopSpacer!);
+  let firstRowEl: HTMLElement | null = null;
+  for (let i = startIdx; i <= endIdx; i++) {
+    const modelObj = state.pageItems[i];
+    const isActive = isModelIdMatch(modelObj.id, state.activeModelId);
+    const row = createModelRowElement(modelObj, isActive, state.startIndex + i);
+    if ((i % 2) === 1) {
+      row.classList.add('row-even');
+    }
+    if (!firstRowEl) firstRowEl = row;
+    frag.appendChild(row);
+  }
+  frag.appendChild(virtualTableBottomSpacer!);
+
+  closeSharedReasoningMenu(false);
+  tbody.innerHTML = '';
+  tbody.appendChild(frag);
+
+  if (firstRowEl && typeof firstRowEl.offsetHeight === 'number' && firstRowEl.offsetHeight > 0 && firstRowEl.offsetHeight !== state.rowHeight) {
+    state.rowHeight = firstRowEl.offsetHeight;
+    virtualTableTopSpacer!.style.height = `${startIdx * state.rowHeight}px`;
+    virtualTableBottomSpacer!.style.height = `${Math.max(0, (total - 1 - endIdx) * state.rowHeight)}px`;
+  }
+}
+
+function bindVirtualModelsScroll(tbody: HTMLElement): void {
+  if (tbody.dataset?.virtualScrollBound === 'true') return;
+  if (tbody.dataset) tbody.dataset.virtualScrollBound = 'true';
+  tbody.addEventListener('scroll', () => {
+    const state = virtualModelsTable;
+    if (!state) return;
+    if (state.scrollRaf !== null) return;
+    if (typeof requestAnimationFrame === 'function') {
+      state.scrollRaf = requestAnimationFrame(() => {
+        if (virtualModelsTable) {
+          virtualModelsTable.scrollRaf = null;
+          renderModelsVirtualWindow(tbody, false);
+        }
+      });
+    } else {
+      renderModelsVirtualWindow(tbody, false);
+    }
+  }, { passive: true });
 }
 
 export function applyModelsFilterAndRender(delay = 0): void {
@@ -2133,43 +2545,55 @@ export function applyModelsFilterAndRender(delay = 0): void {
     }
 
     const tbody = document.getElementById('mgr-models-tbody');
+    const settings = getSettingsState();
+    const activeModelId = (settings && settings.translateAiModel) || '';
+    isModelsTableDirty = false;
+    renderedActiveModelId = activeModelId;
     if (tbody) {
       const prevScrollTop = tbody.scrollTop;
-      destroyModelRowCustomSelects(tbody);
-      tbody.innerHTML = '';
-      const settings = getSettingsState();
-      const activeModelId = (settings && settings.translateAiModel) || '';
-      const frag = document.createDocumentFragment();
-      pageItems.forEach((modelObj, idx) => {
-        const isActive = isModelIdMatch(modelObj.id, activeModelId);
-        const row = createModelRowElement(modelObj, isActive, startIndex + idx);
-        frag.appendChild(row);
-      });
-      tbody.appendChild(frag);
-
-      if (prevScrollTop > 0) {
-        tbody.scrollTop = prevScrollTop;
+      if (virtualModelsTable && virtualModelsTable.scrollRaf !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(virtualModelsTable.scrollRaf);
       }
+      destroyModelRowCustomSelects(tbody);
 
-      const selects = tbody.querySelectorAll('select.model-reasoning-select') as NodeListOf<HTMLSelectElement>;
-      selects.forEach(sel => {
-        if (!sel.dataset.customSelectInitialized) {
-          try {
-            const cs = new CustomSelect(sel, { observe: false });
-            sel.dataset.customSelectInitialized = 'true';
-            const container = cs.container || sel.closest('.custom-select-container');
-            if (container) {
-              if (sel.value.toLowerCase() === 'none') {
-                container.classList.remove('reasoning-active');
-              } else {
-                container.classList.add('reasoning-active');
-              }
-            }
-          } catch (selErr) {
-            console.error("Failed to initialize CustomSelect on reasoning select:", selErr);
-          }
+      const useVirtualTable =
+        pageItems.length > MODELS_VIRTUAL_THRESHOLD &&
+        typeof tbody.addEventListener === 'function' &&
+        typeof tbody.clientHeight === 'number' &&
+        tbody.clientHeight > 0;
+
+      if (useVirtualTable) {
+        tbody.classList.add('is-virtualized');
+        bindVirtualModelsScroll(tbody);
+        virtualModelsTable = {
+          pageItems,
+          startIndex,
+          activeModelId,
+          rowHeight: MODELS_VIRTUAL_ROW_HEIGHT,
+          rangeStart: -1,
+          rangeEnd: -1,
+          scrollRaf: null
+        };
+        if (prevScrollTop > 0) {
+          tbody.scrollTop = prevScrollTop;
         }
-      });
+        renderModelsVirtualWindow(tbody, true);
+      } else {
+        virtualModelsTable = null;
+        tbody.classList.remove('is-virtualized');
+        tbody.innerHTML = '';
+        const frag = document.createDocumentFragment();
+        pageItems.forEach((modelObj, idx) => {
+          const isActive = isModelIdMatch(modelObj.id, activeModelId);
+          const row = createModelRowElement(modelObj, isActive, startIndex + idx);
+          frag.appendChild(row);
+        });
+        tbody.appendChild(frag);
+
+        if (prevScrollTop > 0) {
+          tbody.scrollTop = prevScrollTop;
+        }
+      }
     }
 
     const pagContainer = document.getElementById('mgr-models-pagination');
@@ -2288,8 +2712,6 @@ export function createModelRowElement(modelObj: ModelObject, isActive: boolean, 
   
   const isFree = (modelObj.id || '').toLowerCase().includes('free');
   const formattedCtx = formatTokensShort(modelObj.contextWindow);
-  const safeId = (modelObj.id || 'unknown').replace(/[^a-zA-Z0-9_-]/g, '_');
-  const selectId = `model-reasoning-${safeId}-${index}`;
 
   const supportsReasoning = isReasoningSupportedModel(modelObj);
   const curReasoning = (modelObj.reasoning || 'None').trim();
@@ -2352,16 +2774,14 @@ export function createModelRowElement(modelObj: ModelObject, isActive: boolean, 
     </div>
     <div class="td-cell td-reasoning" role="cell">
       ${supportsReasoning ? `
-        <select id="${selectId}" class="select-control model-reasoning-select${isReasoningActive ? ' reasoning-active' : ''}" aria-label="${escapeHTML(t('settings.thReasoning') || 'Reasoning')}">
-          <option value="None" ${curReasoningLower === 'none' ? 'selected' : ''}>None</option>
-          <option value="Minimal" ${curReasoningLower === 'minimal' ? 'selected' : ''}>Minimal</option>
-          <option value="Low" ${curReasoningLower === 'low' ? 'selected' : ''}>Low</option>
-          <option value="Medium" ${curReasoningLower === 'medium' ? 'selected' : ''}>Medium</option>
-          <option value="High" ${curReasoningLower === 'high' ? 'selected' : ''}>High</option>
-          <option value="XHigh" ${curReasoningLower === 'xhigh' ? 'selected' : ''}>XHigh</option>
-          <option value="Max" ${curReasoningLower === 'max' ? 'selected' : ''}>Max</option>
-          <option value="Ultra" ${curReasoningLower === 'ultra' ? 'selected' : ''}>Ultra</option>
-        </select>
+        <div class="custom-select-container model-reasoning-picker${isReasoningActive ? ' reasoning-active' : ''}" data-reasoning="${escapeHTML(curReasoning)}">
+          <button type="button" class="custom-select-trigger model-reasoning-trigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-label="${escapeHTML(t('settings.thReasoning') || 'Reasoning')}">
+            <span class="custom-select-value">${escapeHTML(curReasoning)}</span>
+            <svg class="custom-select-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"></polyline>
+            </svg>
+          </button>
+        </div>
       ` : `
         <span class="reasoning-none-dash" title="${reasoningNotSupportedLabel}" aria-label="${reasoningNotSupportedLabel}">—</span>
       `}
@@ -2416,6 +2836,7 @@ export function createModelRowElement(modelObj: ModelObject, isActive: boolean, 
       if (idx !== -1) {
         currentProviderModels.splice(idx, 1);
       }
+      isModelsTableDirty = true;
       updateFilterCounts();
       saveActiveProviderModelsDebounced();
       applyModelsFilterAndRender(0);
@@ -2450,28 +2871,35 @@ export function createModelRowElement(modelObj: ModelObject, isActive: boolean, 
     });
   }
 
-  const reasoningSelect = row.querySelector('.model-reasoning-select') as HTMLSelectElement | null;
-  if (reasoningSelect) {
-    reasoningSelect.addEventListener('change', (e: Event) => {
-      e.stopPropagation();
-      modelObj.reasoning = reasoningSelect.value;
-      row.dataset.reasoning = reasoningSelect.value;
+  const reasoningPicker = row.querySelector('.model-reasoning-picker') as HTMLElement | null;
+  const reasoningTrigger = row.querySelector('.model-reasoning-trigger') as HTMLElement | null;
+  if (reasoningPicker && reasoningTrigger) {
+    reasoningPickerCallbacks.set(reasoningPicker, (newReasoning: string) => {
+      modelObj.reasoning = newReasoning;
+      row.dataset.reasoning = newReasoning;
       if (typeof modelObj.supportsReasoning !== 'boolean') {
         modelObj.supportsReasoning = true;
       }
-      const cs = window.customSelectsMap && (window.customSelectsMap.get(reasoningSelect.id) || window.customSelectsMap.get(reasoningSelect));
-      const container = (cs && cs.container) || (reasoningSelect.nextElementSibling && reasoningSelect.nextElementSibling.classList.contains('custom-select-container') ? reasoningSelect.nextElementSibling : reasoningSelect.closest('.custom-select-container'));
-      if (container) {
-        if (reasoningSelect.value.toLowerCase() === 'none') {
-          container.classList.remove('reasoning-active');
-        } else {
-          container.classList.add('reasoning-active');
-        }
-      }
+      reasoningPicker.dataset.reasoning = newReasoning;
+      const valSpan = reasoningPicker.querySelector('.custom-select-value');
+      if (valSpan) valSpan.textContent = newReasoning;
+      reasoningPicker.classList.toggle('reasoning-active', newReasoning.toLowerCase() !== 'none');
       updateFilterCounts();
       saveActiveProviderModelsDebounced();
       if (currentModelStatusFilter === 'reasoning') {
+        isModelsTableDirty = true;
         applyModelsFilterAndRender(0);
+      }
+    });
+    reasoningTrigger.addEventListener('click', (e: MouseEvent) => {
+      e.stopPropagation();
+      openSharedReasoningMenu(reasoningPicker, reasoningTrigger, false);
+    });
+    reasoningTrigger.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        e.stopPropagation();
+        openSharedReasoningMenu(reasoningPicker, reasoningTrigger, true);
       }
     });
   }
@@ -2707,6 +3135,7 @@ export function addManualModelRow(
   }
   currentModelsPage = 1;
   currentModelStatusFilter = 'all';
+  isModelsTableDirty = true;
   updateFilterCounts();
   applyModelsFilterAndRender(0);
   
@@ -2916,6 +3345,7 @@ export async function fetchActiveProviderModels(): Promise<void> {
       currentModelsPage = 1;
       currentModelsSortCol = null;
       currentModelsSortDir = 'none';
+      isModelsTableDirty = true;
       updateFilterCounts();
       await saveActiveProviderModels(true, false, providerName);
       persistedForTarget = true;
@@ -2984,18 +3414,23 @@ export async function saveActiveProviderModels(
       window.translationStudioController.refreshModelOptions();
     }
     if (!skipTableRender) {
+      isModelsTableDirty = true;
       applyModelsFilterAndRender(0);
+    } else {
+      isModelsTableDirty = true;
     }
   }
 }
 
 export function filterModelsTable(delay = 150): void {
   currentModelsPage = 1;
+  isModelsTableDirty = true;
   applyModelsFilterAndRender(delay);
 }
 
 export function filterModelsStatus(status: string, delay = 0): void {
   currentModelStatusFilter = status;
+  isModelsTableDirty = true;
   
   if (typeof document !== 'undefined') {
     const pillsContainer = document.getElementById('models-filter-pills') || document.querySelector('.models-filter-pills');

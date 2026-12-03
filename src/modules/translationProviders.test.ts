@@ -3120,5 +3120,131 @@ describe('translationProviders module', () => {
         (globalThis as any).window.saveCurrentSettings = prevSaveSettings;
       }
     });
+
+    it('skips redundant table DOM rebuilds on repeated switchProviderTab("models") and renders lazily when hidden during onProviderChanged', () => {
+      makeEl('div', 'provider-manager-card');
+      const provSelect = makeEl('select', 'opt-translateAiProvider');
+      makeEl('select', 'opt-translateAiModel');
+      makeEl('div', 'providers-tiles-grid');
+      makeEl('div', 'general-placeholder-overlay');
+      makeEl('div', 'general-config-fields');
+      makeEl('div', 'models-placeholder-overlay');
+      makeEl('div', 'models-catalog-fields');
+      const tbody = makeEl('div', 'mgr-models-tbody');
+      let innerHtmlSetCount = 0;
+      const origInnerHtmlDescriptor = Object.getOwnPropertyDescriptor(tbody, 'innerHTML');
+      Object.defineProperty(tbody, 'innerHTML', {
+        get: () => origInnerHtmlDescriptor?.get?.call(tbody) ?? tbody._innerHTML,
+        set: (v: string) => {
+          innerHtmlSetCount++;
+          tbody.children = [];
+          origInnerHtmlDescriptor?.set?.call(tbody, v);
+        },
+        configurable: true,
+      });
+      tbody.appendChild = (child: any) => {
+        if (child && child.tagName === 'FRAGMENT' && Array.isArray(child.children)) {
+          tbody.children.push(...child.children);
+        } else {
+          tbody.children.push(child);
+        }
+        return child;
+      };
+      makeEl('span', 'provider-models-count');
+      makeEl('div', 'provider-tab-auto');
+      makeEl('div', 'provider-tab-providers');
+      makeEl('div', 'provider-tab-general');
+      const modelsTab = makeEl('div', 'provider-tab-models');
+      modelsTab.style.display = 'none';
+
+      const largeModels = Array.from({ length: 25 }, (_, i) => ({
+        id: `openrouter/model-${i}`,
+        contextWindow: 128000,
+        reasoning: i % 2 === 0 ? 'Medium' : 'None',
+        supportsReasoning: i % 2 === 0,
+        enabled: true
+      }));
+
+      setSettingsState({
+        translateAiProvider: 'OpenRouter',
+        translateAiModel: 'openrouter/model-0',
+        translateAiProviders: JSON.stringify([
+          { name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'k', useKeyring: false, models: largeModels }
+        ])
+      });
+
+      // When Models tab is hidden, onProviderChanged defers DOM table rendering
+      provSelect.value = 'OpenRouter';
+      onProviderChanged('general', false);
+      expect(innerHtmlSetCount).toBe(0);
+      expect(tbody.children).toHaveLength(0);
+
+      // First switch to Models tab renders the table once, using lightweight shared reasoning pickers (0 per-row CustomSelects)
+      switchProviderTab('models');
+      expect(innerHtmlSetCount).toBe(1);
+      expect(tbody.children.length).toBeGreaterThan(0);
+      expect((globalThis as any).window.customSelectsMap?.size || 0).toBe(0);
+
+      // Switching away and back without any edits/filter changes must NOT rebuild tbody
+      switchProviderTab('general');
+      switchProviderTab('models');
+      expect(innerHtmlSetCount).toBe(1);
+    });
+
+    it('virtualizes #mgr-models-tbody when rendering >50 rows in a scrollable viewport', () => {
+      makeEl('div', 'provider-manager-card');
+      makeEl('select', 'opt-translateAiProvider');
+      makeEl('select', 'opt-translateAiModel');
+      makeEl('div', 'models-placeholder-overlay');
+      makeEl('div', 'models-catalog-fields');
+      const tbody = makeEl('div', 'mgr-models-tbody');
+      tbody.clientHeight = 360;
+      tbody.scrollTop = 0;
+      tbody.appendChild = (child: any) => {
+        if (child && child.tagName === 'FRAGMENT' && Array.isArray(child.children)) {
+          tbody.children.push(...child.children);
+        } else {
+          tbody.children.push(child);
+        }
+        return child;
+      };
+      const origInnerHtmlDescriptor = Object.getOwnPropertyDescriptor(tbody, 'innerHTML');
+      Object.defineProperty(tbody, 'innerHTML', {
+        get: () => origInnerHtmlDescriptor?.get?.call(tbody) ?? tbody._innerHTML,
+        set: (v: string) => {
+          tbody.children = [];
+          origInnerHtmlDescriptor?.set?.call(tbody, v);
+        },
+        configurable: true,
+      });
+
+      const models = Array.from({ length: 420 }, (_, i) => ({
+        id: `openrouter/model-${i}`,
+        contextWindow: 128000,
+        reasoning: 'None',
+        supportsReasoning: false,
+        enabled: true
+      }));
+      setSettingsState({
+        translateAiProvider: 'OpenRouter',
+        translateAiModel: 'openrouter/model-0',
+        translateAiProviders: JSON.stringify([
+          { name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'k', useKeyring: false, models }
+        ])
+      });
+
+      translationProviders.setPageSize('all');
+      renderModelsRegistryTable({ name: 'OpenRouter', models });
+
+      expect(tbody.classList.contains('is-virtualized')).toBe(true);
+      const renderedRows = tbody.children.filter((c: any) => c.classList?.contains('model-data-row'));
+      const spacers = tbody.children.filter((c: any) => c.classList?.contains('models-virtual-spacer'));
+      expect(spacers).toHaveLength(2);
+      expect(renderedRows.length).toBeGreaterThan(0);
+      expect(renderedRows.length).toBeLessThan(35);
+
+      // Restore default page size
+      translationProviders.setPageSize(20);
+    });
   });
 });

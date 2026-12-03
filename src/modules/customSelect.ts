@@ -14,6 +14,28 @@ interface CachedOptionEntry {
   valueText: string;
 }
 
+interface VirtualSelectItem {
+  kind: 'group' | 'option';
+  id: string;
+  label: string;
+  value: string;
+  disabled: boolean;
+  searchData: string | null;
+  labelText: string;
+  valueText: string;
+  searchText: string;
+  optEl: HTMLOptionElement | null;
+  top: number;
+  height: number;
+  navIndex: number;
+}
+
+const VIRTUAL_SELECT_THRESHOLD = 60;
+const VIRTUAL_OPTION_HEIGHT = 40;
+const VIRTUAL_GROUP_HEIGHT = 28;
+const VIRTUAL_OVERSCAN = 6;
+const RTL_CHAR_RE = /[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+
 const SEARCH_ICON_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path></svg>';
 
@@ -88,6 +110,20 @@ export class CustomSelect {
   private _openCleanupCancel: (() => void) | null = null;
   private _closeCleanupCancel: (() => void) | null = null;
   private _pendingOptionsRefresh: (() => void) | null = null;
+  private _isVirtualized = false;
+  private _virtualAllItems: VirtualSelectItem[] = [];
+  private _virtualFilteredItems: VirtualSelectItem[] = [];
+  private _virtualNavigableItems: VirtualSelectItem[] = [];
+  private _virtualTotalHeight = 0;
+  private _virtualHasGroups = false;
+  private _virtualTopSpacer: HTMLElement | null = null;
+  private _virtualBottomSpacer: HTMLElement | null = null;
+  private _virtualScrollHost: HTMLElement | null = null;
+  private _virtualScrollHandler: (() => void) | null = null;
+  private _virtualScrollRaf: number | null = null;
+  private _virtualRangeStart = -1;
+  private _virtualRangeEnd = -1;
+  private _virtualNodeMap = new Map<string, HTMLElement>();
 
   constructor(selectElement: HTMLSelectElement, options: CustomSelectOptions = {}) {
     this.select = selectElement;
@@ -192,6 +228,13 @@ export class CustomSelect {
         if (!this.isOpen) {
           this.open();
           this.optionsContainer?.classList.add('keyboard-nav');
+        } else if (this._isVirtualized) {
+          const item = this._virtualNavigableItems[this.focusedIndex];
+          if (item && !item.disabled) {
+            this.selectValue(item.value);
+          } else {
+            this.close();
+          }
         } else {
           const optDiv = this.getNavigableOptions()[this.focusedIndex];
           if (optDiv && optDiv.dataset.value !== undefined && !optDiv.classList.contains('disabled')) {
@@ -257,37 +300,65 @@ export class CustomSelect {
         clearTimeout(this.typeaheadTimeout);
         const char = e.key.toLowerCase();
         const isRepeat = this.typeaheadBuffer.length === 1 && this.typeaheadBuffer === char;
-        const options = this.getNavigableOptions();
 
-        if (isRepeat) {
-          const startFrom = (this.focusedIndex + 1) % options.length;
+        if (this._isVirtualized) {
+          if (!this.isOpen) {
+            this.open();
+          }
+          const items = this._virtualNavigableItems;
           let matchIdx = -1;
-          for (let offset = 0; offset < options.length; offset++) {
-            const idx = (startFrom + offset) % options.length;
-            const opt = options[idx];
-            if (!opt.classList.contains('disabled') && (opt.textContent || '').trim().toLowerCase().startsWith(char)) {
-              matchIdx = idx;
-              break;
+          if (isRepeat && items.length > 0) {
+            const startFrom = (this.focusedIndex + 1) % items.length;
+            for (let offset = 0; offset < items.length; offset++) {
+              const idx = (startFrom + offset) % items.length;
+              if (!items[idx].disabled && items[idx].label.trim().toLowerCase().startsWith(char)) {
+                matchIdx = idx;
+                break;
+              }
             }
+          } else {
+            this.typeaheadBuffer += char;
+            matchIdx = items.findIndex(item =>
+              !item.disabled && item.label.trim().toLowerCase().startsWith(this.typeaheadBuffer)
+            );
           }
           if (matchIdx !== -1) {
-            if (!this.isOpen) this.open();
             this.optionsContainer?.classList.add('keyboard-nav');
             this.setFocusedOptionIndex(matchIdx);
           }
         } else {
-          this.typeaheadBuffer += char;
-          const matchIdx = options.findIndex(opt =>
-            !opt.classList.contains('disabled') &&
-            (opt.textContent || '').trim().toLowerCase().startsWith(this.typeaheadBuffer)
-          );
+          const options = this.getNavigableOptions();
 
-          if (matchIdx !== -1) {
-            if (!this.isOpen) {
-              this.open();
+          if (isRepeat) {
+            const startFrom = (this.focusedIndex + 1) % options.length;
+            let matchIdx = -1;
+            for (let offset = 0; offset < options.length; offset++) {
+              const idx = (startFrom + offset) % options.length;
+              const opt = options[idx];
+              if (!opt.classList.contains('disabled') && (opt.textContent || '').trim().toLowerCase().startsWith(char)) {
+                matchIdx = idx;
+                break;
+              }
             }
-            this.optionsContainer?.classList.add('keyboard-nav');
-            this.setFocusedOptionIndex(matchIdx);
+            if (matchIdx !== -1) {
+              if (!this.isOpen) this.open();
+              this.optionsContainer?.classList.add('keyboard-nav');
+              this.setFocusedOptionIndex(matchIdx);
+            }
+          } else {
+            this.typeaheadBuffer += char;
+            const matchIdx = options.findIndex(opt =>
+              !opt.classList.contains('disabled') &&
+              (opt.textContent || '').trim().toLowerCase().startsWith(this.typeaheadBuffer)
+            );
+
+            if (matchIdx !== -1) {
+              if (!this.isOpen) {
+                this.open();
+              }
+              this.optionsContainer?.classList.add('keyboard-nav');
+              this.setFocusedOptionIndex(matchIdx);
+            }
           }
         }
 
@@ -354,8 +425,10 @@ export class CustomSelect {
         : null;
       if (!optDiv || optDiv.classList.contains('disabled') || optDiv.classList.contains('hidden')) return;
       if (optDiv.classList.contains('focused')) return;
-      const idx = this.getNavigableOptions().indexOf(optDiv);
-      if (idx !== -1 && idx !== this.focusedIndex) {
+      const idx = this._isVirtualized
+        ? (optDiv.dataset.navIndex !== undefined ? Number(optDiv.dataset.navIndex) : -1)
+        : this.getNavigableOptions().indexOf(optDiv);
+      if (Number.isFinite(idx) && idx !== -1 && idx !== this.focusedIndex) {
         this.setFocusedOptionIndex(idx, false);
       }
     };
@@ -504,6 +577,11 @@ export class CustomSelect {
   private syncListTopPadding(): void {
     const listHost = (this.isSearchable() && this.optionsList) ? this.optionsList : this.optionsContainer;
     if (!listHost) return;
+    if (this._isVirtualized) {
+      const firstItem = this._virtualFilteredItems[0];
+      listHost.classList.toggle('starts-with-group', Boolean(firstItem && firstItem.kind === 'group'));
+      return;
+    }
     let firstVisible: HTMLElement | null = null;
     for (let i = 0; i < listHost.children.length; i++) {
       const child = listHost.children[i] as HTMLElement;
@@ -518,12 +596,16 @@ export class CustomSelect {
     );
   }
 
+  private getNavigableCount(): number {
+    return this._isVirtualized ? this._virtualNavigableItems.length : this.getNavigableOptions().length;
+  }
+
   private moveFocusByPage(delta: number): void {
     this.optionsContainer?.classList.add('keyboard-nav');
-    const options = this.getNavigableOptions();
-    if (options.length === 0) return;
+    const len = this.getNavigableCount();
+    if (len === 0) return;
     const baseIdx = this.focusedIndex >= 0 ? this.focusedIndex : 0;
-    const targetIdx = Math.max(0, Math.min(options.length - 1, baseIdx + delta));
+    const targetIdx = Math.max(0, Math.min(len - 1, baseIdx + delta));
     this.setFocusedOptionIndex(targetIdx);
   }
 
@@ -613,6 +695,9 @@ export class CustomSelect {
 
   public getOptionDivs(): HTMLElement[] {
     if (!this.optionsContainer) return [];
+    if (this._isVirtualized) {
+      return Array.from(this._virtualNodeMap.values());
+    }
     if (this._cachedOptions.length > 0) {
       return this._cachedOptions.map(entry => entry.el);
     }
@@ -626,8 +711,7 @@ export class CustomSelect {
   }
 
   public getNextAvailableIndex(fromIdx: number, direction = 1): number {
-    const options = this.getNavigableOptions();
-    const len = options.length;
+    const len = this.getNavigableCount();
     if (len === 0) return -1;
     const next = fromIdx + direction;
     if (next >= 0 && next < len) return next;
@@ -635,17 +719,237 @@ export class CustomSelect {
   }
 
   public getFirstAvailableIndex(): number {
-    const options = this.getNavigableOptions();
-    return options.length > 0 ? 0 : -1;
+    return this.getNavigableCount() > 0 ? 0 : -1;
   }
 
   public getLastAvailableIndex(): number {
-    const options = this.getNavigableOptions();
-    return options.length > 0 ? options.length - 1 : -1;
+    const len = this.getNavigableCount();
+    return len > 0 ? len - 1 : -1;
   }
 
   private getActiveDescendantHost(): HTMLElement | null {
     return this.isSearchable() && this.searchInput ? this.searchInput : this.trigger;
+  }
+
+  private getVirtualScrollHost(): HTMLElement | null {
+    return (this.isSearchable() && this.optionsList) ? this.optionsList : this.optionsContainer;
+  }
+
+  private attachVirtualScrollListener(): void {
+    const host = this.getVirtualScrollHost();
+    if (!host || this._virtualScrollHost === host) return;
+    if (this._virtualScrollHost && this._virtualScrollHandler && typeof this._virtualScrollHost.removeEventListener === 'function') {
+      this._virtualScrollHost.removeEventListener('scroll', this._virtualScrollHandler);
+    }
+    this._virtualScrollHost = host;
+    this._virtualScrollHandler = () => {
+      if (!this.isOpen || !this._isVirtualized) return;
+      if (this._virtualScrollRaf !== null) return;
+      if (typeof requestAnimationFrame === 'function') {
+        this._virtualScrollRaf = requestAnimationFrame(() => {
+          this._virtualScrollRaf = null;
+          if (this.isOpen && this._isVirtualized) {
+            this.renderVirtualWindow(false);
+          }
+        });
+      } else {
+        this.renderVirtualWindow(false);
+      }
+    };
+    if (typeof host.addEventListener === 'function') {
+      host.addEventListener('scroll', this._virtualScrollHandler, { passive: true });
+    }
+  }
+
+  private ensureVirtualSpacers(): void {
+    if (!this._virtualTopSpacer) {
+      this._virtualTopSpacer = document.createElement('div');
+      this._virtualTopSpacer.className = 'custom-select-virtual-spacer';
+      this._virtualTopSpacer.setAttribute('aria-hidden', 'true');
+    }
+    if (!this._virtualBottomSpacer) {
+      this._virtualBottomSpacer = document.createElement('div');
+      this._virtualBottomSpacer.className = 'custom-select-virtual-spacer';
+      this._virtualBottomSpacer.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  private clearVirtualDom(): void {
+    const host = this.getVirtualScrollHost();
+    this._virtualNodeMap.clear();
+    this._virtualRangeStart = -1;
+    this._virtualRangeEnd = -1;
+    if (!host) return;
+    if (this.isSearchable() && this.noResultsRow && this.optionsList) {
+      this.optionsList.innerHTML = '';
+      this.optionsList.appendChild(this.noResultsRow);
+    } else {
+      host.innerHTML = '';
+    }
+  }
+
+  private findVirtualItemAtOffset(offsetY: number): number {
+    const items = this._virtualFilteredItems;
+    let lo = 0;
+    let hi = items.length - 1;
+    let ans = items.length;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const item = items[mid];
+      if (item.top + item.height > offsetY) {
+        ans = mid;
+        hi = mid - 1;
+      } else {
+        lo = mid + 1;
+      }
+    }
+    return ans;
+  }
+
+  private renderVirtualWindow(force = false): void {
+    if (!this._isVirtualized) return;
+    const host = this.getVirtualScrollHost();
+    if (!host) return;
+    if (!this.isOpen) {
+      this.clearVirtualDom();
+      return;
+    }
+
+    const items = this._virtualFilteredItems;
+    if (items.length === 0) {
+      this._virtualNodeMap.clear();
+      this._virtualRangeStart = -1;
+      this._virtualRangeEnd = -1;
+      if (this.isSearchable() && this.noResultsRow && this.optionsList) {
+        this.optionsList.innerHTML = '';
+        this.noResultsRow.classList.remove('hidden');
+        this.optionsList.appendChild(this.noResultsRow);
+      } else {
+        host.innerHTML = '';
+      }
+      return;
+    }
+
+    const scrollTop = typeof host.scrollTop === 'number' ? Math.max(0, host.scrollTop) : 0;
+    const viewportHeight = (typeof host.clientHeight === 'number' && host.clientHeight > 0) ? host.clientHeight : 340;
+    const firstVisible = Math.min(items.length - 1, this.findVirtualItemAtOffset(scrollTop));
+    const lastVisibleRaw = this.findVirtualItemAtOffset(scrollTop + viewportHeight);
+    const lastVisible = Math.min(items.length - 1, lastVisibleRaw);
+
+    const startIdx = Math.max(0, firstVisible - VIRTUAL_OVERSCAN);
+    const endIdx = Math.min(items.length - 1, lastVisible + VIRTUAL_OVERSCAN);
+
+    if (!force && startIdx === this._virtualRangeStart && endIdx === this._virtualRangeEnd) {
+      return;
+    }
+
+    this._virtualRangeStart = startIdx;
+    this._virtualRangeEnd = endIdx;
+    this.ensureVirtualSpacers();
+
+    const topHeight = items[startIdx].top;
+    const lastItem = items[endIdx];
+    const bottomHeight = Math.max(0, this._virtualTotalHeight - (lastItem.top + lastItem.height));
+
+    this._virtualTopSpacer!.style.height = `${topHeight}px`;
+    this._virtualBottomSpacer!.style.height = `${bottomHeight}px`;
+
+    const selectedValue = this.select ? this.select.value : '';
+    const selectedOpt = this.select?.options ? this.select.options[this.select.selectedIndex] : null;
+    const frag = document.createDocumentFragment();
+    frag.appendChild(this._virtualTopSpacer!);
+    this._virtualNodeMap.clear();
+
+    let hasMarkedSelected = false;
+    for (let i = startIdx; i <= endIdx; i++) {
+      const item = items[i];
+      if (item.kind === 'group') {
+        const labelDiv = document.createElement('div');
+        labelDiv.className = 'custom-select-group-label';
+        labelDiv.textContent = item.label;
+        labelDiv.setAttribute('role', 'presentation');
+        frag.appendChild(labelDiv);
+        continue;
+      }
+      const optDiv = document.createElement('div');
+      optDiv.className = 'custom-select-option';
+      optDiv.id = item.id;
+      optDiv.setAttribute('role', 'option');
+      optDiv.textContent = item.label;
+      optDiv.dataset.value = item.value;
+      optDiv.dataset.navIndex = String(item.navIndex);
+      if (item.searchData) {
+        optDiv.dataset.search = item.searchData;
+      }
+      if (item.disabled) {
+        optDiv.classList.add('disabled');
+        optDiv.setAttribute('aria-disabled', 'true');
+        optDiv.setAttribute('aria-selected', 'false');
+      } else {
+        const isSelected = !hasMarkedSelected && (
+          selectedOpt && item.optEl && selectedOpt.value === selectedValue
+            ? item.optEl === selectedOpt
+            : item.value === selectedValue
+        );
+        if (isSelected) {
+          hasMarkedSelected = true;
+          optDiv.classList.add('selected');
+          optDiv.setAttribute('aria-selected', 'true');
+        } else {
+          optDiv.setAttribute('aria-selected', 'false');
+        }
+      }
+      if (item.navIndex !== -1 && item.navIndex === this.focusedIndex) {
+        optDiv.classList.add('focused');
+      }
+      this._virtualNodeMap.set(item.id, optDiv);
+      frag.appendChild(optDiv);
+    }
+
+    frag.appendChild(this._virtualBottomSpacer!);
+    if (this.isSearchable() && this.noResultsRow && this.optionsList) {
+      this.noResultsRow.classList.add('hidden');
+      frag.appendChild(this.noResultsRow);
+      this.optionsList.innerHTML = '';
+      this.optionsList.appendChild(frag);
+    } else {
+      host.innerHTML = '';
+      host.appendChild(frag);
+    }
+  }
+
+  private scrollVirtualItemIntoView(item: VirtualSelectItem, center = false): void {
+    const scrollHost = this.getVirtualScrollHost();
+    if (!scrollHost || typeof scrollHost.scrollTop !== 'number') return;
+    const viewportHeight = (typeof scrollHost.clientHeight === 'number' && scrollHost.clientHeight > 0)
+      ? scrollHost.clientHeight
+      : 340;
+    const optTop = item.top;
+    const optBottom = item.top + item.height;
+    const viewTop = scrollHost.scrollTop;
+    const viewBottom = viewTop + viewportHeight;
+    const stickyOffset = this._virtualHasGroups ? 28 : 4;
+
+    if (center) {
+      scrollHost.scrollTop = Math.max(0, optTop - Math.floor((viewportHeight - item.height) / 2));
+      return;
+    }
+    if (optTop - stickyOffset < viewTop) {
+      scrollHost.scrollTop = Math.max(0, optTop - stickyOffset);
+    } else if (optBottom + 4 > viewBottom) {
+      scrollHost.scrollTop = Math.max(0, optBottom + 4 - viewportHeight);
+    }
+  }
+
+  private findSelectedVirtualNavIndex(): number {
+    if (!this.select) return -1;
+    const val = this.select.value;
+    const selectedOpt = this.select.options ? this.select.options[this.select.selectedIndex] : null;
+    if (selectedOpt && selectedOpt.value === val) {
+      const byEl = this._virtualNavigableItems.findIndex(item => item.optEl === selectedOpt);
+      if (byEl !== -1) return byEl;
+    }
+    return this._virtualNavigableItems.findIndex(item => item.value === val);
   }
 
   private scrollOptionIntoView(target: HTMLElement, center = false): void {
@@ -685,6 +989,7 @@ export class CustomSelect {
   }
 
   private hasGroupLabels(host: HTMLElement): boolean {
+    if (this._isVirtualized) return this._virtualHasGroups;
     for (let i = 0; i < host.children.length; i++) {
       const child = host.children[i] as HTMLElement;
       if (child.classList?.contains('custom-select-group-label') && !child.classList.contains('hidden')) {
@@ -695,14 +1000,42 @@ export class CustomSelect {
   }
 
   public setFocusedOptionIndex(idx: number, shouldScroll = true, centerScroll = false): void {
-    const options = this.getNavigableOptions();
-    options.forEach(c => c.classList.remove('focused'));
-
     const activeHost = this.getActiveDescendantHost();
     const inactiveHost = activeHost === this.searchInput ? this.trigger : this.searchInput;
     if (inactiveHost) {
       inactiveHost.removeAttribute('aria-activedescendant');
     }
+
+    if (this._isVirtualized) {
+      this._virtualNodeMap.forEach(node => node.classList.remove('focused'));
+      const items = this._virtualNavigableItems;
+      if (idx >= 0 && idx < items.length) {
+        this.focusedIndex = idx;
+        const targetItem = items[idx];
+        if (shouldScroll) {
+          this.scrollVirtualItemIntoView(targetItem, centerScroll);
+        }
+        if (this.isOpen) {
+          this.renderVirtualWindow(false);
+        }
+        const targetEl = this._virtualNodeMap.get(targetItem.id);
+        if (targetEl) {
+          targetEl.classList.add('focused');
+        }
+        if (targetItem.id && activeHost) {
+          activeHost.setAttribute('aria-activedescendant', targetItem.id);
+        }
+      } else {
+        this.focusedIndex = -1;
+        if (activeHost) {
+          activeHost.removeAttribute('aria-activedescendant');
+        }
+      }
+      return;
+    }
+
+    const options = this.getNavigableOptions();
+    options.forEach(c => c.classList.remove('focused'));
 
     if (idx >= 0 && idx < options.length) {
       this.focusedIndex = idx;
@@ -728,87 +1061,184 @@ export class CustomSelect {
     const wasOpen = this.isOpen;
     this._cachedOptions = [];
     this._cachedOptionByEl = new WeakMap<HTMLElement, CachedOptionEntry>();
-    const frag = document.createDocumentFragment();
 
     const isSearchable = this.isSearchable();
-    let optionIdx = 0;
-    const appendOption = (opt: HTMLOptionElement) => {
+    interface RawSelectEntry {
+      kind: 'group' | 'option';
+      label: string;
+      optEl?: HTMLOptionElement;
+    }
+    const rawEntries: RawSelectEntry[] = [];
+    let visibleOptionCount = 0;
+    let hasRtlChar = false;
+    let hasAnyOption = false;
+
+    const collectOption = (opt: HTMLOptionElement) => {
+      hasAnyOption = true;
+      const text = opt.textContent || '';
+      if (!hasRtlChar && RTL_CHAR_RE.test(text)) {
+        hasRtlChar = true;
+      }
       if (opt.hidden || (opt.disabled && opt.value === '')) {
         return;
       }
-      const optDiv = document.createElement('div');
-      optDiv.className = 'custom-select-option';
-      optDiv.id = `opt-${this.instanceId}-${optionIdx++}`;
-      optDiv.setAttribute('role', 'option');
-      optDiv.setAttribute('aria-selected', 'false');
-      optDiv.textContent = opt.textContent;
-      optDiv.dataset.value = opt.value;
-      this._optionElementMap.set(optDiv, opt);
-      const searchData = opt.dataset.search || opt.getAttribute('data-search');
-      if (searchData) {
-        optDiv.dataset.search = searchData;
-      }
-      if (opt.disabled) {
-        optDiv.classList.add('disabled');
-        optDiv.setAttribute('aria-disabled', 'true');
-      }
-      if (isSearchable) {
-        const labelText = normalizeForSearch(opt.textContent || '');
-        const normalizedAlias = searchData ? normalizeForSearch(searchData) : '';
-        const cachedEntry: CachedOptionEntry = {
-          el: optDiv,
-          labelText,
-          valueText: normalizeForSearch(opt.value || ''),
-          searchText: normalizedAlias ? `${labelText} ${normalizedAlias}` : labelText
-        };
-        this._cachedOptions.push(cachedEntry);
-        this._cachedOptionByEl.set(optDiv, cachedEntry);
-      } else {
-        this._cachedOptions.push({ el: optDiv, labelText: '', valueText: '', searchText: '' });
-      }
-      frag.appendChild(optDiv);
+      visibleOptionCount++;
+      rawEntries.push({ kind: 'option', label: text, optEl: opt });
     };
-    const appendGroup = (group: HTMLOptGroupElement) => {
-      const labelDiv = document.createElement('div');
-      labelDiv.className = 'custom-select-group-label';
-      labelDiv.textContent = group.label || '';
-      labelDiv.setAttribute('role', 'presentation');
-      frag.appendChild(labelDiv);
+    const collectGroup = (group: HTMLOptGroupElement) => {
+      rawEntries.push({ kind: 'group', label: group.label || '' });
       Array.from(group.children).forEach((child) => {
-        if (child.tagName === 'OPTION') appendOption(child as HTMLOptionElement);
+        if (child.tagName === 'OPTION') collectOption(child as HTMLOptionElement);
       });
     };
 
     Array.from(this.select.children).forEach((child) => {
-      if (child.tagName === 'OPTGROUP') appendGroup(child as HTMLOptGroupElement);
-      else if (child.tagName === 'OPTION') appendOption(child as HTMLOptionElement);
+      if (child.tagName === 'OPTGROUP') collectGroup(child as HTMLOptGroupElement);
+      else if (child.tagName === 'OPTION') collectOption(child as HTMLOptionElement);
     });
 
-    if (this.isSearchable() && this.searchRow && this.optionsList && this.noResultsRow) {
-      this.applySearchPlaceholder();
-      this.noResultsRow.textContent = this.getNoResultsText();
-      this.noResultsRow.classList.add('hidden');
-      frag.appendChild(this.noResultsRow);
-      this.optionsList.innerHTML = '';
-      this.optionsList.appendChild(frag);
-      if (this.searchRow.parentNode !== this.optionsContainer || this.optionsList.parentNode !== this.optionsContainer) {
-        this.optionsContainer.innerHTML = '';
-        this.optionsContainer.appendChild(this.searchRow);
-        this.optionsContainer.appendChild(this.optionsList);
+    if (visibleOptionCount > VIRTUAL_SELECT_THRESHOLD) {
+      this._isVirtualized = true;
+      this.optionsContainer.classList.add('is-virtualized');
+      this._virtualAllItems = [];
+      let optionIdx = 0;
+      for (const entry of rawEntries) {
+        if (entry.kind === 'group') {
+          this._virtualAllItems.push({
+            kind: 'group',
+            id: '',
+            label: entry.label,
+            value: '',
+            disabled: true,
+            searchData: null,
+            labelText: '',
+            valueText: '',
+            searchText: '',
+            optEl: null,
+            top: 0,
+            height: VIRTUAL_GROUP_HEIGHT,
+            navIndex: -1
+          });
+          continue;
+        }
+        const opt = entry.optEl!;
+        const searchData = opt.dataset?.search || (typeof opt.getAttribute === 'function' ? opt.getAttribute('data-search') : null);
+        const labelText = isSearchable ? normalizeForSearch(entry.label) : '';
+        const normalizedAlias = (isSearchable && searchData) ? normalizeForSearch(searchData) : '';
+        this._virtualAllItems.push({
+          kind: 'option',
+          id: `opt-${this.instanceId}-${optionIdx++}`,
+          label: entry.label,
+          value: opt.value,
+          disabled: Boolean(opt.disabled),
+          searchData: searchData || null,
+          labelText,
+          valueText: isSearchable ? normalizeForSearch(opt.value || '') : '',
+          searchText: isSearchable ? (normalizedAlias ? `${labelText} ${normalizedAlias}` : labelText) : '',
+          optEl: opt,
+          top: 0,
+          height: VIRTUAL_OPTION_HEIGHT,
+          navIndex: -1
+        });
       }
-      this.optionsContainer.classList.add('has-search');
-      this.syncListTopPadding();
+
+      if (isSearchable && this.searchRow && this.optionsList && this.noResultsRow) {
+        this.applySearchPlaceholder();
+        this.noResultsRow.textContent = this.getNoResultsText();
+        this.noResultsRow.classList.add('hidden');
+        if (this.searchRow.parentNode !== this.optionsContainer || this.optionsList.parentNode !== this.optionsContainer) {
+          this.optionsContainer.innerHTML = '';
+          this.optionsContainer.appendChild(this.searchRow);
+          this.optionsContainer.appendChild(this.optionsList);
+        }
+        this.optionsContainer.classList.add('has-search');
+      } else {
+        this.optionsContainer.classList.remove('has-search');
+      }
+      this.attachVirtualScrollListener();
+      this.rebuildVirtualFilterList('');
     } else {
-      this.optionsContainer.classList.remove('has-search');
-      this.optionsContainer.innerHTML = '';
-      this.optionsContainer.appendChild(frag);
-      this.syncListTopPadding();
+      this._isVirtualized = false;
+      this.optionsContainer.classList.remove('is-virtualized');
+      this._virtualAllItems = [];
+      this._virtualFilteredItems = [];
+      this._virtualNavigableItems = [];
+      this._virtualNodeMap.clear();
+      this._virtualRangeStart = -1;
+      this._virtualRangeEnd = -1;
+      this._virtualTotalHeight = 0;
+      this._virtualHasGroups = false;
+
+      const frag = document.createDocumentFragment();
+      let optionIdx = 0;
+      for (const entry of rawEntries) {
+        if (entry.kind === 'group') {
+          const labelDiv = document.createElement('div');
+          labelDiv.className = 'custom-select-group-label';
+          labelDiv.textContent = entry.label;
+          labelDiv.setAttribute('role', 'presentation');
+          frag.appendChild(labelDiv);
+          continue;
+        }
+        const opt = entry.optEl!;
+        const optDiv = document.createElement('div');
+        optDiv.className = 'custom-select-option';
+        optDiv.id = `opt-${this.instanceId}-${optionIdx++}`;
+        optDiv.setAttribute('role', 'option');
+        optDiv.setAttribute('aria-selected', 'false');
+        optDiv.textContent = opt.textContent;
+        optDiv.dataset.value = opt.value;
+        this._optionElementMap.set(optDiv, opt);
+        const searchData = opt.dataset?.search || (typeof opt.getAttribute === 'function' ? opt.getAttribute('data-search') : null);
+        if (searchData) {
+          optDiv.dataset.search = searchData;
+        }
+        if (opt.disabled) {
+          optDiv.classList.add('disabled');
+          optDiv.setAttribute('aria-disabled', 'true');
+        }
+        if (isSearchable) {
+          const labelText = normalizeForSearch(opt.textContent || '');
+          const normalizedAlias = searchData ? normalizeForSearch(searchData) : '';
+          const cachedEntry: CachedOptionEntry = {
+            el: optDiv,
+            labelText,
+            valueText: normalizeForSearch(opt.value || ''),
+            searchText: normalizedAlias ? `${labelText} ${normalizedAlias}` : labelText
+          };
+          this._cachedOptions.push(cachedEntry);
+          this._cachedOptionByEl.set(optDiv, cachedEntry);
+        } else {
+          this._cachedOptions.push({ el: optDiv, labelText: '', valueText: '', searchText: '' });
+        }
+        frag.appendChild(optDiv);
+      }
+
+      if (isSearchable && this.searchRow && this.optionsList && this.noResultsRow) {
+        this.applySearchPlaceholder();
+        this.noResultsRow.textContent = this.getNoResultsText();
+        this.noResultsRow.classList.add('hidden');
+        frag.appendChild(this.noResultsRow);
+        this.optionsList.innerHTML = '';
+        this.optionsList.appendChild(frag);
+        if (this.searchRow.parentNode !== this.optionsContainer || this.optionsList.parentNode !== this.optionsContainer) {
+          this.optionsContainer.innerHTML = '';
+          this.optionsContainer.appendChild(this.searchRow);
+          this.optionsContainer.appendChild(this.optionsList);
+        }
+        this.optionsContainer.classList.add('has-search');
+        this.syncListTopPadding();
+      } else {
+        this.optionsContainer.classList.remove('has-search');
+        this.optionsContainer.innerHTML = '';
+        this.optionsContainer.appendChild(frag);
+        this.syncListTopPadding();
+      }
     }
 
     // Modern Web Guidance: Detect technical/English dropdowns (e.g. model filenames, hardware devices)
     // and enforce strict LTR layout even in RTL mode so names like ggml-*.bin are left-aligned.
-    const hasRtlChar = Array.from(this.select.options).some(opt => /[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(opt.textContent || ''));
-    if (!hasRtlChar && this.select.options.length > 0) {
+    if (!hasRtlChar && hasAnyOption) {
       this.container.classList.add('custom-select-ltr');
       this.optionsContainer.classList.add('custom-select-ltr');
       this.container.setAttribute('dir', 'ltr');
@@ -824,16 +1254,66 @@ export class CustomSelect {
     if (wasOpen) {
       if (this.isSearchable() && this.searchInput) {
         this.applyFilter(this.searchInput.value);
+      } else if (this._isVirtualized) {
+        this.renderVirtualWindow(true);
+        const selectedIdx = this.findSelectedVirtualNavIndex();
+        this.setFocusedOptionIndex(selectedIdx !== -1 ? selectedIdx : this.getFirstAvailableIndex(), false);
       } else {
         const navigable = this.getNavigableOptions();
         const selectedIdx = navigable.findIndex(c => c.classList.contains('selected'));
         this.setFocusedOptionIndex(selectedIdx !== -1 ? selectedIdx : this.getFirstAvailableIndex(), false);
       }
       this.updatePosition();
+    } else if (this._isVirtualized) {
+      this.clearVirtualDom();
     }
     if (this.observer && typeof this.observer.takeRecords === 'function') {
       this.observer.takeRecords();
     }
+  }
+
+  private rebuildVirtualFilterList(rawQuery: string): { query: string; tokens: string[]; visibleCount: number } {
+    const query = normalizeForSearch(rawQuery || '');
+    const tokens = query ? query.split(/\s+/).filter(Boolean) : [];
+    const filtered: VirtualSelectItem[] = [];
+    const navigable: VirtualSelectItem[] = [];
+    let pendingGroup: VirtualSelectItem | null = null;
+    let totalHeight = 0;
+    let hasGroups = false;
+    let visibleCount = 0;
+
+    for (const item of this._virtualAllItems) {
+      if (item.kind === 'group') {
+        pendingGroup = item;
+        continue;
+      }
+      const match = tokens.length === 0 || tokens.every(tok => item.searchText.includes(tok));
+      if (!match) continue;
+      visibleCount++;
+      if (pendingGroup) {
+        pendingGroup.top = totalHeight;
+        totalHeight += pendingGroup.height;
+        filtered.push(pendingGroup);
+        hasGroups = true;
+        pendingGroup = null;
+      }
+      item.top = totalHeight;
+      totalHeight += item.height;
+      if (!item.disabled) {
+        item.navIndex = navigable.length;
+        navigable.push(item);
+      } else {
+        item.navIndex = -1;
+      }
+      filtered.push(item);
+    }
+
+    this._virtualFilteredItems = filtered;
+    this._virtualNavigableItems = navigable;
+    this._virtualTotalHeight = totalHeight;
+    this._virtualHasGroups = hasGroups;
+    this.syncListTopPadding();
+    return { query, tokens, visibleCount };
   }
 
   public isModelSelect(): boolean {
@@ -888,7 +1368,7 @@ export class CustomSelect {
       e.preventDefault();
       e.stopPropagation();
       this.optionsContainer?.classList.add('keyboard-nav');
-      if (this.getNavigableOptions().length === 0) return;
+      if (this.getNavigableCount() === 0) return;
       const nextIdx = this.getNextAvailableIndex(this.focusedIndex, e.key === 'ArrowDown' ? 1 : -1);
       if (nextIdx !== -1) this.setFocusedOptionIndex(nextIdx);
     } else if (e.key === 'PageDown' || e.key === 'PageUp') {
@@ -898,14 +1378,23 @@ export class CustomSelect {
     } else if (e.key === 'Enter') {
       e.preventDefault();
       e.stopPropagation();
-      const options = this.getNavigableOptions();
-      if (options.length === 0) return;
-      const pickIdx = (this.focusedIndex >= 0 && this.focusedIndex < options.length) ? this.focusedIndex : 0;
-      const optDiv = options[pickIdx];
-      if (optDiv && optDiv.dataset.value !== undefined) {
-        this.selectOption(optDiv);
+      const navCount = this.getNavigableCount();
+      if (navCount === 0) return;
+      const pickIdx = (this.focusedIndex >= 0 && this.focusedIndex < navCount) ? this.focusedIndex : 0;
+      if (this._isVirtualized) {
+        const item = this._virtualNavigableItems[pickIdx];
+        if (item) {
+          this.selectValue(item.value);
+        } else {
+          this.close();
+        }
       } else {
-        this.close();
+        const optDiv = this.getNavigableOptions()[pickIdx];
+        if (optDiv && optDiv.dataset.value !== undefined) {
+          this.selectOption(optDiv);
+        } else {
+          this.close();
+        }
       }
       if (this.trigger && typeof this.trigger.focus === 'function') {
         this.trigger.focus();
@@ -931,12 +1420,16 @@ export class CustomSelect {
     }
   }
 
-  private pickBestMatchIndex(navigable: HTMLElement[], query: string, tokens?: string[]): number {
-    if (navigable.length === 0) return -1;
+  private pickBestMatchFromEntries<T>(
+    items: T[],
+    query: string,
+    tokens: string[] | undefined,
+    getLabel: (item: T) => string,
+    getValue: (item: T) => string,
+    getSearch: (item: T) => string
+  ): number {
+    if (items.length === 0) return -1;
     const activeTokens = tokens && tokens.length > 0 ? tokens : query.split(/\s+/).filter(Boolean);
-    const getLabel = (el: HTMLElement) => this._cachedOptionByEl.get(el)?.labelText ?? normalizeForSearch(el.textContent || '');
-    const getValue = (el: HTMLElement) => this._cachedOptionByEl.get(el)?.valueText ?? normalizeForSearch(el.dataset.value || '');
-    const getSearch = (el: HTMLElement) => this._cachedOptionByEl.get(el)?.searchText ?? normalizeForSearch(`${el.textContent || ''} ${el.dataset.search || ''}`);
     const hasWordPrefix = (text: string) => {
       const words = text.split(/[\s()[\],.]+/).filter(Boolean);
       if (activeTokens.length > 1) {
@@ -945,26 +1438,73 @@ export class CustomSelect {
       return words.some(word => word.startsWith(query));
     };
 
-    const exactIdx = navigable.findIndex(el => getLabel(el) === query || getValue(el) === query);
+    const exactIdx = items.findIndex(el => getLabel(el) === query || getValue(el) === query);
     if (exactIdx !== -1) return exactIdx;
 
-    const prefixIdx = navigable.findIndex(el => getLabel(el).startsWith(query));
+    const prefixIdx = items.findIndex(el => getLabel(el).startsWith(query));
     if (prefixIdx !== -1) return prefixIdx;
 
-    const wordPrefixIdx = navigable.findIndex(el => hasWordPrefix(getLabel(el)));
+    const wordPrefixIdx = items.findIndex(el => hasWordPrefix(getLabel(el)));
     if (wordPrefixIdx !== -1) return wordPrefixIdx;
 
-    const aliasWordPrefixIdx = navigable.findIndex(el => hasWordPrefix(getSearch(el)));
+    const aliasWordPrefixIdx = items.findIndex(el => hasWordPrefix(getSearch(el)));
     return aliasWordPrefixIdx !== -1 ? aliasWordPrefixIdx : 0;
+  }
+
+  private pickBestMatchIndex(navigable: HTMLElement[], query: string, tokens?: string[]): number {
+    return this.pickBestMatchFromEntries(
+      navigable,
+      query,
+      tokens,
+      (el) => this._cachedOptionByEl.get(el)?.labelText ?? normalizeForSearch(el.textContent || ''),
+      (el) => this._cachedOptionByEl.get(el)?.valueText ?? normalizeForSearch(el.dataset.value || ''),
+      (el) => this._cachedOptionByEl.get(el)?.searchText ?? normalizeForSearch(`${el.textContent || ''} ${el.dataset.search || ''}`)
+    );
   }
 
   public applyFilter(rawQuery: string): void {
     if (!this.isSearchable() || !this.optionsContainer) return;
-    const query = normalizeForSearch(rawQuery || '');
-    const tokens = query ? query.split(/\s+/).filter(Boolean) : [];
     if (this.searchClearBtn) {
       this.searchClearBtn.classList.toggle('hidden', !rawQuery);
     }
+
+    if (this._isVirtualized) {
+      const { query, tokens, visibleCount } = this.rebuildVirtualFilterList(rawQuery);
+      if (this.noResultsRow) {
+        this.noResultsRow.textContent = this.getNoResultsText();
+        this.noResultsRow.classList.toggle('hidden', visibleCount > 0);
+      }
+      const scrollHost = this.getVirtualScrollHost();
+      if (scrollHost && typeof scrollHost.scrollTop === 'number') {
+        scrollHost.scrollTop = 0;
+      }
+      if (!this.isOpen || visibleCount === 0) {
+        if (this.isOpen) {
+          this.renderVirtualWindow(true);
+        }
+        this.setFocusedOptionIndex(-1);
+        return;
+      }
+      this.renderVirtualWindow(true);
+      if (!query) {
+        const selectedIdx = this.findSelectedVirtualNavIndex();
+        this.setFocusedOptionIndex(selectedIdx !== -1 ? selectedIdx : 0, true, selectedIdx !== -1);
+        return;
+      }
+      const bestIdx = this.pickBestMatchFromEntries(
+        this._virtualNavigableItems,
+        query,
+        tokens,
+        (item) => item.labelText,
+        (item) => item.valueText,
+        (item) => item.searchText
+      );
+      this.setFocusedOptionIndex(bestIdx);
+      return;
+    }
+
+    const query = normalizeForSearch(rawQuery || '');
+    const tokens = query ? query.split(/\s+/).filter(Boolean) : [];
     let visibleCount = 0;
     if (this._cachedOptions.length > 0) {
       this._cachedOptions.forEach(({ el, searchText }) => {
@@ -1081,6 +1621,10 @@ export class CustomSelect {
     }
     this.syncAccessibleName();
 
+    if (this._isVirtualized && !this.isOpen) {
+      return;
+    }
+
     const optionDivs = this.getOptionDivs();
     let hasMarkedSelected = false;
     optionDivs.forEach((optDiv) => {
@@ -1112,9 +1656,12 @@ export class CustomSelect {
     const maxHeight = Number.isFinite(dataMaxHeight) && dataMaxHeight > 0
       ? dataMaxHeight
       : (isReasoning ? 290 : (this.isSearchable() ? 340 : 240));
+    const listHeight = this._isVirtualized
+      ? this._virtualTotalHeight
+      : (this.isSearchable() && this.optionsList ? (this.optionsList.scrollHeight || 0) : (this.optionsContainer.scrollHeight || 0));
     const rawHeight = this.isSearchable() && this.searchRow && this.optionsList
-      ? ((this.searchRow.offsetHeight || 0) + (this.optionsList.scrollHeight || 0))
-      : (this.optionsContainer.scrollHeight || 0);
+      ? ((this.searchRow.offsetHeight || 0) + listHeight)
+      : listHeight;
     const dropdownHeight = Math.min(rawHeight || 220, maxHeight);
 
     // Normalize coordinates for environments with CSS zoom
@@ -1221,11 +1768,7 @@ export class CustomSelect {
     }
   }
 
-  public selectOption(optDiv: HTMLElement): void {
-    if (!optDiv || optDiv.classList.contains('disabled') || optDiv.dataset.value === undefined) {
-      return;
-    }
-    const newValue = optDiv.dataset.value;
+  public selectValue(newValue: string): void {
     const oldValue = this.select.value;
     const hasChanged = oldValue !== newValue;
     const wasSearchable = this.isSearchable();
@@ -1246,6 +1789,13 @@ export class CustomSelect {
     if (hasChanged) {
       this.select.dispatchEvent(new Event('change'));
     }
+  }
+
+  public selectOption(optDiv: HTMLElement): void {
+    if (!optDiv || optDiv.classList.contains('disabled') || optDiv.dataset.value === undefined) {
+      return;
+    }
+    this.selectValue(optDiv.dataset.value);
   }
 
   public toggle(): void {
@@ -1338,6 +1888,22 @@ export class CustomSelect {
     if (this.isSearchable() && this.searchInput) {
       this.searchInput.setAttribute('aria-expanded', 'true');
     }
+
+    let initialSelectedIdx = -1;
+    if (this._isVirtualized) {
+      initialSelectedIdx = this.findSelectedVirtualNavIndex();
+      if (initialSelectedIdx === -1) {
+        initialSelectedIdx = this.getFirstAvailableIndex();
+        const scrollHost = this.getVirtualScrollHost();
+        if (scrollHost && typeof scrollHost.scrollTop === 'number') {
+          scrollHost.scrollTop = 0;
+        }
+      } else {
+        this.scrollVirtualItemIntoView(this._virtualNavigableItems[initialSelectedIdx], true);
+      }
+      this.renderVirtualWindow(true);
+    }
+
     this.updatePosition();
 
     // Attach document, window, scroll, and resize listeners only while open
@@ -1353,16 +1919,20 @@ export class CustomSelect {
     }
 
     // Focus active or selected non-disabled option
-    const options = this.getNavigableOptions();
-    let selectedIdx = options.findIndex(c => c.classList.contains('selected') && !c.classList.contains('disabled'));
-    if (selectedIdx === -1) {
-      selectedIdx = this.getFirstAvailableIndex();
-      const scrollHost = (this.isSearchable() && this.optionsList) ? this.optionsList : this.optionsContainer;
-      if (scrollHost && typeof scrollHost.scrollTop === 'number') {
-        scrollHost.scrollTop = 0;
+    if (this._isVirtualized) {
+      this.setFocusedOptionIndex(initialSelectedIdx, true, true);
+    } else {
+      const options = this.getNavigableOptions();
+      let selectedIdx = options.findIndex(c => c.classList.contains('selected') && !c.classList.contains('disabled'));
+      if (selectedIdx === -1) {
+        selectedIdx = this.getFirstAvailableIndex();
+        const scrollHost = (this.isSearchable() && this.optionsList) ? this.optionsList : this.optionsContainer;
+        if (scrollHost && typeof scrollHost.scrollTop === 'number') {
+          scrollHost.scrollTop = 0;
+        }
       }
+      this.setFocusedOptionIndex(selectedIdx, true, true);
     }
-    this.setFocusedOptionIndex(selectedIdx, true, true);
 
     // 3. Activate .open on next animation frame, then focus searchInput once visibility is visible
     safeRaf(() => {
@@ -1431,6 +2001,10 @@ export class CustomSelect {
       window.removeEventListener('scroll', this._scrollResizeHandler, true);
       window.removeEventListener('resize', this._scrollResizeHandler);
     }
+    if (this._virtualScrollRaf !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this._virtualScrollRaf);
+      this._virtualScrollRaf = null;
+    }
 
     const finalizeCloseVisuals = () => {
       if (this.isOpen || !this.optionsContainer) return;
@@ -1438,6 +2012,9 @@ export class CustomSelect {
       this.optionsContainer.style.width = '';
       if (this.isSearchable()) {
         this.clearFilter();
+      }
+      if (this._isVirtualized) {
+        this.clearVirtualDom();
       }
       this.flushPendingOptionsRefresh();
     };
@@ -1501,6 +2078,21 @@ export class CustomSelect {
       window.removeEventListener('scroll', this._scrollResizeHandler, true);
       window.removeEventListener('resize', this._scrollResizeHandler);
     }
+    if (this._virtualScrollRaf !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this._virtualScrollRaf);
+      this._virtualScrollRaf = null;
+    }
+    if (this._virtualScrollHost && this._virtualScrollHandler && typeof this._virtualScrollHost.removeEventListener === 'function') {
+      this._virtualScrollHost.removeEventListener('scroll', this._virtualScrollHandler);
+    }
+    this._virtualScrollHost = null;
+    this._virtualScrollHandler = null;
+    this._virtualAllItems = [];
+    this._virtualFilteredItems = [];
+    this._virtualNavigableItems = [];
+    this._virtualNodeMap.clear();
+    this._virtualTopSpacer = null;
+    this._virtualBottomSpacer = null;
     if (this.optionsContainer && this.optionsContainer.parentNode) {
       this.optionsContainer.parentNode.removeChild(this.optionsContainer);
     }

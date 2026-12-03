@@ -326,7 +326,9 @@ export async function initApp(): Promise<void> {
   document.addEventListener('scroll', (e: Event) => {
     const target = e.target as (HTMLElement & { _scrollTimer?: ReturnType<typeof setTimeout> }) | null;
     if (target && target.classList && typeof target.classList.add === 'function') {
-      target.classList.add('scrolling-active');
+      if (!target.classList.contains('scrolling-active')) {
+        target.classList.add('scrolling-active');
+      }
       clearTimeout(target._scrollTimer);
       target._scrollTimer = setTimeout(() => {
         target.classList.remove('scrolling-active');

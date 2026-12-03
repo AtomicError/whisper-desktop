@@ -1657,5 +1657,43 @@ describe('CustomSelect Module', () => {
         (globalThis as any).MutationObserver = PrevObserver;
       }
     });
+
+    it('virtualizes large option lists (>60) with zero closed option nodes, windowed rendering, filtering, and keyboard selection', () => {
+      const selectEl = new MockDOMNode('SELECT');
+      selectEl.id = 'virtual-models-select';
+      selectEl.setAttribute('data-searchable', 'true');
+      for (let i = 0; i < 450; i++) {
+        const opt = new MockDOMNode('OPTION');
+        opt.value = `provider/model-${i}`;
+        opt.textContent = `provider/model-${i}`;
+        selectEl.appendChild(opt);
+      }
+      selectEl.value = 'provider/model-0';
+      selectEl.selectedIndex = 0;
+
+      const cs = new CustomSelect(selectEl as any);
+      expect(cs.optionsContainer?.classList.contains('is-virtualized')).toBe(true);
+      // Closed virtual select builds 0 DOM option nodes
+      expect(cs.getOptionDivs()).toHaveLength(0);
+
+      cs.open();
+      const openDivs = cs.getOptionDivs();
+      expect(openDivs.length).toBeGreaterThan(0);
+      expect(openDivs.length).toBeLessThan(30);
+
+      // Filter across all 450 models in memory and pick target #375 via keyboard
+      if (cs.searchInput) cs.searchInput.value = 'model-375';
+      cs.applyFilter('model-375');
+      expect(cs.getOptionDivs().map(d => d.dataset.value)).toEqual(['provider/model-375']);
+
+      cs.handleSearchKeydown({
+        key: 'Enter',
+        preventDefault: () => {},
+        stopPropagation: () => {}
+      } as any);
+      expect(selectEl.value).toBe('provider/model-375');
+      expect(cs.isOpen).toBe(false);
+      cs.destroy();
+    });
   });
 });

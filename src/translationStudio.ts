@@ -2162,7 +2162,7 @@ export class TranslationStudioController {
     this.refreshProviderOptions(force);
 
     if (typeof win.syncCustomSelects === 'function') {
-      win.syncCustomSelects();
+      win.syncCustomSelects(false, true);
     }
     this.scheduleCheckpointCheck(0);
   }
@@ -2194,7 +2194,7 @@ export class TranslationStudioController {
       this.providerSelect.appendChild(opt);
       this.state.activeProvider = '';
       this.providerSelect.value = '';
-      this.refreshModelOptions(force);
+      this.refreshModelOptions(force, providers);
       return;
     }
 
@@ -2211,10 +2211,10 @@ export class TranslationStudioController {
     this.state.activeProvider = activeName;
     this.providerSelect.value = activeName;
 
-    this.refreshModelOptions(force);
+    this.refreshModelOptions(force, providers);
   }
 
-  public refreshModelOptions(force = false) {
+  public refreshModelOptions(force = false, cachedProviders?: any[]) {
     if (!this.modelSelect) return;
     if (!force && (this.state.isTranslating || this.isStartingTranslation)) {
       this.pendingSettingsSyncAfterTranslation = true;
@@ -2225,11 +2225,25 @@ export class TranslationStudioController {
     if (!settings) return;
 
     let providers: any[] = [];
-    try {
-      providers = JSON.parse(settings.translateAiProviders || '[]');
-    } catch (_) {
-      providers = [];
+    if (Array.isArray(cachedProviders)) {
+      providers = cachedProviders;
+    } else {
+      try {
+        providers = JSON.parse(settings.translateAiProviders || '[]');
+      } catch (_) {
+        providers = [];
+      }
     }
+
+    const syncModelSelectWidget = () => {
+      const modelCs = win.customSelectsMap?.get?.(this.modelSelect?.id) || win.customSelectsMap?.get?.(this.modelSelect);
+      if (modelCs && typeof modelCs.updateOptions === 'function') {
+        modelCs.updateOptions(true);
+      }
+      if (typeof win.syncCustomSelects === 'function') {
+        win.syncCustomSelects(false, true);
+      }
+    };
 
     const provider = providers.find(p => p.name === this.state.activeProvider);
     this.modelSelect.innerHTML = '';
@@ -2246,9 +2260,7 @@ export class TranslationStudioController {
       this.updateModelMetaAndReasoningUI();
       this.updatePromptUI();
       this.updateActionButtons();
-      if (typeof win.syncCustomSelects === 'function') {
-        win.syncCustomSelects();
-      }
+      syncModelSelectWidget();
       this.scheduleCheckpointCheck(0);
       return;
     }
@@ -2266,9 +2278,7 @@ export class TranslationStudioController {
       this.updateModelMetaAndReasoningUI();
       this.updatePromptUI();
       this.updateActionButtons();
-      if (typeof win.syncCustomSelects === 'function') {
-        win.syncCustomSelects();
-      }
+      syncModelSelectWidget();
       this.scheduleCheckpointCheck(0);
       return;
     }
@@ -2288,9 +2298,7 @@ export class TranslationStudioController {
     this.updatePromptUI();
     this.updateActionButtons();
 
-    if (typeof win.syncCustomSelects === 'function') {
-      win.syncCustomSelects();
-    }
+    syncModelSelectWidget();
     this.scheduleCheckpointCheck(0);
   }
 

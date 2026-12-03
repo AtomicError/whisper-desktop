@@ -92,6 +92,18 @@ export function formatNumberForLang(num: number | string | null | undefined): st
   return str;
 }
 
+const numberFormatCache = new Map<string, Intl.NumberFormat>();
+
+function getCachedNumberFormat(localeCode: string, maxFrac: number): Intl.NumberFormat {
+  const key = `${localeCode}:${maxFrac}`;
+  let fmt = numberFormatCache.get(key);
+  if (!fmt) {
+    fmt = new Intl.NumberFormat(localeCode, { maximumFractionDigits: maxFrac });
+    numberFormatCache.set(key, fmt);
+  }
+  return fmt;
+}
+
 export function formatLocalizedNumber(num: number | string | null | undefined, lang = getLanguage(), maxFrac = 1): string {
   if (num === undefined || num === null || num === '') return '';
   const n = typeof num === 'number' ? num : parseFloat(String(num));
@@ -113,9 +125,7 @@ export function formatLocalizedNumber(num: number | string | null | undefined, l
   else if (cleanLang === 'zh') localeCode = 'zh-CN';
 
   try {
-    return new Intl.NumberFormat(localeCode, {
-      maximumFractionDigits: maxFrac
-    }).format(n);
+    return getCachedNumberFormat(localeCode, maxFrac).format(n);
   } catch (_) {
     return n.toFixed(maxFrac);
   }
