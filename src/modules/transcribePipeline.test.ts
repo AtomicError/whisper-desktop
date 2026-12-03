@@ -32,6 +32,7 @@ import { transcriptViewer } from './transcriptViewer';
 import { workflowBridge } from './workflowBridge';
 import { getSettingsState, setSettingsState } from './settingsManager';
 import { resetQuickDeckState } from './transcribeQuickDeck';
+import { cancelPendingTranscribeHudHide } from './nativeWindow';
 
 class MockElement {
   public tagName: string;
@@ -131,6 +132,8 @@ describe('transcribePipeline module', () => {
   });
 
   afterEach(() => {
+    cancelPendingTranscribeHudHide();
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -738,10 +741,10 @@ describe('transcribePipeline module', () => {
       expect(invokeMock).not.toHaveBeenCalledWith('start_transcription_task', expect.anything());
       expect(getIsTranscribing()).toBe(false);
       expect(fillBar.style.width).toBe('0%');
-      expect(msgEl.getAttribute('data-i18n')).toBe('transcribe.standingBy');
+      expect(msgEl.getAttribute('data-i18n')).toBe('transcribe.statusCancelled');
     });
 
-    it('abortTranscription displays cancellingTask toast immediately on successful backend cancel invocation', async () => {
+    it('abortTranscription updates HUD inline to cancelling without showing a toast notification', async () => {
       setIsTranscribing(true);
       const invokeMock = vi.fn().mockResolvedValue('ok');
       (globalThis as any).window.invoke = invokeMock;
@@ -750,20 +753,29 @@ describe('transcribePipeline module', () => {
       cancelBtn.id = 'btn-cancel-transcribe';
       domMap.set(cancelBtn.id, cancelBtn);
 
+      const badge = new MockElement('SPAN');
+      badge.id = 'hud-status-badge';
+      domMap.set(badge.id, badge);
+
+      const msgEl = new MockElement('DIV');
+      msgEl.id = 'lbl-radial-msg';
+      domMap.set(msgEl.id, msgEl);
+
       try {
         await abortTranscription();
 
         expect(invokeMock).toHaveBeenCalledWith('cancel_transcription', undefined);
+        expect(msgEl.getAttribute('data-i18n')).toBe('transcribe.cancelling');
+        expect(badge.className).toBe('transcribe-status-badge');
         const container = (document.body as any).children.find((c: any) => c.id === 'toast-container');
-        expect(container).toBeDefined();
-        const toast = container?.children[0];
-        expect(toast?.className).toContain('toast-info');
+        expect(container).toBeUndefined();
       } finally {
         setIsTranscribing(false);
       }
     });
 
-    it('runWhisperTranscription treats termination error as cancellation when isTranscriptionCancelActive is true', async () => {
+    it('runWhisperTranscription shows inline cancelled HUD briefly with zero toasts and collapses after 2.5s', async () => {
+      vi.useFakeTimers();
       setIsTranscribing(false);
       setSelectedMediaFile('/media/cancel_with_signal.mp4');
       (globalThis as any).window.settingsState = {
@@ -789,6 +801,14 @@ describe('transcribePipeline module', () => {
       runBtn.id = 'btn-run-transcribe';
       domMap.set(runBtn.id, runBtn);
 
+      const telemetryCard = new MockElement('DIV');
+      telemetryCard.id = 'telemetry-hud-card';
+      domMap.set(telemetryCard.id, telemetryCard);
+
+      const badge = new MockElement('SPAN');
+      badge.id = 'hud-status-badge';
+      domMap.set(badge.id, badge);
+
       const fillBar = new MockElement('DIV');
       fillBar.id = 'progress-linear-fill';
       domMap.set(fillBar.id, fillBar);
@@ -801,11 +821,102 @@ describe('transcribePipeline module', () => {
 
       expect(getIsTranscribing()).toBe(false);
       expect(fillBar.style.width).toBe('0%');
+      expect(telemetryCard.style.display).toBe('block');
+      expect(badge.className).toBe('transcribe-status-badge');
+      expect(msgEl.getAttribute('data-i18n')).toBe('transcribe.statusCancelled');
+      const container = (document.body as any).children.find((c: any) => c.id === 'toast-container');
+      expect(container).toBeUndefined();
+
+      vi.advanceTimersByTime(2500);
+      expect(telemetryCard.style.display).toBe('none');
       expect(msgEl.getAttribute('data-i18n')).toBe('transcribe.standingBy');
+    });
+
+    it('runWhisperTranscription shows error toast and failed HUD when process aborts unexpectedly without user cancel', async () => {
+      setIsTranscribing(false);
+      setIsTranscriptionCancelActive(false);
+      setSelectedMediaFile('/media/crash_aborted.mp4');
+      (globalThis as any).window.settingsState = {
+        selectedBackend: 'Standard',
+        modelPath: '/models/ggml-base.bin'
+      };
+      (globalThis as any).window.localScannedTransModels = ['/models/ggml-base.bin'];
+
+      const invokeMock = vi.fn().mockImplementation((cmd: string) => {
+        if (cmd === 'convert_media_file') {
+          return Promise.resolve('/media/crash_aborted.wav');
+        }
+        if (cmd === 'start_transcription_task') {
+          return Promise.reject(new Error('Whisper process aborted unexpectedly (SIGABRT)'));
+        }
+        return Promise.resolve('ok');
+      });
+      (globalThis as any).window.invoke = invokeMock;
+
+      const badge = new MockElement('SPAN');
+      badge.id = 'hud-status-badge';
+      domMap.set(badge.id, badge);
+
+      const msgEl = new MockElement('SPAN');
+      msgEl.id = 'lbl-radial-msg';
+      domMap.set(msgEl.id, msgEl);
+
+      await runWhisperTranscription();
+
+      expect(getIsTranscribing()).toBe(false);
+      expect(badge.className).toContain('cancelled');
+      expect(msgEl.getAttribute('data-i18n')).toBe('transcribe.taskFailed');
       const container = (document.body as any).children.find((c: any) => c.id === 'toast-container');
       expect(container).toBeDefined();
       const lastToast = container?.children[container.children.length - 1];
-      expect(lastToast?.className).toContain('toast-info');
+      expect(lastToast?.className).toContain('toast-error');
+    });
+
+    it('cancels pending cancelled HUD auto-hide when a new transcription starts before 2.5s', async () => {
+      vi.useFakeTimers();
+      setIsTranscribing(false);
+      setSelectedMediaFile('/media/restarted.mp4');
+      (globalThis as any).window.settingsState = {
+        selectedBackend: 'Standard',
+        modelPath: '/models/ggml-base.bin'
+      };
+      (globalThis as any).window.localScannedTransModels = ['/models/ggml-base.bin'];
+
+      let callCount = 0;
+      let resolveSecondTask: (val: any) => void;
+      const invokeMock = vi.fn().mockImplementation((cmd: string) => {
+        if (cmd === 'convert_media_file') {
+          return Promise.resolve('/media/restarted.wav');
+        }
+        if (cmd === 'start_transcription_task') {
+          callCount++;
+          if (callCount === 1) {
+            setIsTranscriptionCancelActive(true);
+            return Promise.reject(new Error('Whisper process was cancelled by the user.'));
+          }
+          return new Promise(res => { resolveSecondTask = res; });
+        }
+        return Promise.resolve('ok');
+      });
+      (globalThis as any).window.invoke = invokeMock;
+
+      const telemetryCard = new MockElement('DIV');
+      telemetryCard.id = 'telemetry-hud-card';
+      domMap.set(telemetryCard.id, telemetryCard);
+
+      const msgEl = new MockElement('SPAN');
+      msgEl.id = 'lbl-radial-msg';
+      domMap.set(msgEl.id, msgEl);
+
+      await runWhisperTranscription();
+      expect(telemetryCard.style.display).toBe('block');
+
+      const secondRun = runWhisperTranscription();
+      await vi.advanceTimersByTimeAsync(2600);
+      expect(telemetryCard.style.display).toBe('block');
+
+      resolveSecondTask!({ outputDir: '/media', generatedFiles: [], durationMs: 1000, speedFactor: 1.0 });
+      await secondRun;
     });
   });
 

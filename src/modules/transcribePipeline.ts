@@ -9,8 +9,12 @@ import {
   updateMediaCardName,
   formatLocalizedTimeDuration,
   setTranscribeStatusBadge,
+  setTranscribeHudCancelling,
+  showTranscribeCancelledHud,
+  cancelPendingTranscribeHudHide,
   copyToClipboard
 } from './nativeWindow';
+import { isUserCancellationError } from './transcribeConfigHelpers';
 import {
   getSettingsState,
   saveCurrentSettings,
@@ -384,6 +388,7 @@ export function clearSingleMediaFile(): void {
 }
 
 export function resetTelemetryHud(): void {
+  cancelPendingTranscribeHudHide();
   if (typeof document === 'undefined') return;
   const telemetryCard = document.getElementById('telemetry-hud-card');
   if (telemetryCard) telemetryCard.style.display = 'none';
@@ -820,6 +825,7 @@ export async function runWhisperTranscription(): Promise<void> {
     win.pauseCompanionPlayer();
   }
 
+  cancelPendingTranscribeHudHide();
   const telemetryCard = document.getElementById('telemetry-hud-card');
   if (telemetryCard) telemetryCard.style.display = 'block';
   setTranscribeStatusBadge('active', 'transcribe.statusExtracting');
@@ -1061,29 +1067,15 @@ export async function runWhisperTranscription(): Promise<void> {
     setLastTranscribedOutputFiles([]);
     const errMsg = (typeof e === 'string') ? e : (e && e.toString ? e.toString() : '');
     setWizardStepCompleted(3, false);
-    const isCancelled = isTranscriptionCancelActive ||
-      errMsg.toLowerCase().includes('cancelled') ||
-      errMsg.toLowerCase().includes('aborted');
+    const isCancelled = isUserCancellationError(e, isTranscriptionCancelActive);
     if (isCancelled) {
-      if (telemetryCard) telemetryCard.style.display = 'none';
-      if (fillBar) fillBar.style.width = '0%';
-      if (pctEl) pctEl.textContent = '0%';
-      if (metricsEl) metricsEl.style.display = 'none';
-      setTranscribeStatusBadge('', 'transcribe.standingBy');
-      if (msgEl) {
-        delete (msgEl.dataset as any).batchSummarySuccess;
-        delete (msgEl.dataset as any).batchSummaryTotal;
-        delete (msgEl.dataset as any).batchSummarySkipped;
-        delete (msgEl.dataset as any).statusCompleted;
-        msgEl.setAttribute('data-i18n', 'transcribe.standingBy');
-        msgEl.textContent = t('transcribe.standingBy');
-      }
-      showNotification(t('toasts.transcriptionCancelled'), "info");
+      showTranscribeCancelledHud(false);
       const viewport = document.getElementById('transcript-viewport');
       if (viewport && viewport.querySelector('.transcript-initializing-state')) {
         resetTranscriptViewport();
       }
     } else {
+      cancelPendingTranscribeHudHide();
       showNotification(t('toasts.transcriptionError', { error: errMsg }), "error");
       setTranscribeStatusBadge('cancelled', 'transcribe.statusFailed');
       if (msgEl) {
@@ -1132,15 +1124,10 @@ export async function abortTranscription(): Promise<void> {
       cancelBtn.textContent = t('transcribe.cancelling');
     }
   }
+  setTranscribeHudCancelling(false);
 
   try {
     await invoke('cancel_transcription');
-    const telemetryCard = doc ? doc.getElementById('telemetry-hud-card') : null;
-    if (telemetryCard) telemetryCard.style.display = 'none';
-    const metricsEl = doc ? doc.getElementById('transcribe-metrics') : null;
-    if (metricsEl) metricsEl.style.display = 'none';
-    setTranscribeStatusBadge('', 'transcribe.standingBy');
-    showNotification(t('toasts.cancellingTask'), "info");
   } catch (e: any) {
     setLastTranscribedOutputDir(null);
     setLastTranscribedSubtitlePath(null);
@@ -1152,16 +1139,18 @@ export async function abortTranscription(): Promise<void> {
     if (isNoActiveSession) {
       // Backend had no active Whisper process (e.g. was converting audio or already stopped).
       // Keep isTranscriptionCancelActive = true so the pipeline aborts cleanly and does not start Whisper!
-      const telemetryCard = doc ? doc.getElementById('telemetry-hud-card') : null;
-      if (telemetryCard) telemetryCard.style.display = 'none';
-      const metricsEl = doc ? doc.getElementById('transcribe-metrics') : null;
-      if (metricsEl) metricsEl.style.display = 'none';
-      setTranscribeStatusBadge('', 'transcribe.standingBy');
-      showNotification(t('toasts.cancellingTask'), "info");
       return;
     }
 
     setIsTranscriptionCancelActive(false);
+    setTranscribeStatusBadge('active', 'transcribe.statusExtracting');
+    const radialMsg = doc ? (doc.getElementById('lbl-radial-msg') as HTMLElement | null) : null;
+    if (radialMsg) {
+      if (typeof radialMsg.setAttribute === 'function') {
+        radialMsg.setAttribute('data-i18n', 'transcribe.statusExtracting');
+      }
+      radialMsg.textContent = t('transcribe.statusExtracting');
+    }
     showNotification(t('toasts.cancelProcessError', { error: errMsg }), "error");
     if (cancelBtn) {
       cancelBtn.disabled = false;

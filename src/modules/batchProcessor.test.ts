@@ -2,6 +2,7 @@ import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { transcriptViewer } from './transcriptViewer';
 import { logsController } from './logsController';
 import { updateTranscribeActionButtons, updateTranscribeWorkflowButtons } from './workflowBridge';
+import { cancelPendingTranscribeHudHide } from './nativeWindow';
 import {
   batchProcessor,
   formatDuration,
@@ -27,6 +28,11 @@ describe('batchProcessor module', () => {
     batchProcessor.setIsBatchMode(false);
     batchProcessor.setActiveViewerIndex(-1);
     batchProcessor.setProcessingIndex(-1);
+  });
+
+  afterEach(() => {
+    cancelPendingTranscribeHudHide();
+    vi.useRealTimers();
   });
 
   describe('formatDuration utility', () => {
@@ -412,7 +418,7 @@ describe('batchProcessor module', () => {
       }
     });
 
-    it('abortBatchExtraction preserves cancel state and hides telemetry when backend reports no active session', async () => {
+    it('abortBatchExtraction preserves cancel state and updates HUD to aborting without showing a toast when backend reports no active session', async () => {
       batchProcessor.setIsExtracting(true);
       batchProcessor.setCancelActive(false);
       const invokeMock = vi.fn().mockRejectedValueOnce('No active transcription or translation session');
@@ -422,6 +428,7 @@ describe('batchProcessor module', () => {
       (window as any).showNotification = notifyMock;
 
       const telemetryCard = { style: { display: 'block' } };
+      const msgEl = { textContent: '', setAttribute: vi.fn() };
       const cancelBtn = {
         id: 'btn-cancel-batch',
         disabled: true,
@@ -433,6 +440,7 @@ describe('batchProcessor module', () => {
         getElementById: vi.fn().mockImplementation((id: string) => {
           if (id === 'btn-cancel-batch') return cancelBtn;
           if (id === 'telemetry-hud-card') return telemetryCard;
+          if (id === 'lbl-radial-msg') return msgEl;
           return null;
         })
       };
@@ -440,8 +448,9 @@ describe('batchProcessor module', () => {
       try {
         await abortBatchExtraction();
         expect(invokeMock).toHaveBeenCalledTimes(1);
-        expect(notifyMock).toHaveBeenCalled();
-        expect(telemetryCard.style.display).toBe('none');
+        expect(notifyMock).not.toHaveBeenCalled();
+        expect(telemetryCard.style.display).toBe('block');
+        expect(msgEl.setAttribute).toHaveBeenCalledWith('data-i18n', 'transcribe.aborting');
 
         // Subsequent abort is blocked because batchCancelActive remains true
         await abortBatchExtraction();
@@ -453,7 +462,8 @@ describe('batchProcessor module', () => {
       }
     });
 
-    it('runBatchExtraction marks current item as aborted and resets radial HUD message and cancel flag on cancel', async () => {
+    it('runBatchExtraction marks items as aborted, displays inline cancelled HUD with zero toasts, and auto-collapses after 2.5s', async () => {
+      vi.useFakeTimers();
       batchProcessor.setIsBatchMode(true);
       batchProcessor.setItems([
         { path: '/test1.mp4', name: 'test1.mp4', status: 'pending' },
@@ -465,6 +475,8 @@ describe('batchProcessor module', () => {
         modelPath: '/model.bin'
       };
       (window as any).localScannedTransModels = ['/model.bin'];
+      const notifyMock = vi.fn();
+      (window as any).showNotification = notifyMock;
 
       const invokeMock = vi.fn().mockImplementation((cmd: string) => {
         if (cmd === 'convert_media_file') {
@@ -515,9 +527,66 @@ describe('batchProcessor module', () => {
         expect(items[1].status).toBe('aborted');
         expect(batchProcessor.getCancelActive()).toBe(false);
         expect(batchProcessor.getIsExtracting()).toBe(false);
-        expect(msgEl.setAttribute).toHaveBeenCalledWith('data-i18n', 'transcribe.standingBy');
+        expect(notifyMock).not.toHaveBeenCalled();
+        expect(telemetryCard.style.display).toBe('block');
+        expect(msgEl.setAttribute).toHaveBeenCalledWith('data-i18n', 'transcribe.batchExtractionCancelled');
         expect(cancelSpan.setAttribute).toHaveBeenCalledWith('data-i18n', 'transcribe.cancelBatch');
         expect((msgEl.dataset as any).batchSummarySuccess).toBeUndefined();
+
+        vi.advanceTimersByTime(2500);
+        expect(telemetryCard.style.display).toBe('none');
+        expect(msgEl.setAttribute).toHaveBeenCalledWith('data-i18n', 'transcribe.standingBy');
+      } finally {
+        (globalThis as any).document = prevDoc;
+      }
+    });
+
+    it('runBatchExtraction marks item as failed and notifies error when task aborts unexpectedly without user cancel', async () => {
+      batchProcessor.setIsBatchMode(true);
+      batchProcessor.setCancelActive(false);
+      batchProcessor.setItems([
+        { path: '/crash1.mp4', name: 'crash1.mp4', status: 'pending' }
+      ]);
+
+      (window as any).settingsState = {
+        selectedBackend: 'Standard',
+        modelPath: '/model.bin'
+      };
+      (window as any).localScannedTransModels = ['/model.bin'];
+      const notifyMock = vi.fn();
+      (window as any).showNotification = notifyMock;
+
+      const invokeMock = vi.fn().mockImplementation((cmd: string) => {
+        if (cmd === 'convert_media_file') {
+          return Promise.resolve('/crash1.wav');
+        }
+        if (cmd === 'start_transcription_task') {
+          return Promise.reject(new Error('Whisper process aborted unexpectedly (SIGABRT)'));
+        }
+        return Promise.resolve('ok');
+      });
+      (window as any).invoke = invokeMock;
+
+      const msgEl = { textContent: '', setAttribute: vi.fn(), removeAttribute: vi.fn(), dataset: {} };
+      const fillBar = { style: { width: '0%' }, classList: { remove: vi.fn() } };
+      const pctEl = { textContent: '0%', removeAttribute: vi.fn() };
+      const telemetryCard = { style: { display: 'none' } };
+      const prevDoc = (globalThis as any).document;
+      (globalThis as any).document = {
+        getElementById: vi.fn().mockImplementation((id: string) => {
+          if (id === 'lbl-radial-msg') return msgEl;
+          if (id === 'progress-linear-fill') return fillBar;
+          if (id === 'lbl-radial-pct') return pctEl;
+          if (id === 'telemetry-hud-card') return telemetryCard;
+          return null;
+        })
+      };
+
+      try {
+        await runBatchExtraction();
+        const items = batchProcessor.getItems();
+        expect(items[0].status).toBe('failed');
+        expect(notifyMock).toHaveBeenCalledWith(expect.any(String), 'error');
       } finally {
         (globalThis as any).document = prevDoc;
       }

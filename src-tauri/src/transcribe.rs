@@ -1296,7 +1296,6 @@ pub async fn run_transcription(
         let cancelled = session.lock().map(|l| l.cancel_requested).unwrap_or(false);
         if cancelled {
             let _ = app.emit("transcribe-status", TranscribeProgress { progress: 0.0, message: "Aborted".to_string(), active: false, stage: Some("aborted".to_string()) });
-            send_notification(&app, "Transcription Cancelled", &format!("Whisper process cancelled for {}!", file_name));
             return Err("Whisper process was cancelled by the user.".to_string());
         } else {
             let _ = app.emit("transcribe-status", TranscribeProgress { progress: 0.0, message: "Task Failed".to_string(), active: false, stage: Some("failed".to_string()) });

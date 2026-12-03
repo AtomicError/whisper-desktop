@@ -17,6 +17,9 @@ declare global {
     updateMediaCardName: (path: string | null) => void;
     formatLocalizedTimeDuration: (secondsVal: number | string | null | undefined) => string;
     setTranscribeStatusBadge: (statusClass: string, text: string) => void;
+    setTranscribeHudCancelling: (isBatch?: boolean) => void;
+    showTranscribeCancelledHud: (isBatch?: boolean, autoHideMs?: number) => void;
+    cancelPendingTranscribeHudHide: () => void;
     copyToClipboard: (text: any) => Promise<void>;
     openFileInEditor: (filePath: string) => Promise<void>;
     showInFolder: (filePath: string) => Promise<void>;
@@ -171,7 +174,41 @@ export function formatLocalizedTimeDuration(secondsVal: number | string | null |
   );
 }
 
+const TRANSCRIBE_CANCELLED_HUD_AUTO_HIDE_MS = 2500;
+let _cancelledHudTimer: ReturnType<typeof setTimeout> | null = null;
+let _cancelledHudSeq = 0;
+
+function updateRadialHudMessage(i18nKey: string): void {
+  if (typeof document === 'undefined') return;
+  const msgEl = document.getElementById('lbl-radial-msg') as HTMLElement | null;
+  if (!msgEl) return;
+  if (msgEl.dataset) {
+    delete (msgEl.dataset as any).batchSummarySuccess;
+    delete (msgEl.dataset as any).batchSummaryTotal;
+    delete (msgEl.dataset as any).batchSummarySkipped;
+    delete (msgEl.dataset as any).statusCompleted;
+  }
+  if (typeof msgEl.setAttribute === 'function') {
+    msgEl.setAttribute('data-i18n', i18nKey);
+  }
+  msgEl.textContent = t(i18nKey);
+}
+
+/**
+ * Cancels any pending auto-hide timer for the cancelled telemetry HUD state.
+ */
+export function cancelPendingTranscribeHudHide(): void {
+  _cancelledHudSeq++;
+  if (_cancelledHudTimer !== null) {
+    clearTimeout(_cancelledHudTimer);
+    _cancelledHudTimer = null;
+  }
+}
+
 export function setTranscribeStatusBadge(statusClass: string, i18nKey?: string, fallbackText?: string): void {
+  if (statusClass === 'active' || statusClass === 'complete' || statusClass === 'cancelled') {
+    cancelPendingTranscribeHudHide();
+  }
   if (typeof document === 'undefined') return;
 
   const badge = document.getElementById('hud-status-badge');
@@ -179,24 +216,88 @@ export function setTranscribeStatusBadge(statusClass: string, i18nKey?: string, 
   const pulseDot = document.getElementById('hud-pulse-dot');
   if (badge) {
     badge.className = `transcribe-status-badge ${statusClass || ''}`.trim();
-    badge.style.display = 'inline-flex';
+    if (badge.style) badge.style.display = 'inline-flex';
   }
   const localized = (i18nKey ? t(i18nKey) : '') || fallbackText || '';
   if (textEl) {
-    if (i18nKey) textEl.setAttribute('data-i18n', i18nKey);
-    else textEl.removeAttribute('data-i18n');
+    if (i18nKey && typeof textEl.setAttribute === 'function') textEl.setAttribute('data-i18n', i18nKey);
+    else if (typeof textEl.removeAttribute === 'function') textEl.removeAttribute('data-i18n');
     textEl.textContent = localized;
   } else if (badge) {
-    if (i18nKey) badge.setAttribute('data-i18n', i18nKey);
+    if (i18nKey && typeof badge.setAttribute === 'function') badge.setAttribute('data-i18n', i18nKey);
     badge.textContent = localized;
   }
-  if (pulseDot) {
+  if (pulseDot?.classList) {
     if (statusClass === 'active') {
       pulseDot.classList.add('active');
     } else {
       pulseDot.classList.remove('active');
     }
   }
+}
+
+/**
+ * Switches the telemetry HUD immediately into an in-flight cancelling state
+ * without emitting an intrusive toast notification.
+ */
+export function setTranscribeHudCancelling(isBatch = false): void {
+  cancelPendingTranscribeHudHide();
+  if (typeof document === 'undefined') return;
+
+  const fillBar = document.getElementById('progress-linear-fill');
+  if (fillBar?.classList) fillBar.classList.remove('indeterminate');
+
+  const key = isBatch ? 'transcribe.aborting' : 'transcribe.cancelling';
+  setTranscribeStatusBadge('', key);
+  updateRadialHudMessage(key);
+}
+
+/**
+ * Displays a calm, inline cancelled state in the telemetry HUD for a short duration
+ * before collapsing back to standing-by, replacing popup toast notifications.
+ */
+export function showTranscribeCancelledHud(
+  isBatch = false,
+  autoHideMs = TRANSCRIBE_CANCELLED_HUD_AUTO_HIDE_MS
+): void {
+  cancelPendingTranscribeHudHide();
+  if (typeof document === 'undefined') return;
+
+  const telemetryCard = document.getElementById('telemetry-hud-card');
+  if (telemetryCard?.style) telemetryCard.style.display = 'block';
+
+  const fillBar = document.getElementById('progress-linear-fill');
+  if (fillBar) {
+    if (fillBar.style) fillBar.style.width = '0%';
+    if (fillBar.classList) fillBar.classList.remove('indeterminate');
+  }
+
+  const pctEl = document.getElementById('lbl-radial-pct');
+  if (pctEl) {
+    if (typeof pctEl.removeAttribute === 'function') pctEl.removeAttribute('data-i18n');
+    pctEl.textContent = '0%';
+  }
+
+  const metricsEl = document.getElementById('transcribe-metrics');
+  if (metricsEl?.style) metricsEl.style.display = 'none';
+
+  setTranscribeStatusBadge('', 'transcribe.cancelled');
+  updateRadialHudMessage(isBatch ? 'transcribe.batchExtractionCancelled' : 'transcribe.statusCancelled');
+
+  if (autoHideMs <= 0) return;
+
+  const seq = _cancelledHudSeq;
+  _cancelledHudTimer = setTimeout(() => {
+    _cancelledHudTimer = null;
+    if (seq !== _cancelledHudSeq) return;
+    if (getIsTranscribingActive() || getIsBatchExtracting() || getIsPreflightingActive()) return;
+    if (typeof document === 'undefined') return;
+
+    const card = document.getElementById('telemetry-hud-card');
+    if (card?.style) card.style.display = 'none';
+    setTranscribeStatusBadge('', 'transcribe.standingBy');
+    updateRadialHudMessage('transcribe.standingBy');
+  }, autoHideMs);
 }
 
 // ----------------- Native Clipboard & Editor Open -----------------
@@ -546,6 +647,9 @@ export function syncNativeWindowBindings(): void {
   win.updateMediaCardName = updateMediaCardName;
   win.formatLocalizedTimeDuration = formatLocalizedTimeDuration;
   win.setTranscribeStatusBadge = setTranscribeStatusBadge;
+  win.setTranscribeHudCancelling = setTranscribeHudCancelling;
+  win.showTranscribeCancelledHud = showTranscribeCancelledHud;
+  win.cancelPendingTranscribeHudHide = cancelPendingTranscribeHudHide;
   win.copyToClipboard = copyToClipboard;
   win.openFileInEditor = openFileInEditor;
   win.showInFolder = showInFolder;
@@ -599,6 +703,9 @@ export const nativeWindow = {
   updateMediaCardName,
   formatDuration: formatLocalizedTimeDuration,
   setStatusBadge: setTranscribeStatusBadge,
+  setHudCancelling: setTranscribeHudCancelling,
+  showCancelledHud: showTranscribeCancelledHud,
+  cancelPendingHudHide: cancelPendingTranscribeHudHide,
   copyToClipboard,
   openFileInEditor,
   showInFolder,

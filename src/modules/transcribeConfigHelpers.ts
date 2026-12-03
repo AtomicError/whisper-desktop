@@ -397,3 +397,28 @@ export function computeTrimSliderState(
     widthPct: `${widthPctNum.toFixed(2)}%`
   };
 }
+
+const USER_CANCEL_ERROR_MESSAGES = [
+  'wav conversion was cancelled by the user.',
+  'whisper process was cancelled by the user.',
+  'process was cancelled by the user'
+] as const;
+
+/**
+ * Distinguishes an intentional user-triggered transcription/conversion cancel from
+ * an unexpected crash or failure whose message happens to contain "aborted" or "cancelled".
+ */
+export function isUserCancellationError(err: unknown, cancelFlagActive: boolean): boolean {
+  if (cancelFlagActive) return true;
+  const raw =
+    typeof err === 'string'
+      ? err
+      : err && typeof err === 'object' && 'message' in err && typeof (err as { message?: unknown }).message === 'string'
+        ? (err as { message: string }).message
+        : err && typeof (err as { toString?: () => string }).toString === 'function'
+          ? err.toString()
+          : '';
+  const normalized = raw.replace(/^error:\s*/i, '').trim().toLowerCase();
+  if (!normalized) return false;
+  return USER_CANCEL_ERROR_MESSAGES.some(msg => normalized === msg);
+}

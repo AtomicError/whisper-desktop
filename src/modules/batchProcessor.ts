@@ -5,7 +5,12 @@ import { escapeHTML, formatLogTimestamp, logsController } from './logsController
 import { transcriptViewer, loadTranscriptFromFile, loadTranscriptFromJsonData, cloneTranscriptLine } from './transcriptViewer';
 import { customSelectsMap } from './customSelect';
 import type { ToastAction } from './appModal';
-import { formatMsToTimecode } from './transcribeConfigHelpers';
+import { formatMsToTimecode, isUserCancellationError } from './transcribeConfigHelpers';
+import {
+  cancelPendingTranscribeHudHide,
+  setTranscribeHudCancelling,
+  showTranscribeCancelledHud
+} from './nativeWindow';
 import {
   getSettingsState,
   saveCurrentSettings,
@@ -404,6 +409,7 @@ export function clearBatchQueue(): void {
       msgEl.textContent = t('transcribe.standingBy');
     }
 
+    cancelPendingTranscribeHudHide();
     const telemetryCard = document.getElementById('telemetry-hud-card');
     if (telemetryCard) telemetryCard.style.display = 'none';
     if (typeof win.setTranscribeStatusBadge === 'function') {
@@ -1211,6 +1217,7 @@ export async function runBatchExtraction(): Promise<void> {
       const batchQueueContainer = document.getElementById('batch-queue-container');
       if (batchQueueContainer) batchQueueContainer.style.display = 'flex';
     }
+    cancelPendingTranscribeHudHide();
     const telemetryCard = document.getElementById('telemetry-hud-card');
     if (telemetryCard) telemetryCard.style.display = 'block';
     if (typeof win.setTranscribeStatusBadge === 'function') {
@@ -1474,10 +1481,7 @@ export async function runBatchExtraction(): Promise<void> {
 
       renderBatchQueueTable();
     } catch (err: any) {
-      const errMsg = (typeof err === 'string') ? err : (err && err.toString ? err.toString() : '');
-      const isCancelled = batchCancelActive ||
-        errMsg.toLowerCase().includes('cancelled') ||
-        errMsg.toLowerCase().includes('aborted');
+      const isCancelled = isUserCancellationError(err, batchCancelActive);
 
       if (isCancelled) {
         item.status = 'aborted';
@@ -1495,24 +1499,7 @@ export async function runBatchExtraction(): Promise<void> {
     const wasCancelled = batchCancelActive;
 
     if (wasCancelled) {
-      if (telemetryCard) telemetryCard.style.display = 'none';
-      if (fillBar) fillBar.style.width = '0%';
-      if (pctEl) pctEl.textContent = '0%';
-      if (metricsEl) metricsEl.style.display = 'none';
-      if (msgEl) {
-        delete (msgEl.dataset as any).batchSummarySuccess;
-        delete (msgEl.dataset as any).batchSummaryTotal;
-        delete (msgEl.dataset as any).batchSummarySkipped;
-        delete (msgEl.dataset as any).statusCompleted;
-        msgEl.setAttribute('data-i18n', 'transcribe.standingBy');
-        msgEl.textContent = t('transcribe.standingBy');
-      }
-      if (typeof win.setTranscribeStatusBadge === 'function') {
-        win.setTranscribeStatusBadge('', 'transcribe.standingBy');
-      }
-      if (typeof win.showNotification === 'function') {
-        win.showNotification(t('toasts.batchCancelled'), "info");
-      }
+      showTranscribeCancelledHud(true);
     } else {
       if (fillBar) fillBar.style.width = '100%';
       if (pctEl) {
@@ -1656,9 +1643,7 @@ export async function runBatchExtraction(): Promise<void> {
   } catch (outerErr: any) {
     const errMsg = (typeof outerErr === 'string') ? outerErr : (outerErr?.message || (outerErr && outerErr.toString ? outerErr.toString() : ''));
     console.error('Unhandled error during batch extraction:', outerErr);
-    const wasCancelled = batchCancelActive ||
-      errMsg.toLowerCase().includes('cancelled') ||
-      errMsg.toLowerCase().includes('aborted');
+    const wasCancelled = isUserCancellationError(outerErr, batchCancelActive);
 
     if (wasCancelled) {
       batchItems.forEach(it => {
@@ -1674,34 +1659,12 @@ export async function runBatchExtraction(): Promise<void> {
     }
 
     try {
-      const telemetryCard = typeof document !== 'undefined' ? document.getElementById('telemetry-hud-card') : null;
-      const fillBar = typeof document !== 'undefined' ? document.getElementById('progress-linear-fill') : null;
-      const pctEl = typeof document !== 'undefined' ? document.getElementById('lbl-radial-pct') : null;
-      const metricsEl = typeof document !== 'undefined' ? document.getElementById('transcribe-metrics') : null;
       const msgEl = typeof document !== 'undefined' ? (document.getElementById('lbl-radial-msg') as HTMLElement | null) : null;
 
       if (wasCancelled) {
-        if (telemetryCard) telemetryCard.style.display = 'none';
-        if (fillBar) fillBar.style.width = '0%';
-        if (pctEl) pctEl.textContent = '0%';
-        if (metricsEl) metricsEl.style.display = 'none';
-        if (msgEl) {
-          delete (msgEl.dataset as any).batchSummarySuccess;
-          delete (msgEl.dataset as any).batchSummaryTotal;
-          delete (msgEl.dataset as any).batchSummarySkipped;
-          delete (msgEl.dataset as any).statusCompleted;
-          if (typeof msgEl.setAttribute === 'function') {
-            msgEl.setAttribute('data-i18n', 'transcribe.standingBy');
-          }
-          msgEl.textContent = t('transcribe.standingBy');
-        }
-        if (typeof win.setTranscribeStatusBadge === 'function') {
-          win.setTranscribeStatusBadge('', 'transcribe.standingBy');
-        }
-        if (typeof win.showNotification === 'function') {
-          win.showNotification(t('toasts.batchCancelled'), "info");
-        }
+        showTranscribeCancelledHud(true);
       } else {
+        cancelPendingTranscribeHudHide();
         if (typeof win.showNotification === 'function') {
           win.showNotification(t('toasts.batchItemError', { name: 'Batch', error: errMsg || String(outerErr) }), "error");
         }
@@ -1766,17 +1729,13 @@ export async function abortBatchExtraction(): Promise<void> {
   }
 
   batchCancelActive = true;
+  setTranscribeHudCancelling(true);
   const invoke = getTauriInvoke();
   const win = getGlobal();
 
   try {
     if (invoke) {
       await invoke('cancel_transcription');
-    }
-    const telemetryCard = doc ? doc.getElementById('telemetry-hud-card') : null;
-    if (telemetryCard) telemetryCard.style.display = 'none';
-    if (typeof win.showNotification === 'function') {
-      win.showNotification(t('toasts.cancellingTask'), "info");
     }
   } catch (err: any) {
     const errMsg = (typeof err === 'string') ? err : (err && err.toString ? err.toString() : '');
@@ -1785,15 +1744,13 @@ export async function abortBatchExtraction(): Promise<void> {
     if (isNoActiveSession) {
       // Backend was not actively running whisper (e.g. converting audio via ffmpeg or between batch items).
       // Cancellation of the batch should STILL proceed cleanly!
-      const telemetryCard = doc ? doc.getElementById('telemetry-hud-card') : null;
-      if (telemetryCard) telemetryCard.style.display = 'none';
-      if (typeof win.showNotification === 'function') {
-        win.showNotification(t('toasts.cancellingTask'), "info");
-      }
       return;
     }
 
     batchCancelActive = false;
+    if (typeof win.setTranscribeStatusBadge === 'function') {
+      win.setTranscribeStatusBadge('active', 'transcribe.batchRunning');
+    }
     console.error("Failed to cancel active whisper process:", err);
     if (typeof win.showNotification === 'function') {
       win.showNotification(t('toasts.cancelProcessError', { error: errMsg }), "error");

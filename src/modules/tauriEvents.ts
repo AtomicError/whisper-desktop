@@ -11,6 +11,7 @@ import { batchProcessor } from './batchProcessor';
 import { transcriptViewer } from './transcriptViewer';
 import {
   setTranscribeStatusBadge,
+  showTranscribeCancelledHud,
   updateTaskbarProgress,
   setIsTranscriptionRunning,
   setIsTranslationRunning,
@@ -350,11 +351,7 @@ export function setupTauriListeners(): void {
     const msgEl = document.getElementById('lbl-radial-msg');
 
     if (payload.stage === 'aborted' || payload.message === 'Aborted') {
-      const telemetryCard = document.getElementById('telemetry-hud-card');
-      if (telemetryCard) telemetryCard.style.display = 'none';
-      if (fillBar) fillBar.style.width = '0%';
-      if (pctEl) pctEl.textContent = '0%';
-      setTranscribeStatusBadge('', 'transcribe.standingBy');
+      showTranscribeCancelledHud(batchProcessor.getIsBatchMode());
       return;
     }
 

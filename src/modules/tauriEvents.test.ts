@@ -15,7 +15,8 @@ import {
   getIsDownloadingModelRunning,
   setIsTranscriptionRunning,
   setIsTranslationRunning,
-  setIsHardsubRunning
+  setIsHardsubRunning,
+  cancelPendingTranscribeHudHide
 } from './nativeWindow';
 import { modelHub } from './modelHub';
 import { transcriptViewer } from './transcriptViewer';
@@ -124,6 +125,8 @@ describe('tauriEvents module', () => {
   });
 
   afterEach(() => {
+    cancelPendingTranscribeHudHide();
+    vi.useRealTimers();
     cleanupTauriListeners();
     setIsTranscriptionRunning(false);
     setIsTranslationRunning(false);
@@ -239,6 +242,38 @@ describe('tauriEvents module', () => {
       const pctEl = domMap.get('lbl-radial-pct');
       expect(fillBar?.style.width).toBe('42%');
       expect(pctEl?.textContent).toBe('42%');
+    });
+
+    it('shows inline cancelled HUD on transcribe-status aborted event and collapses after 2.5s', async () => {
+      vi.useFakeTimers();
+      const handlers: Record<string, (e: any) => void> = {};
+      setOriginalListen(vi.fn().mockImplementation((event: string, handler: (e: any) => void) => {
+        handlers[event] = handler;
+        return Promise.resolve(() => {});
+      }));
+
+      setupTauriListeners();
+      await vi.advanceTimersByTimeAsync(10);
+
+      handlers['transcribe-status']({
+        payload: {
+          active: false,
+          progress: 0.0,
+          message: 'Aborted',
+          stage: 'aborted'
+        }
+      });
+
+      const hudCard = domMap.get('telemetry-hud-card');
+      const msgEl = domMap.get('lbl-radial-msg');
+      const fillBar = domMap.get('progress-linear-fill');
+      expect(hudCard?.style.display).toBe('block');
+      expect(fillBar?.style.width).toBe('0%');
+      expect(msgEl?.getAttribute('data-i18n')).toBe('transcribe.statusCancelled');
+
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(hudCard?.style.display).toBe('none');
+      expect(msgEl?.getAttribute('data-i18n')).toBe('transcribe.standingBy');
     });
 
     it('handles translation-status events without overwriting Transcribe HUD elements', async () => {

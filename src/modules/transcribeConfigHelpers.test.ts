@@ -14,7 +14,8 @@ import {
   parseTimecodeToMs,
   evaluateCustomTimeRange,
   evaluateBatchTimeRange,
-  computeTrimSliderState
+  computeTrimSliderState,
+  isUserCancellationError
 } from './transcribeConfigHelpers';
 
 describe('transcribeConfigHelpers', () => {
@@ -230,6 +231,26 @@ describe('transcribeConfigHelpers', () => {
       expect(clampFloatSettingValue('uiScale', 0.4)).toBe(0.7);
       expect(clampFloatSettingValue('uiScale', 2.2)).toBe(1.6);
       expect(clampFloatSettingValue('uiScale', 1.126)).toBe(1.13);
+    });
+  });
+
+  describe('isUserCancellationError', () => {
+    it('returns true when cancelFlagActive is true regardless of error message', () => {
+      expect(isUserCancellationError(new Error('Process terminated by signal 15 (SIGTERM)'), true)).toBe(true);
+      expect(isUserCancellationError('anything', true)).toBe(true);
+    });
+
+    it('matches exact backend user-cancel messages even before cancel flag check', () => {
+      expect(isUserCancellationError('WAV conversion was cancelled by the user.', false)).toBe(true);
+      expect(isUserCancellationError('Whisper process was cancelled by the user.', false)).toBe(true);
+      expect(isUserCancellationError(new Error('Process was cancelled by the user'), false)).toBe(true);
+    });
+
+    it('returns false for unexpected failures containing aborted or cancelled without user cancel flag', () => {
+      expect(isUserCancellationError(new Error('Process aborted (SIGABRT)'), false)).toBe(false);
+      expect(isUserCancellationError('CUDA error: operation aborted', false)).toBe(false);
+      expect(isUserCancellationError('Upstream request cancelled unexpectedly', false)).toBe(false);
+      expect(isUserCancellationError(null, false)).toBe(false);
     });
   });
 });
