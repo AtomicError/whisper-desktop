@@ -71,11 +71,13 @@ Alongside them sits **Model Hub**, which downloads, verifies, and manages Whispe
 
 ## What you can do with it
 
-* **Podcast, lecture, interview, or screen recording** → Searchable text or timed subtitles in [Transcription Studio](#transcription-studio)
-* **Whole folder of recordings** → Queued and transcribed sequentially in [Batch transcription](#batch-transcription)
-* **Subtitle file in another language** → Natural translation with original timings preserved in [Translation Studio](#translation-studio)
-* **Video + subtitle file** → Subtitles permanently burned in so they play anywhere in [Hardsub Studio](#hardsub-studio)
-* **Fresh installation** → Download your first Whisper & VAD models in [Model Hub](#model-hub)
+| If you have… | And you want… | Head to… |
+|---|---|---|
+| A podcast, lecture, interview, or screen recording | Searchable text or timed subtitles | [Transcription Studio](#transcription-studio) |
+| A whole folder of recordings | Everything queued and transcribed sequentially | [Batch transcription](#batch-transcription) |
+| A subtitle file in another language | A natural translation with original timings preserved | [Translation Studio](#translation-studio) |
+| A video + a subtitle file | Subtitles permanently burned in so they play anywhere | [Hardsub Studio](#hardsub-studio) |
+| Just installed the app | Your first working setup | [Model Hub](#model-hub) (models are downloaded separately) |
 
 ---
 
