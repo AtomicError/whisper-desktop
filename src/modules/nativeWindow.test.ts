@@ -290,13 +290,64 @@ describe('nativeWindow & OS Module', () => {
 
       // 2. Newer progress event arrives while cancel IPC is in flight -> restore must not overwrite it
       const snapshot2 = setTranscribeHudCancelling(false);
+      setTranscribeStatusBadge('active', 'transcribe.statusExtracting');
       msg.setAttribute('data-i18n', 'transcribe.aiTranscribingStatus');
       msg.textContent = 'Transcribing: 75%';
 
       restoreTranscribeHudRunning(false, snapshot2);
+      expect(badge.className).toContain('active');
+      expect(text.getAttribute('data-i18n')).toBe('transcribe.statusExtracting');
       expect(msg.getAttribute('data-i18n')).toBe('transcribe.aiTranscribingStatus');
       expect(msg.textContent).toBe('Transcribing: 75%');
       expect(fill.classList.contains('indeterminate')).toBe(false);
+
+      // 3. Terminal status arrives while batch cancel IPC is in flight -> badge must not revert to active/batchRunning
+      const snapshot3 = setTranscribeHudCancelling(true);
+      setTranscribeStatusBadge('complete', 'transcribe.statusComplete');
+      msg.setAttribute('data-i18n', 'transcribe.progressComplete');
+      msg.textContent = 'Completed';
+
+      restoreTranscribeHudRunning(true, snapshot3);
+      expect(badge.className).toContain('complete');
+      expect(badge.className).not.toContain('active');
+      expect(text.getAttribute('data-i18n')).toBe('transcribe.statusComplete');
+      expect(msg.getAttribute('data-i18n')).toBe('transcribe.progressComplete');
+      expect(msg.textContent).toBe('Completed');
+
+      // 4. Only badge transitions while #lbl-radial-msg still shows cancelling -> restore must not revert badge
+      const snapshot4 = setTranscribeHudCancelling(true);
+      setTranscribeStatusBadge('complete', 'transcribe.statusComplete');
+
+      restoreTranscribeHudRunning(true, snapshot4);
+      expect(badge.className).toContain('complete');
+      expect(badge.className).not.toContain('active');
+      expect(text.getAttribute('data-i18n')).toBe('transcribe.statusComplete');
+      expect(msg.getAttribute('data-i18n')).toBe('transcribe.aborting');
+    });
+
+    it('guards and restores via #hud-status-text when #lbl-radial-msg is absent', () => {
+      const badge = new MockElement('DIV');
+      badge.id = 'hud-status-badge';
+      elementsMap.set('hud-status-badge', badge);
+
+      const text = new MockElement('SPAN');
+      text.id = 'hud-status-text';
+      elementsMap.set('hud-status-text', text);
+
+      const snapshot1 = setTranscribeHudCancelling(false);
+      expect(text.getAttribute('data-i18n')).toBe('transcribe.cancelling');
+
+      restoreTranscribeHudRunning(false, snapshot1);
+      expect(badge.className).toContain('active');
+      expect(text.getAttribute('data-i18n')).toBe('transcribe.statusExtracting');
+
+      const snapshot2 = setTranscribeHudCancelling(true);
+      setTranscribeStatusBadge('complete', 'transcribe.statusComplete');
+
+      restoreTranscribeHudRunning(true, snapshot2);
+      expect(badge.className).toContain('complete');
+      expect(badge.className).not.toContain('active');
+      expect(text.getAttribute('data-i18n')).toBe('transcribe.statusComplete');
     });
   });
 

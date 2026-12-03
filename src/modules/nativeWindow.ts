@@ -274,6 +274,12 @@ export function setTranscribeHudCancelling(isBatch = false): TranscribeHudCancel
   return snapshot;
 }
 
+function isHudElementInCancellingState(el: HTMLElement | null, cancellingKey: string): boolean {
+  if (!el) return true;
+  const currentI18n = typeof el.getAttribute === 'function' ? el.getAttribute('data-i18n') : null;
+  return currentI18n !== null ? currentI18n === cancellingKey : el.textContent === t(cancellingKey);
+}
+
 /**
  * Restores the telemetry HUD back to an active running state if a cancel
  * invocation fails, avoiding overwriting newer progress updates received
@@ -285,34 +291,39 @@ export function restoreTranscribeHudRunning(
 ): void {
   const fallbackKey = isBatch ? 'transcribe.batchRunning' : 'transcribe.statusExtracting';
   const cancellingKey = isBatch ? 'transcribe.aborting' : 'transcribe.cancelling';
-  setTranscribeStatusBadge('active', fallbackKey);
-  if (typeof document === 'undefined') return;
+  if (typeof document === 'undefined') {
+    setTranscribeStatusBadge('active', fallbackKey);
+    return;
+  }
 
   const msgEl = document.getElementById('lbl-radial-msg') as HTMLElement | null;
-  let isStillCancelling = true;
-  if (msgEl) {
-    const currentI18n = typeof msgEl.getAttribute === 'function' ? msgEl.getAttribute('data-i18n') : null;
-    isStillCancelling =
-      currentI18n !== null ? currentI18n === cancellingKey : msgEl.textContent === t(cancellingKey);
+  const badgeStatusEl = (document.getElementById('hud-status-text') ||
+    document.getElementById('hud-status-badge')) as HTMLElement | null;
+  const isStillCancelling =
+    isHudElementInCancellingState(msgEl, cancellingKey) &&
+    isHudElementInCancellingState(badgeStatusEl, cancellingKey);
 
-    if (isStillCancelling) {
-      if (snapshot?.msgI18nKey && snapshot.msgI18nKey !== cancellingKey) {
-        if (typeof msgEl.setAttribute === 'function') {
-          msgEl.setAttribute('data-i18n', snapshot.msgI18nKey);
-        }
-        msgEl.textContent = snapshot.msgText || t(snapshot.msgI18nKey);
-      } else if (snapshot && !snapshot.msgI18nKey && snapshot.msgText) {
-        if (typeof msgEl.removeAttribute === 'function') {
-          msgEl.removeAttribute('data-i18n');
-        }
-        msgEl.textContent = snapshot.msgText;
-      } else {
-        updateRadialHudMessage(fallbackKey);
+  if (!isStillCancelling) return;
+
+  setTranscribeStatusBadge('active', fallbackKey);
+
+  if (msgEl) {
+    if (snapshot?.msgI18nKey && snapshot.msgI18nKey !== cancellingKey) {
+      if (typeof msgEl.setAttribute === 'function') {
+        msgEl.setAttribute('data-i18n', snapshot.msgI18nKey);
       }
+      msgEl.textContent = snapshot.msgText || t(snapshot.msgI18nKey);
+    } else if (snapshot && !snapshot.msgI18nKey && snapshot.msgText) {
+      if (typeof msgEl.removeAttribute === 'function') {
+        msgEl.removeAttribute('data-i18n');
+      }
+      msgEl.textContent = snapshot.msgText;
+    } else {
+      updateRadialHudMessage(fallbackKey);
     }
   }
 
-  if (snapshot?.hadIndeterminate && isStillCancelling) {
+  if (snapshot?.hadIndeterminate) {
     const fillBar = document.getElementById('progress-linear-fill');
     if (fillBar?.classList) fillBar.classList.add('indeterminate');
   }
