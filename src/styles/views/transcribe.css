@@ -2345,6 +2345,7 @@ body.is-resizing-transcribe * {
 .companion-player-console {
   width: auto;
   margin-inline: 18px;
+  margin-block: auto;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
