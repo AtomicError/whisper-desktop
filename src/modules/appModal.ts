@@ -709,7 +709,7 @@ export function renderUpdateCheckerUI(): void {
 
   card.classList.remove('state-checking', 'state-up-to-date', 'state-update-available', 'state-error');
 
-  const currentVer = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '3.1.0';
+  const currentVer = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '3.1.1';
   const setTextSafe = (el: HTMLElement, text: string) => {
     if (!el.classList?.contains('text-scrambling')) {
       el.textContent = text;
@@ -1029,7 +1029,7 @@ export async function checkForAppUpdates(options?: { silent?: boolean }): Promis
 
     const latestTag = releaseData?.latestTag || '';
     const releaseUrl = isSafeHttpsUrl(releaseData?.releaseUrl) ? releaseData!.releaseUrl.trim() : DEFAULT_RELEASES_URL;
-    const currentVer = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '3.1.0';
+    const currentVer = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '3.1.1';
     const isNewer = compareSemver(latestTag, currentVer) > 0;
     const formattedTag = formatReleaseTag(latestTag);
 
@@ -1089,7 +1089,7 @@ export async function runStartupUpdateCheck(autoCheckEnabled = true): Promise<vo
 
   const cached = readUpdateCache();
   if (cached) {
-    const currentVer = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '3.1.0';
+    const currentVer = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '3.1.1';
     const isNewer = compareSemver(cached.latestVersion, currentVer) > 0;
     _updateCheckerState = {
       status: isNewer ? 'available' : 'up-to-date',
