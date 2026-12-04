@@ -360,84 +360,31 @@ Download, inspect, and manage your local GGML models without leaving the app.
 
 ## Configuring Whisper
 
-All settings are searchable, auto-save as you change them, and include plain-language descriptions of their defaults and when to tweak them. Hit **Reset Transcription Settings** anytime to restore transcription defaults without losing your app preferences or AI translation providers.
+There is **no single configuration that works best for every video or audio file**. Speaking pace, background noise or music, room echo, overlapping speakers, accents, and model size all directly shape how Whisper frames sentences, places punctuation, and marks timestamps.
 
-### Recommended settings for natural sentence framing
+That is why **Whisper Desktop** puts the full `whisper.cpp` and **Silero VAD** parameter surface directly in **Settings** instead of locking you into a black-box preset. Every option is searchable (<kbd>/</kbd> or <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>F</kbd>), auto-saves as you change it, and explains both its default and when to adjust it. If punctuation, sentence boundaries, or wording look off on a specific recording, it is almost always a matter of picking a better-suited model or adjusting one or two VAD/decoding controls for that audio — not an engine or app defect. Hit **Reset Transcription Settings** anytime to return cleanly to the baseline defaults without touching your app preferences or translation providers.
 
-For `medium` and `large` models (`large-v2`, `large-v3`, `large-v3-turbo`), use these defaults to keep sentences naturally split, preserve punctuation and capitalization, and avoid clipping opening words:
+### Tuning for your audio
 
-* **Silero VAD:** Enabled (`ggml-silero-vad-v6.2.3.bin`)
-* **Voice Detection Threshold:** `0.35` (`0.45` for noisy or music-heavy audio)
-* **Speech Boundary Padding:** `250 ms`
-* **Minimum Silence Between Sentences:** `400 ms`
-* **Beam Search:** `2`
-* **Candidate Variations (Best Of):** `2`
-* **Max Segment Length:** `0`
+Start with the built-in defaults, then adjust based on what your media needs:
 
-### Good to know
+| If your transcript has… | What to adjust in Settings / Setup |
+|---|---|
+| **Background music, noise, or phantom words** | Raise **Voice Detection Threshold (Strictness)** (`0.45–0.55`) or **Minimum Voice Duration** (`250–400 ms`) |
+| **Clipped opening words or missed quiet speech** | Lower **Voice Detection Threshold (Strictness)** (`0.25–0.30`) or raise **Speech Boundary Padding** (`120–200 ms`) |
+| **Merged sentences or weak punctuation** | Keep **Max Subtitle Line Length (Characters)** at `0`, tune **Minimum Silence Between Sentences** (`250–400 ms`), or raise **Beam Search** (`2–5`) |
+| **Repeated phrases or hallucinated text in pauses** | Enable **Silero VAD**, lower **Previous Context Memory Limit** (or set `0`), or lower **Repetition & Confusion Filter (Entropy)** |
+| **Subtitles too wide on screen** | Lower **Max Characters Per Line** (`35–45`) for clean wrapping; use a non-zero **Max Subtitle Line Length (Characters)** only when you need strict character-count cue caps |
+| **Misspelled names, jargon, or acronyms** | Add a short **Initial Prompt** in **Transcription Setup**, or step up to a larger model |
 
-#### Engine baseline
-* **CPU Threads:** `4`
-* **Processors:** `1`
-* **Temperature:** `0` (deterministic decoding) with fallback `0.2 → 1.0`
-* **Flash Attention:** Enabled
+### Starting baseline & engine notes
 
-#### DTW timestamps & Flash Attention
-Enabling DTW word-level timestamps automatically turns off Flash Attention, since the two cannot run together.
+Out of the box, transcription ships with a balanced starting baseline verified across model sizes (`tiny` through `large-v3` and `large-v3-turbo`):
 
-#### Speaker diarization
-* **Channel-based (`[SPEAKER 0]` / `[SPEAKER 1]`):** Requires stereo audio
-* **Tiny diarization:** Requires the `small.en-tdrz` model from Model Hub
-
-#### Better-looking subtitles
-* **Max Segment Length (`0`):** Keep at `0` (with tuned **Silero VAD** and **Beam Search** `2`) for natural grammatical sentence breaks
-* **Max Characters Per Line (`35–45`):** Lower this for clean visual line wrapping in `.srt` / `.vtt` exports
-* **Non-zero Max Segment Length:** Only use when you intentionally want strict character-count cue caps
-
-#### Stopping repetition loops
-If Whisper repeats a phrase, try adjusting one of these settings:
-* Lower **Max Token Context**
-* Lower **Entropy Threshold**
-* Disable previous-segment context
-
-<details>
-<summary><strong>Explore all 8 settings categories</strong></summary>
-
-#### 1. App Preferences
-* **Appearance:** Theme (including Monochrome Canvas), interface language, UI scale, and confidence highlight threshold
-* **Engines & paths:** Active backend, Whisper & FFmpeg engine sources (Internal / System), and models directory
-* **Desktop behavior:** Silent update checks and minimize-to-tray
-
-#### 2. Core Transcription
-* **Language & task:** Spoken language, initial prompt (+ carry across chunks), and translate-to-English
-* **Precision & parallelism:** DTW word timestamps, CPU threads, and processors
-
-#### 3. Computation
-* **Context & slicing:** Max token context (`-1` unlimited, `0` no previous context), time offset, and duration slice
-* **Segmentation & speakers:** Max segment length, split on word boundaries, speaker diarization, and tiny diarization
-
-#### 4. Decoding Strategy
-* **Search:** Best-of candidates, beam search size, and audio context window
-* **Thresholds:** Word timestamp, entropy, logprob, and no-speech thresholds
-* **Sampling & logging:** Temperature, fallback increment, disable fallback, and log decoder scores
-
-#### 5. Outputs
-* **Formats:** Toggle `.srt`, `.vtt`, `.txt`, and `.lrc`
-* **Destination:** Output directory mode and custom path
-
-#### 6. GPU Execution
-* **Device selection:** GPU device index (multi-GPU systems) and OpenVINO target device (GPU or CPU)
-* **Optimization:** Flash Attention toggle
-
-#### 7. Silero VAD
-* **Model & toggle:** Enable/disable VAD and choose the VAD model
-* **Sensitivity & timing:** Speech probability threshold, min/max speech duration, min silence duration, window size, overlap, and speech padding
-
-#### 8. AI Translation
-* **Automation & flow:** Auto-translate after transcription, target language, and polish pass
-* **Provider & tuning:** API providers, models, temperature, reasoning effort, rate limit, lines per chunk, and custom prompts
-
-</details>
+* **Silero VAD:** Enabled (`ggml-silero-vad-v6.2.3.bin`) — threshold `0.35`, min voice `250 ms`, min silence `400 ms`, boundary padding `60 ms`, window overlap `0.10 s`
+* **Decoding & segmentation:** **Beam Search** `2`, **Candidate Variations (Best Of)** `2`, **Max Subtitle Line Length (Characters)** `0`, **Temperature** `0` (fallback `0.2 → 1.0`), **Flash Attention** enabled
+* **DTW timestamps vs. Flash Attention:** Enabling DTW word-level timestamps automatically turns off Flash Attention, since the two cannot run together
+* **Speaker diarization:** Channel-based (`[SPEAKER 0]` / `[SPEAKER 1]`) requires stereo audio; tiny diarization requires the `small.en-tdrz` model from **Model Hub**
 
 ---
 
@@ -537,9 +484,9 @@ Before every job, Whisper Desktop verifies that your selected engine binary is p
 * **"FFmpeg was not found"** — Switch **FFmpeg Engine** between **Internal** (bundled) and **System** in **Settings**, depending on your edition.
 * **Hardsub encoder fails or falls back** — The app tests encoders with a 1-frame encode first; if only CPU is offered, double-check your GPU drivers.
 * **Large model is slow or runs out of memory** — Try a quantized variant (`q5_0` / `q8_0`) or a smaller family (`large-v3-turbo` is roughly 4× faster than `large-v3`).
-* **Repeated or hallucinated text during pauses** — Enable **Silero VAD**, lower **Max Token Context**, or lower the entropy threshold.
+* **Repeated or hallucinated text during pauses** — Enable **Silero VAD**, lower **Previous Context Memory Limit**, or lower **Repetition & Confusion Filter (Entropy)**.
 * **Wrong language detected** — Select the spoken language explicitly instead of auto-detect (it's faster too).
-* **Subtitles are too long to read** — Lower **Max Characters Per Line** in **Settings** (or set **Max Segment Length** for hard character-count cue splits).
+* **Subtitles are too long to read** — Lower **Max Characters Per Line** in **Settings** (or set **Max Subtitle Line Length (Characters)** for hard character-count cue splits).
 * **Window scaling looks off on HiDPI** — Adjust **UI Scale & Zoom** in **Settings**, or press <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd>.
 * **A job seems stuck** — Check **Activity Logs** for live FFmpeg/Whisper output, or cancel cleanly from the same view.
 
@@ -550,15 +497,7 @@ Before every job, Whisper Desktop verifies that your selected engine binary is p
 * Use your fastest available GPU backend
 
 ### Sentence merging, missing punctuation, or clipped opening words
-Recommended settings for large models (`medium`, `large-v2`, `large-v3`, `large-v3-turbo`):
-
-* **Silero VAD:** Enabled (`ggml-silero-vad-v6.2.3.bin`)
-* **Voice Detection Threshold:** `0.35` (`0.45` for noisy or music-heavy audio)
-* **Speech Boundary Padding:** `250 ms`
-* **Minimum Silence Between Sentences:** `400 ms`
-* **Beam Search:** `2`
-* **Candidate Variations (Best Of):** `2`
-* **Max Segment Length:** `0`
+Every recording behaves differently — there is no one-size-fits-all preset. If you changed defaults earlier, click **Reset Transcription Settings** to return to the baseline, then check [Tuning for your audio](#tuning-for-your-audio) under [Configuring Whisper](#configuring-whisper) to adapt **Silero VAD** and decoding parameters to your file.
 
 Still stuck? [Open an issue](https://github.com/AtomicError/whisper-desktop/issues) and attach the relevant snippet from **Activity Logs**.
 
