@@ -1227,7 +1227,7 @@ export const fa: Translations = {
     vadMinSilencePoints: '<span class="setting-desc-point"><strong>پیش‌فرض:</strong> <code>400</code> میلی‌ثانیه</span><span class="setting-desc-point"><strong>مناسب زیرنویس:</strong> برای مکث‌های طبیعی گفتار به <code>300</code> تا <code>500</code> میلی‌ثانیه افزایش دهید.</span>',
     flashAttnPoints: '<span class="setting-desc-point"><strong>پیش‌فرض:</strong> فعال</span><span class="setting-desc-point"><strong>توجه:</strong> در صورت فعال‌سازی DTW به‌طور خودکار غیرفعال می‌شود.</span>',
     vadMaxSpeechPoints: '<span class="setting-desc-point"><strong>پیش‌فرض:</strong> <code>30</code> ثانیه</span><span class="setting-desc-point"><strong>هدف:</strong> انطباق با پنجره استاندارد ویسپر جهت جلوگیری از سرریز حافظه.</span>',
-    vadSpeechPadPoints: '<span class="setting-desc-point"><strong>پیش‌فرض:</strong> <code>250</code> میلی‌ثانیه</span><span class="setting-desc-point"><strong>هدف:</strong> جلوگیری از بریده شدن حروف ابتدای کلمات یا هجاهای پایانی.</span>',
+    vadSpeechPadPoints: '<span class="setting-desc-point"><strong>پیش‌فرض:</strong> <code>60</code> میلی‌ثانیه</span><span class="setting-desc-point"><strong>هدف:</strong> جلوگیری از بریده شدن حروف ابتدای کلمات یا هجاهای پایانی.</span>',
     vadOverlapPoints: '<span class="setting-desc-point"><strong>پیش‌فرض:</strong> <code>0.1</code> ثانیه (۱۰۰ میلی‌ثانیه)</span><span class="setting-desc-point"><strong>هدف:</strong> حفظ پیوستگی گرامری جملات میان قطعات مجاور.</span>',
     aiTranslatePoints: '<span class="setting-desc-point"><strong>گردش‌کار یکپارچه:</strong> بارگذاری خودکار زیرنویس و ویدیوی همراه در استودیوی ترجمه</span>',
     targetLangPoints: '<span class="setting-desc-point"><strong>پشتیبانی:</strong> بیش از ۱۰۰ زبان زنده دنیا با رسم‌الخط بومی</span>',

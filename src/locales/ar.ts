@@ -1225,7 +1225,7 @@ export const ar: Translations = {
     vadMinSilencePoints: '<span class="setting-desc-point"><strong>افتراضي:</strong> <code>400</code> مللي ثانية</span><span class="setting-desc-point"><strong>موصى به للترجمة:</strong> ارفعه إلى <code>300–500</code> مللي ثانية لفواصل كلامية مريحة.</span>',
     flashAttnPoints: '<span class="setting-desc-point"><strong>افتراضي:</strong> مفعل</span><span class="setting-desc-point"><strong>ملاحظة:</strong> يتم تعطيله تلقائياً عند تفعيل طوابع الكلمات الزمنية DTW.</span>',
     vadMaxSpeechPoints: '<span class="setting-desc-point"><strong>افتراضي:</strong> <code>30</code> ثانية</span><span class="setting-desc-point"><strong>الهدف:</strong> يطابق نافذة Whisper لتفادي استهلاك الذاكرة المفرط.</span>',
-    vadSpeechPadPoints: '<span class="setting-desc-point"><strong>افتراضي:</strong> <code>250</code> مللي ثانية</span><span class="setting-desc-point"><strong>الهدف:</strong> حماية الحروف الأولى والنهائية من الاقتطاع.</span>',
+    vadSpeechPadPoints: '<span class="setting-desc-point"><strong>افتراضي:</strong> <code>60</code> مللي ثانية</span><span class="setting-desc-point"><strong>الهدف:</strong> حماية الحروف الأولى والنهائية من الاقتطاع.</span>',
     vadOverlapPoints: '<span class="setting-desc-point"><strong>افتراضي:</strong> <code>0.1</code> ثانية (100 مللي ثانية)</span><span class="setting-desc-point"><strong>الهدف:</strong> الحفاظ على ترابط القواعد اللغوية بين المقاطع المتتالية.</span>',
     aiTranslatePoints: '<span class="setting-desc-point"><strong>سير عمل متكامل:</strong> تحميل ملفات الترجمة والفيديو المصاحب تلقائيًا في استوديو الترجمة</span>',
     targetLangPoints: '<span class="setting-desc-point"><strong>اللغات المدعومة:</strong> أكثر من 100 لغة عالمية مع كتابة الخطوط الأصلية بدقة</span>',

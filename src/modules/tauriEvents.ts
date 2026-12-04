@@ -133,7 +133,7 @@ export const invoke = async function(cmd: string, args: any = {}): Promise<any> 
       vadMinSpeech: 250,
       vadMinSil: 400,
       vadMaxSpeech: 30.0,
-      vadSpeechPad: 250,
+      vadSpeechPad: 60,
       vadOverlap: 0.10,
       autoCheckUpdates: true
     };
@@ -184,7 +184,7 @@ export const invoke = async function(cmd: string, args: any = {}): Promise<any> 
       vadMinSpeech: 250,
       vadMinSil: 400,
       vadMaxSpeech: 30.0,
-      vadSpeechPad: 250,
+      vadSpeechPad: 60,
       vadOverlap: 0.10
     };
     const currentSettings = (typeof window !== 'undefined' && (window as any).settingsState) || {};

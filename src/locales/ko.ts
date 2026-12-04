@@ -1227,7 +1227,7 @@ export const ko: Translations = {
     vadMinSilencePoints: '<span class="setting-desc-point"><strong>기본값:</strong> <code>400</code> ms</span><span class="setting-desc-point"><strong>자막 권장:</strong> 자연스러운 대화 호흡을 위해 <code>300–500</code> ms로 늘리세요.</span>',
     flashAttnPoints: '<span class="setting-desc-point"><strong>기본값:</strong> 활성화</span><span class="setting-desc-point"><strong>참고:</strong> DTW 단어 수준 타임스탬프가 활성화되면 자동으로 비활성화됩니다.</span>',
     vadMaxSpeechPoints: '<span class="setting-desc-point"><strong>기본값:</strong> <code>30</code>초</span><span class="setting-desc-point"><strong>목적:</strong> 메모리 초과를 방지하기 위해 Whisper의 음향 윈도우와 일치시킵니다.</span>',
-    vadSpeechPadPoints: '<span class="setting-desc-point"><strong>기본값:</strong> <code>250</code> ms</span><span class="setting-desc-point"><strong>목적:</strong> 시작 자음이나 끝 음절이 잘리는 현상을 방지합니다.</span>',
+    vadSpeechPadPoints: '<span class="setting-desc-point"><strong>기본값:</strong> <code>60</code> ms</span><span class="setting-desc-point"><strong>목적:</strong> 시작 자음이나 끝 음절이 잘리는 현상을 방지합니다.</span>',
     vadOverlapPoints: '<span class="setting-desc-point"><strong>기본값:</strong> <code>0.1</code>초 (100 ms)</span><span class="setting-desc-point"><strong>목적:</strong> 구간 경계 간의 문법적 연속성을 보존합니다.</span>',
     aiTranslatePoints: '<span class="setting-desc-point"><strong>통합 워크플로:</strong> 생성된 자막과 동반 비디오를 번역 스튜디오로 자동 로드합니다</span>',
     targetLangPoints: '<span class="setting-desc-point"><strong>지원 언어:</strong> 고유 문자를 완벽히 지원하는 100개 이상의 글로벌 언어</span>',

@@ -1225,7 +1225,7 @@ export const ja: Translations = {
     vadMinSilencePoints: '<span class="setting-desc-point"><strong>デフォルト:</strong> <code>400</code> ms</span><span class="setting-desc-point"><strong>字幕向け推奨:</strong> 自然な息継ぎで区切るため <code>300〜500</code> ms への延長を推奨します。</span>',
     flashAttnPoints: '<span class="setting-desc-point"><strong>デフォルト:</strong> 有効</span><span class="setting-desc-point"><strong>注意:</strong> DTW 単語レベルタイムスタンプが有効な場合は自動的に無効化されます。</span>',
     vadMaxSpeechPoints: '<span class="setting-desc-point"><strong>デフォルト:</strong> <code>30</code> 秒</span><span class="setting-desc-point"><strong>目的:</strong> Whisper の音響窓と同期させ、メモリ溢れを防ぎます。</span>',
-    vadSpeechPadPoints: '<span class="setting-desc-point"><strong>デフォルト:</strong> <code>250</code> ms</span><span class="setting-desc-point"><strong>目的:</strong> 語頭の子音や語尾の母音が切れるのを防止します。</span>',
+    vadSpeechPadPoints: '<span class="setting-desc-point"><strong>デフォルト:</strong> <code>60</code> ms</span><span class="setting-desc-point"><strong>目的:</strong> 語頭の子音や語尾の母音が切れるのを防止します。</span>',
     vadOverlapPoints: '<span class="setting-desc-point"><strong>デフォルト:</strong> <code>0.1</code> 秒 (100 ms)</span><span class="setting-desc-point"><strong>目的:</strong> セグメント境界を跨ぐ文法の連続性を保ちます。</span>',
     aiTranslatePoints: '<span class="setting-desc-point"><strong>統合ワークフロー:</strong> 生成された字幕と関連動画を翻訳スタジオに自動で読み込みます</span>',
     targetLangPoints: '<span class="setting-desc-point"><strong>対応言語:</strong> ネイティブスクリプト表示に対応した世界 100 以上の言語</span>',

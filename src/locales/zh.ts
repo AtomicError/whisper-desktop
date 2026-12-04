@@ -1220,7 +1220,7 @@ export const zh: Translations = {
     vadMinSilencePoints: '<span class="setting-desc-point"><strong>默认数值：</strong> <code>400</code> 毫秒</span><span class="setting-desc-point"><strong>字幕建议：</strong> 调大至 <code>300–500</code> 毫秒可带来极为舒适的自然口语断句。</span>',
     flashAttnPoints: '<span class="setting-desc-point"><strong>默认状态：</strong> 开启</span><span class="setting-desc-point"><strong>注意：</strong> 启用 DTW 词级时间戳时会自动禁用。</span>',
     vadMaxSpeechPoints: '<span class="setting-desc-point"><strong>默认数值：</strong> <code>30</code> 秒</span><span class="setting-desc-point"><strong>作用：</strong> 契合 Whisper 标准声学窗口，防止内存撑爆。</span>',
-    vadSpeechPadPoints: '<span class="setting-desc-point"><strong>默认数值：</strong> <code>250</code> 毫秒</span><span class="setting-desc-point"><strong>作用：</strong> 消除因切片过于严丝合缝而导致的句首句尾吞音。</span>',
+    vadSpeechPadPoints: '<span class="setting-desc-point"><strong>默认数值：</strong> <code>60</code> 毫秒</span><span class="setting-desc-point"><strong>作用：</strong> 消除因切片过于严丝合缝而导致的句首句尾吞音。</span>',
     vadOverlapPoints: '<span class="setting-desc-point"><strong>默认数值：</strong> <code>0.1</code> 秒 (100 毫秒)</span><span class="setting-desc-point"><strong>作用：</strong> 保障切片边缘过渡处文字语法的连贯完整。</span>',
     aiTranslatePoints: '<span class="setting-desc-point"><strong>集成工作流：</strong>转录完成后自动将生成的字幕及关联视频载入翻译工作室</span>',
     targetLangPoints: '<span class="setting-desc-point"><strong>全球通达：</strong> 支持全球 100+ 语言的高水准自然原生书写</span>',

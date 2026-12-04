@@ -291,7 +291,7 @@ impl WhisperSettings {
             vad_min_speech: 250,
             vad_min_sil: 400,
             vad_max_speech: 30.0,
-            vad_speech_pad: 250,
+            vad_speech_pad: 60,
             vad_overlap: 0.10,
             translate_ai_enabled: false,
             translate_ai_provider: "".to_string(),
@@ -958,7 +958,7 @@ mod tests {
         assert!(!loaded.vad);
         assert_eq!(loaded.vad_thold, 0.35);
         assert_eq!(loaded.vad_min_sil, 400);
-        assert_eq!(loaded.vad_speech_pad, 250);
+        assert_eq!(loaded.vad_speech_pad, 60);
         assert_eq!(loaded.vad_overlap, 0.10);
         assert!(loaded.flash_attn);
 
@@ -1372,7 +1372,7 @@ mod tests {
         assert_eq!(settings.temperature, 0.0);
         assert_eq!(settings.vad_thold, 0.35);
         assert_eq!(settings.vad_min_sil, 400);
-        assert_eq!(settings.vad_speech_pad, 250);
+        assert_eq!(settings.vad_speech_pad, 60);
         assert!(!settings.vad);
         assert_eq!(settings.output_srt, true);
         assert_eq!(settings.output_vtt, false);
@@ -1422,7 +1422,7 @@ mod tests {
         assert_eq!(settings.best_of, 2);
         assert_eq!(settings.vad_thold, 0.35);
         assert_eq!(settings.vad_min_sil, 400);
-        assert_eq!(settings.vad_speech_pad, 250);
+        assert_eq!(settings.vad_speech_pad, 60);
 
         let _ = fs::remove_dir_all(&temp_dir);
     }
