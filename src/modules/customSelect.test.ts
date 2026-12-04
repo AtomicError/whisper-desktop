@@ -1745,5 +1745,33 @@ describe('CustomSelect Module', () => {
       expect(removeScrollSpy).toHaveBeenCalledWith('scroll', expect.any(Function));
       cs.destroy();
     });
+
+    it('keeps a closed non-searchable virtualized CustomSelect closed when typeahead key has no match', () => {
+      const selectEl = new MockDOMNode('SELECT');
+      selectEl.id = 'virtual-nonsearchable-typeahead';
+      for (let i = 0; i < 80; i++) {
+        const opt = new MockDOMNode('OPTION');
+        opt.value = `font-${i}`;
+        opt.textContent = `Arial-${i}`;
+        selectEl.appendChild(opt);
+      }
+      selectEl.value = 'font-0';
+      selectEl.selectedIndex = 0;
+
+      const cs = new CustomSelect(selectEl as any);
+      expect(cs.isOpen).toBe(false);
+      expect(cs.isSearchable()).toBe(false);
+
+      // Unmatched character keeps dropdown closed
+      cs.trigger?.dispatchEvent({ key: 'z', preventDefault: () => {}, stopPropagation: () => {}, type: 'keydown' } as any);
+      expect(cs.isOpen).toBe(false);
+
+      // Matched character opens and focuses first match
+      cs.typeaheadBuffer = '';
+      cs.trigger?.dispatchEvent({ key: 'a', preventDefault: () => {}, stopPropagation: () => {}, type: 'keydown' } as any);
+      expect(cs.isOpen).toBe(true);
+      expect(cs.focusedIndex).toBe(0);
+      cs.destroy();
+    });
   });
 });

@@ -302,9 +302,6 @@ export class CustomSelect {
         const isRepeat = this.typeaheadBuffer.length === 1 && this.typeaheadBuffer === char;
 
         if (this._isVirtualized) {
-          if (!this.isOpen) {
-            this.open();
-          }
           const items = this._virtualNavigableItems;
           let matchIdx = -1;
           if (isRepeat && items.length > 0) {
@@ -323,6 +320,9 @@ export class CustomSelect {
             );
           }
           if (matchIdx !== -1) {
+            if (!this.isOpen) {
+              this.open();
+            }
             this.optionsContainer?.classList.add('keyboard-nav');
             this.setFocusedOptionIndex(matchIdx);
           }
@@ -758,12 +758,17 @@ export class CustomSelect {
       if (!this.isOpen || !this._isVirtualized) return;
       if (this._virtualScrollRaf !== null) return;
       if (typeof requestAnimationFrame === 'function') {
-        this._virtualScrollRaf = requestAnimationFrame(() => {
+        let syncExecuted = false;
+        const rafId = requestAnimationFrame(() => {
+          syncExecuted = true;
           this._virtualScrollRaf = null;
           if (this.isOpen && this._isVirtualized) {
             this.renderVirtualWindow(false);
           }
         });
+        if (!syncExecuted) {
+          this._virtualScrollRaf = rafId;
+        }
       } else {
         this.renderVirtualWindow(false);
       }

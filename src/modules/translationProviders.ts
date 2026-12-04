@@ -219,6 +219,7 @@ let providerModalCloseTimer: ReturnType<typeof setTimeout> | null = null;
 let isSavingProviderConfig = false;
 let isDeletingProvider = false;
 let isModelsTableDirty = true;
+let pendingModelsScrollReset = false;
 let modelsTableLayoutSeq = 0;
 let renderedActiveModelId = '';
 
@@ -266,7 +267,9 @@ interface VirtualModelsTableState {
 
 let virtualModelsTable: VirtualModelsTableState | null = null;
 let virtualTableTopSpacer: HTMLElement | null = null;
+let virtualTableMidSpacer: HTMLElement | null = null;
 let virtualTableBottomSpacer: HTMLElement | null = null;
+const rowModelObjMap = new WeakMap<HTMLElement, ModelObject>();
 
 const REASONING_LEVEL_OPTIONS = ['None', 'Minimal', 'Low', 'Medium', 'High', 'XHigh', 'Max', 'Ultra'] as const;
 const reasoningPickerCallbacks = new WeakMap<HTMLElement, (newVal: string) => void>();
@@ -328,13 +331,13 @@ export function isReasoningSupportedModel(modelObj: any): boolean {
 }
 
 function closeSharedReasoningMenu(restoreFocus = false): void {
-  if (sharedReasoningDocPointerHandler && typeof document !== 'undefined') {
+  if (sharedReasoningDocPointerHandler && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
     document.removeEventListener('pointerdown', sharedReasoningDocPointerHandler as any, true);
   }
-  if (sharedReasoningKeydownHandler && typeof document !== 'undefined') {
+  if (sharedReasoningKeydownHandler && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
     document.removeEventListener('keydown', sharedReasoningKeydownHandler, true);
   }
-  if (sharedReasoningScrollResizeHandler && typeof window !== 'undefined') {
+  if (sharedReasoningScrollResizeHandler && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
     window.removeEventListener('scroll', sharedReasoningScrollResizeHandler, true);
     window.removeEventListener('resize', sharedReasoningScrollResizeHandler);
   }
@@ -505,6 +508,9 @@ function openSharedReasoningMenu(pickerEl: HTMLElement, triggerEl: HTMLElement, 
   activeReasoningTriggerEl = triggerEl;
   pickerEl.classList.add('open');
   triggerEl.setAttribute('aria-expanded', 'true');
+  if (triggerEl.getAttribute('aria-controls') !== 'shared-model-reasoning-options') {
+    triggerEl.setAttribute('aria-controls', 'shared-model-reasoning-options');
+  }
   menu.classList.toggle('keyboard-nav', keyboardNav);
 
   const curVal = (pickerEl.dataset.reasoning || 'None').toLowerCase();
@@ -584,10 +590,14 @@ function openSharedReasoningMenu(pickerEl: HTMLElement, triggerEl: HTMLElement, 
     };
   }
 
-  document.addEventListener('pointerdown', sharedReasoningDocPointerHandler as any, true);
-  document.addEventListener('keydown', sharedReasoningKeydownHandler, true);
-  window.addEventListener('scroll', sharedReasoningScrollResizeHandler, true);
-  window.addEventListener('resize', sharedReasoningScrollResizeHandler);
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('pointerdown', sharedReasoningDocPointerHandler as any, true);
+    document.addEventListener('keydown', sharedReasoningKeydownHandler, true);
+  }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('scroll', sharedReasoningScrollResizeHandler, true);
+    window.addEventListener('resize', sharedReasoningScrollResizeHandler);
+  }
 
   if (typeof requestAnimationFrame === 'function') {
     requestAnimationFrame(() => {
@@ -1288,15 +1298,21 @@ function syncVisibleModelsTabFromState(
       renderModelsRegistryTable(curProv);
     } else {
       const prevCount = currentProviderModels.length;
-      if (curProv) {
-        currentProviderModels = [];
-        currentModelsProviderName = curProv.name;
-      }
+      const prevProviderName = currentModelsProviderName;
+      currentProviderModels = [];
+      currentModelsProviderName = curProv ? curProv.name : '';
+      const shouldRenderEmpty =
+        !checkEmptyModelsMismatch ||
+        isModelsTableDirty ||
+        prevCount !== 0 ||
+        prevProviderName !== currentModelsProviderName;
       if (!checkEmptyModelsMismatch) {
         markModelsTableDirty();
+      }
+      if (prevCount !== 0 || !checkEmptyModelsMismatch) {
         updateFilterCounts();
-        applyModelsFilterAndRender(0);
-      } else if (isModelsTableDirty || prevCount !== 0 || currentModelsProviderName !== activeProviderName) {
+      }
+      if (shouldRenderEmpty) {
         applyModelsFilterAndRender(0);
       }
     }
@@ -2402,21 +2418,45 @@ export function toggleSortModels(col: string): void {
 export function changeModelsPage(delta: number): void {
   currentModelsPage += delta;
   markModelsTableDirty();
+  pendingModelsScrollReset = true;
   const container = typeof document !== 'undefined' ? document.getElementById('mgr-models-tbody') : null;
   if (container) container.scrollTop = 0;
   applyModelsFilterAndRender(0);
 }
 
+function createVirtualTableSpacer(): HTMLElement {
+  const el = document.createElement('div');
+  el.className = 'models-virtual-spacer';
+  el.setAttribute('aria-hidden', 'true');
+  return el;
+}
+
 function ensureVirtualTableSpacers(): void {
-  if (!virtualTableTopSpacer) {
-    virtualTableTopSpacer = document.createElement('div');
-    virtualTableTopSpacer.className = 'models-virtual-spacer';
-    virtualTableTopSpacer.setAttribute('aria-hidden', 'true');
+  if (!virtualTableTopSpacer) virtualTableTopSpacer = createVirtualTableSpacer();
+  if (!virtualTableMidSpacer) virtualTableMidSpacer = createVirtualTableSpacer();
+  if (!virtualTableBottomSpacer) virtualTableBottomSpacer = createVirtualTableSpacer();
+}
+
+function syncVirtualTableSpacerHeights(
+  startIdx: number,
+  endIdx: number,
+  total: number,
+  rowH: number,
+  editIdx: number
+): void {
+  if (editIdx === -1 || (editIdx >= startIdx && editIdx <= endIdx)) {
+    virtualTableTopSpacer!.style.height = `${startIdx * rowH}px`;
+    virtualTableBottomSpacer!.style.height = `${Math.max(0, (total - 1 - endIdx) * rowH)}px`;
+    return;
   }
-  if (!virtualTableBottomSpacer) {
-    virtualTableBottomSpacer = document.createElement('div');
-    virtualTableBottomSpacer.className = 'models-virtual-spacer';
-    virtualTableBottomSpacer.setAttribute('aria-hidden', 'true');
+  if (editIdx < startIdx) {
+    virtualTableTopSpacer!.style.height = `${editIdx * rowH}px`;
+    virtualTableMidSpacer!.style.height = `${Math.max(0, (startIdx - editIdx - 1) * rowH)}px`;
+    virtualTableBottomSpacer!.style.height = `${Math.max(0, (total - 1 - endIdx) * rowH)}px`;
+  } else {
+    virtualTableTopSpacer!.style.height = `${startIdx * rowH}px`;
+    virtualTableMidSpacer!.style.height = `${Math.max(0, (editIdx - endIdx - 1) * rowH)}px`;
+    virtualTableBottomSpacer!.style.height = `${Math.max(0, (total - 1 - editIdx) * rowH)}px`;
   }
 }
 
@@ -2426,9 +2466,24 @@ function renderModelsVirtualWindow(tbody: HTMLElement, force = false): void {
   const total = state.pageItems.length;
   if (total === 0) return;
 
-  // Avoid tearing down an inline-edited cell while user is typing inside a row
-  if (!force && tbody.querySelector('.model-cell-input')) {
-    return;
+  const activeEditInput = !force ? (tbody.querySelector('.model-cell-input') as HTMLElement | null) : null;
+  let editingRow: HTMLElement | null = null;
+  let editIdx = -1;
+  if (activeEditInput) {
+    editingRow = typeof activeEditInput.closest === 'function'
+      ? (activeEditInput.closest('.model-data-row') as HTMLElement | null)
+      : null;
+    const editingModelObj = editingRow ? rowModelObjMap.get(editingRow) : undefined;
+    editIdx = editingModelObj ? state.pageItems.indexOf(editingModelObj) : -1;
+    // Fallback to skipping teardown if the editing row cannot be updated incrementally in-place
+    if (
+      !editingRow ||
+      editIdx === -1 ||
+      typeof tbody.insertBefore !== 'function' ||
+      typeof tbody.removeChild !== 'function'
+    ) {
+      return;
+    }
   }
 
   const scrollTop = Math.max(0, tbody.scrollTop || 0);
@@ -2447,15 +2502,11 @@ function renderModelsVirtualWindow(tbody: HTMLElement, force = false): void {
   state.rangeStart = startIdx;
   state.rangeEnd = endIdx;
   ensureVirtualTableSpacers();
+  syncVirtualTableSpacerHeights(startIdx, endIdx, total, rowH, editIdx);
 
-  virtualTableTopSpacer!.style.height = `${startIdx * rowH}px`;
-  virtualTableBottomSpacer!.style.height = `${Math.max(0, (total - 1 - endIdx) * rowH)}px`;
-
-  const frag = document.createDocumentFragment();
-  frag.appendChild(virtualTableTopSpacer!);
   let firstRowEl: HTMLElement | null = null;
   const renderedRows: HTMLElement[] = [];
-  for (let i = startIdx; i <= endIdx; i++) {
+  const createRowForIndex = (i: number): HTMLElement => {
     const modelObj = state.pageItems[i];
     const isActive = isModelIdMatch(modelObj.id, state.activeModelId);
     const row = createModelRowElement(modelObj, isActive, state.startIndex + i);
@@ -2464,46 +2515,102 @@ function renderModelsVirtualWindow(tbody: HTMLElement, force = false): void {
     }
     if (!firstRowEl) firstRowEl = row;
     renderedRows.push(row);
-    frag.appendChild(row);
-  }
-  frag.appendChild(virtualTableBottomSpacer!);
+    return row;
+  };
 
-  let focusedModelId: string | null = null;
-  let focusedControlSelector: string | null = null;
-  const activeEl = typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
-  if (activeEl && typeof tbody.contains === 'function' && tbody.contains(activeEl)) {
-    const focusedRow = typeof activeEl.closest === 'function'
-      ? (activeEl.closest('.model-data-row') as HTMLElement | null)
-      : null;
-    if (focusedRow && focusedRow.dataset?.modelId) {
-      focusedModelId = focusedRow.dataset.modelId;
-      if (activeEl !== focusedRow) {
-        if (activeEl.classList?.contains('model-radio-btn')) {
-          focusedControlSelector = '.model-radio-btn';
-        } else if (activeEl.classList?.contains('model-reasoning-trigger')) {
-          focusedControlSelector = '.model-reasoning-trigger';
-        } else if (activeEl.classList?.contains('model-btn-trash')) {
-          focusedControlSelector = '.model-btn-trash';
+  if (editingRow && editIdx !== -1) {
+    if ((editIdx % 2) === 1) {
+      editingRow.classList.add('row-even');
+    } else {
+      editingRow.classList.remove('row-even');
+    }
+    renderedRows.push(editingRow);
+    if (!activeReasoningPickerEl || !editingRow.contains(activeReasoningPickerEl)) {
+      closeSharedReasoningMenu(false);
+    }
+
+    const beforeFrag = document.createDocumentFragment();
+    const afterFrag = document.createDocumentFragment();
+    beforeFrag.appendChild(virtualTableTopSpacer!);
+    if (editIdx < startIdx) {
+      afterFrag.appendChild(virtualTableMidSpacer!);
+      for (let i = startIdx; i <= endIdx; i++) {
+        afterFrag.appendChild(createRowForIndex(i));
+      }
+      afterFrag.appendChild(virtualTableBottomSpacer!);
+    } else if (editIdx > endIdx) {
+      for (let i = startIdx; i <= endIdx; i++) {
+        beforeFrag.appendChild(createRowForIndex(i));
+      }
+      beforeFrag.appendChild(virtualTableMidSpacer!);
+      afterFrag.appendChild(virtualTableBottomSpacer!);
+    } else {
+      for (let i = startIdx; i < editIdx; i++) {
+        beforeFrag.appendChild(createRowForIndex(i));
+      }
+      if (!firstRowEl && startIdx === editIdx) {
+        firstRowEl = editingRow;
+      }
+      for (let i = editIdx + 1; i <= endIdx; i++) {
+        afterFrag.appendChild(createRowForIndex(i));
+      }
+      afterFrag.appendChild(virtualTableBottomSpacer!);
+    }
+
+    // Keep editingRow stationary in tbody so active <input> never loses focus or selection
+    const existingChildren = Array.from(tbody.children || []);
+    for (const child of existingChildren) {
+      if (child !== editingRow) {
+        tbody.removeChild(child);
+      }
+    }
+    tbody.insertBefore(beforeFrag, editingRow);
+    tbody.appendChild(afterFrag);
+  } else {
+    const frag = document.createDocumentFragment();
+    frag.appendChild(virtualTableTopSpacer!);
+    for (let i = startIdx; i <= endIdx; i++) {
+      frag.appendChild(createRowForIndex(i));
+    }
+    frag.appendChild(virtualTableBottomSpacer!);
+
+    let focusedModelId: string | null = null;
+    let focusedControlSelector: string | null = null;
+    const activeEl = typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
+    if (activeEl && typeof tbody.contains === 'function' && tbody.contains(activeEl)) {
+      const focusedRow = typeof activeEl.closest === 'function'
+        ? (activeEl.closest('.model-data-row') as HTMLElement | null)
+        : null;
+      if (focusedRow && focusedRow.dataset?.modelId) {
+        focusedModelId = focusedRow.dataset.modelId;
+        if (activeEl !== focusedRow) {
+          if (activeEl.classList?.contains('model-radio-btn')) {
+            focusedControlSelector = '.model-radio-btn';
+          } else if (activeEl.classList?.contains('model-reasoning-trigger')) {
+            focusedControlSelector = '.model-reasoning-trigger';
+          } else if (activeEl.classList?.contains('model-btn-trash')) {
+            focusedControlSelector = '.model-btn-trash';
+          }
         }
       }
     }
-  }
 
-  closeSharedReasoningMenu(false);
-  tbody.innerHTML = '';
-  tbody.appendChild(frag);
+    closeSharedReasoningMenu(false);
+    tbody.innerHTML = '';
+    tbody.appendChild(frag);
 
-  if (focusedModelId) {
-    const targetRow = renderedRows.find(r => r.dataset?.modelId === focusedModelId) || null;
-    if (targetRow) {
-      const focusTarget = focusedControlSelector
-        ? ((targetRow.querySelector(focusedControlSelector) as HTMLElement | null) || targetRow)
-        : targetRow;
-      if (typeof focusTarget.focus === 'function') {
-        try {
-          focusTarget.focus({ preventScroll: true });
-        } catch (_) {
-          focusTarget.focus();
+    if (focusedModelId) {
+      const targetRow = renderedRows.find(r => r.dataset?.modelId === focusedModelId) || null;
+      if (targetRow) {
+        const focusTarget = focusedControlSelector
+          ? ((targetRow.querySelector(focusedControlSelector) as HTMLElement | null) || targetRow)
+          : targetRow;
+        if (typeof focusTarget.focus === 'function') {
+          try {
+            focusTarget.focus({ preventScroll: true });
+          } catch (_) {
+            focusTarget.focus();
+          }
         }
       }
     }
@@ -2511,8 +2618,7 @@ function renderModelsVirtualWindow(tbody: HTMLElement, force = false): void {
 
   if (firstRowEl && typeof firstRowEl.offsetHeight === 'number' && firstRowEl.offsetHeight > 0 && firstRowEl.offsetHeight !== state.rowHeight) {
     state.rowHeight = firstRowEl.offsetHeight;
-    virtualTableTopSpacer!.style.height = `${startIdx * state.rowHeight}px`;
-    virtualTableBottomSpacer!.style.height = `${Math.max(0, (total - 1 - endIdx) * state.rowHeight)}px`;
+    syncVirtualTableSpacerHeights(startIdx, endIdx, total, state.rowHeight, editIdx);
   }
 }
 
@@ -2524,12 +2630,17 @@ function bindVirtualModelsScroll(tbody: HTMLElement): void {
     if (!state) return;
     if (state.scrollRaf !== null) return;
     if (typeof requestAnimationFrame === 'function') {
-      state.scrollRaf = requestAnimationFrame(() => {
+      let syncExecuted = false;
+      const rafId = requestAnimationFrame(() => {
+        syncExecuted = true;
         if (virtualModelsTable) {
           virtualModelsTable.scrollRaf = null;
           renderModelsVirtualWindow(tbody, false);
         }
       });
+      if (!syncExecuted && virtualModelsTable) {
+        virtualModelsTable.scrollRaf = rafId;
+      }
     } else {
       renderModelsVirtualWindow(tbody, false);
     }
@@ -2680,10 +2791,15 @@ export function applyModelsFilterAndRender(delay = 0): void {
 
     const settings = getSettingsState();
     const activeModelId = (settings && settings.translateAiModel) || '';
+    const shouldResetScroll = pendingModelsScrollReset;
+    pendingModelsScrollReset = false;
     isModelsTableDirty = false;
     renderedActiveModelId = activeModelId;
     if (tbody) {
-      const prevScrollTop = tbody.scrollTop;
+      if (shouldResetScroll) {
+        tbody.scrollTop = 0;
+      }
+      const prevScrollTop = shouldResetScroll ? 0 : tbody.scrollTop;
       if (virtualModelsTable && virtualModelsTable.scrollRaf !== null && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(virtualModelsTable.scrollRaf);
       }
@@ -2806,6 +2922,7 @@ export function applyModelsFilterAndRender(delay = 0): void {
 
 export function createModelRowElement(modelObj: ModelObject, isActive: boolean, index = 0): HTMLElement {
   const row = document.createElement('div');
+  rowModelObjMap.set(row, modelObj);
   row.className = `model-data-row${isActive ? ' active-model-row' : ''}`;
   row.dataset.modelId = (modelObj.id || '').trim().toLowerCase();
   row.dataset.reasoning = modelObj.reasoning || 'None';
@@ -2879,7 +2996,7 @@ export function createModelRowElement(modelObj: ModelObject, isActive: boolean, 
     <div class="td-cell td-reasoning" role="cell">
       ${supportsReasoning ? `
         <div class="custom-select-container model-reasoning-picker${isReasoningActive ? ' reasoning-active' : ''}" data-reasoning="${escapeHTML(curReasoning)}">
-          <button type="button" class="custom-select-trigger model-reasoning-trigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-label="${escapeHTML(t('settings.thReasoning') || 'Reasoning')}">
+          <button type="button" class="custom-select-trigger model-reasoning-trigger" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="shared-model-reasoning-options" aria-label="${escapeHTML(t('settings.thReasoning') || 'Reasoning')}">
             <span class="custom-select-value">${escapeHTML(curReasoning)}</span>
             <svg class="custom-select-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polyline points="6 9 12 15 18 9"></polyline>
@@ -3247,6 +3364,7 @@ export function addManualModelRow(
   markModelsTableDirty();
   updateFilterCounts();
   if ((focus || !modelId) && typeof document !== 'undefined') {
+    pendingModelsScrollReset = true;
     const container = document.getElementById('mgr-models-tbody');
     if (container) container.scrollTop = 0;
   }
@@ -3537,12 +3655,14 @@ export async function saveActiveProviderModels(
 
 export function filterModelsTable(delay = 150): void {
   currentModelsPage = 1;
+  pendingModelsScrollReset = true;
   markModelsTableDirty();
   applyModelsFilterAndRender(delay);
 }
 
 export function filterModelsStatus(status: string, delay = 0): void {
   currentModelStatusFilter = status;
+  pendingModelsScrollReset = true;
   markModelsTableDirty();
   
   if (typeof document !== 'undefined') {

@@ -3840,6 +3840,7 @@ describe('translationProviders module', () => {
           fn({ key: 'End', preventDefault: () => {}, stopPropagation: () => {} })
         );
         expect(sharedMenu.scrollTop).toBeGreaterThan(100);
+        expect(trigger.getAttribute('aria-controls')).toBe('shared-model-reasoning-options');
         expect(trigger.getAttribute('aria-activedescendant')).toBe('shared-reasoning-opt-7');
 
         // Pressing Escape closes cleanly
@@ -3858,6 +3859,270 @@ describe('translationProviders module', () => {
         (globalThis as any).window.innerHeight = prevInnerH;
         (globalThis as any).window.innerWidth = prevInnerW;
       }
+    });
+
+    it('resets scrollTop when debounced filterModelsTable executes without jumping before debounce completes', () => {
+      vi.useFakeTimers();
+      makeEl('div', 'provider-manager-card');
+      makeEl('select', 'opt-translateAiProvider');
+      makeEl('select', 'opt-translateAiModel');
+      makeEl('div', 'models-placeholder-overlay');
+      makeEl('div', 'models-catalog-fields');
+      const searchInput = makeEl('input', 'mgr-models-search');
+      const tbody = makeEl('div', 'mgr-models-tbody');
+      tbody.clientHeight = 360;
+      tbody.scrollTop = 0;
+      tbody.appendChild = (child: any) => {
+        if (child && child.tagName === 'FRAGMENT' && Array.isArray(child.children)) {
+          tbody.children.push(...child.children);
+        } else {
+          tbody.children.push(child);
+        }
+        return child;
+      };
+      const origInnerHtmlDescriptor = Object.getOwnPropertyDescriptor(tbody, 'innerHTML');
+      Object.defineProperty(tbody, 'innerHTML', {
+        get: () => origInnerHtmlDescriptor?.get?.call(tbody) ?? tbody._innerHTML,
+        set: (v: string) => {
+          tbody.children = [];
+          origInnerHtmlDescriptor?.set?.call(tbody, v);
+        },
+        configurable: true,
+      });
+
+      const models = Array.from({ length: 200 }, (_, i) => ({
+        id: `openrouter/model-${i}`,
+        contextWindow: 128000,
+        reasoning: 'None',
+        supportsReasoning: false,
+        enabled: true
+      }));
+      setSettingsState({
+        translateAiProvider: 'OpenRouter',
+        translateAiModel: 'openrouter/model-0',
+        translateAiProviders: JSON.stringify([
+          { name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'k', useKeyring: false, models }
+        ])
+      });
+
+      try {
+        translationProviders.setPageSize('all');
+        renderModelsRegistryTable({ name: 'OpenRouter', models });
+        tbody.scrollTop = 5400;
+
+        searchInput.value = 'openrouter/model-1';
+        filterModelsTable(150);
+        // Should not jump scrollTop before the debounce executes
+        expect(tbody.scrollTop).toBe(5400);
+
+        vi.advanceTimersByTime(150);
+        expect(tbody.scrollTop).toBe(0);
+        const firstRendered = tbody.children.find((c: any) => c.classList?.contains('model-data-row'));
+        expect(firstRendered?.dataset?.modelId).toBe('openrouter/model-1');
+      } finally {
+        vi.useRealTimers();
+        translationProviders.setPageSize(20);
+      }
+    });
+
+    it('keeps an active inline-editing row stationary in #mgr-models-tbody while virtual scrolling across the catalog', () => {
+      makeEl('div', 'provider-manager-card');
+      makeEl('select', 'opt-translateAiProvider');
+      makeEl('select', 'opt-translateAiModel');
+      makeEl('div', 'models-placeholder-overlay');
+      makeEl('div', 'models-catalog-fields');
+      const tbody = makeEl('div', 'mgr-models-tbody');
+      tbody.clientHeight = 360;
+      tbody.scrollTop = 0;
+
+      const expandNode = (child: any): any[] =>
+        child && child.tagName === 'FRAGMENT' && Array.isArray(child.children) ? child.children : [child];
+      tbody.appendChild = (child: any) => {
+        tbody.children.push(...expandNode(child));
+        return child;
+      };
+      tbody.insertBefore = (newChild: any, refChild: any) => {
+        const nodes = expandNode(newChild);
+        const idx = tbody.children.indexOf(refChild);
+        if (idx === -1) {
+          tbody.children.push(...nodes);
+        } else {
+          tbody.children.splice(idx, 0, ...nodes);
+        }
+        return newChild;
+      };
+      tbody.removeChild = (child: any) => {
+        const idx = tbody.children.indexOf(child);
+        if (idx !== -1) tbody.children.splice(idx, 1);
+        return child;
+      };
+      const origInnerHtmlDescriptor = Object.getOwnPropertyDescriptor(tbody, 'innerHTML');
+      Object.defineProperty(tbody, 'innerHTML', {
+        get: () => origInnerHtmlDescriptor?.get?.call(tbody) ?? tbody._innerHTML,
+        set: (v: string) => {
+          tbody.children = [];
+          origInnerHtmlDescriptor?.set?.call(tbody, v);
+        },
+        configurable: true,
+      });
+
+      const prevCreateElement = (globalThis as any).document.createElement;
+      const prevRaf = (globalThis as any).requestAnimationFrame;
+      (globalThis as any).requestAnimationFrame = (cb: () => void) => {
+        cb();
+        return 1;
+      };
+      (globalThis as any).document.createElement = (tag: string) => {
+        const el = prevCreateElement(tag);
+        el.closest = (sel: string) => {
+          if (sel === '.model-data-row') return el._parentRow || (el.classList?.contains('model-data-row') ? el : null);
+          return null;
+        };
+        const origSetInnerHtml = Object.getOwnPropertyDescriptor(el, 'innerHTML')?.set;
+        Object.defineProperty(el, 'innerHTML', {
+          get: () => el._innerHTML,
+          set: (v: string) => {
+            origSetInnerHtml?.call(el, v);
+            if (v.includes('model-cell-input')) {
+              const inp = makeEl('input');
+              inp.className = 'model-cell-input model-id-input';
+              inp._parentRow = el;
+              inp.closest = (sel: string) => (sel === '.model-data-row' ? el : null);
+              el._cellInput = inp;
+            }
+          },
+          configurable: true
+        });
+        const origQuerySelector = el.querySelector;
+        el.querySelector = (s: string) => {
+          if (s === '.model-cell-input') return el._cellInput || null;
+          return origQuerySelector.call(el, s);
+        };
+        return el;
+      };
+
+      const originalTbodyQuerySelector = tbody.querySelector;
+      tbody.querySelector = (sel: string) => {
+        if (sel === '.model-cell-input') {
+          for (const child of tbody.children) {
+            const found = child.querySelector?.('.model-cell-input');
+            if (found) return found;
+          }
+          return null;
+        }
+        return originalTbodyQuerySelector.call(tbody, sel);
+      };
+
+      const models = Array.from({ length: 200 }, (_, i) => ({
+        id: `openrouter/model-${i}`,
+        contextWindow: 128000,
+        reasoning: 'None',
+        supportsReasoning: false,
+        enabled: true
+      }));
+      setSettingsState({
+        translateAiProvider: 'OpenRouter',
+        translateAiModel: 'openrouter/model-0',
+        translateAiProviders: JSON.stringify([
+          { name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'k', useKeyring: false, models }
+        ])
+      });
+
+      try {
+        translationProviders.setPageSize('all');
+        renderModelsRegistryTable({ name: 'OpenRouter', models });
+
+        // Add blank manual row at index 0 (contains .model-cell-input)
+        addManualModelRow('', 200000, 'None', false, false);
+        const editingRow = tbody.children.find((c: any) => c.querySelector?.('.model-cell-input'));
+        expect(editingRow).toBeTruthy();
+
+        // Scroll far below overscan window: editingRow stays stationary, target window rows mount, and spacer math holds
+        tbody.scrollTop = 4500;
+        (tbody.listeners.scroll || []).forEach((fn: any) => fn({ type: 'scroll' }));
+
+        expect(tbody.children.includes(editingRow)).toBe(true);
+        expect(tbody.children.some((c: any) => c.dataset?.modelId === 'openrouter/model-100')).toBe(true);
+        const spacers = tbody.children.filter((c: any) => c.classList?.contains('models-virtual-spacer'));
+        expect(spacers).toHaveLength(3);
+        const totalSpacerPx = spacers.reduce((sum: number, s: any) => sum + parseInt(s.style.height || '0', 10), 0);
+        const mountedRowCount = tbody.children.filter((c: any) => c.classList?.contains('model-data-row')).length;
+        expect(totalSpacerPx + mountedRowCount * 45).toBe(201 * 45);
+
+        // Scroll back to top: editingRow stays the same reference inside the top window
+        tbody.scrollTop = 0;
+        (tbody.listeners.scroll || []).forEach((fn: any) => fn({ type: 'scroll' }));
+        expect(tbody.children.find((c: any) => c.classList?.contains('model-data-row'))).toBe(editingRow);
+        expect(tbody.children.some((c: any) => c.dataset?.modelId === 'openrouter/model-5')).toBe(true);
+      } finally {
+        (globalThis as any).document.createElement = prevCreateElement;
+        (globalThis as any).requestAnimationFrame = prevRaf;
+        translationProviders.setPageSize(20);
+      }
+    });
+
+    it('clears stale models and updates #provider-models-count when switching to Models tab for an empty or missing provider', () => {
+      const settingsPanel = makeEl('section', 'panel-settings');
+      settingsPanel.classList.add('active');
+      const translationGroup = makeEl('div', 'group-translation');
+      translationGroup.classList.add('active');
+      makeEl('div', 'provider-manager-card');
+      makeEl('select', 'opt-translateAiProvider');
+      makeEl('select', 'opt-translateAiModel');
+      makeEl('div', 'models-placeholder-overlay');
+      makeEl('div', 'models-catalog-fields');
+      const countBadge = makeEl('span', 'provider-models-count');
+      makeEl('div', 'mgr-models-tbody');
+      makeEl('div', 'provider-tab-auto');
+      makeEl('div', 'provider-tab-providers');
+      makeEl('div', 'provider-tab-general');
+      const modelsTab = makeEl('div', 'provider-tab-models');
+      modelsTab.style.display = 'none';
+
+      setSettingsState({
+        translateAiProvider: 'OpenAI',
+        translateAiModel: 'gpt-4o',
+        translateAiProviders: JSON.stringify([
+          {
+            name: 'OpenAI',
+            baseUrl: 'https://api.openai.com/v1',
+            apiKey: 'k',
+            useKeyring: false,
+            models: [
+              { id: 'gpt-4o', contextWindow: 128000, enabled: true },
+              { id: 'gpt-4o-mini', contextWindow: 128000, enabled: true }
+            ]
+          },
+          {
+            name: 'EmptyProvider',
+            baseUrl: 'https://empty.example/v1',
+            apiKey: 'k',
+            useKeyring: false,
+            models: []
+          }
+        ])
+      });
+
+      renderModelsRegistryTable({
+        name: 'OpenAI',
+        models: [
+          { id: 'gpt-4o', contextWindow: 128000, enabled: true },
+          { id: 'gpt-4o-mini', contextWindow: 128000, enabled: true }
+        ]
+      });
+      expect(countBadge.textContent).toBe('2');
+
+      // Mutate active provider directly to EmptyProvider and switch to Models tab
+      getSettingsState().translateAiProvider = 'EmptyProvider';
+      switchProviderTab('models');
+      expect(translationProviders.getModels()).toHaveLength(0);
+      expect(countBadge.textContent).toBe('0');
+
+      // Also guard against a dangling provider name not present in translateAiProviders
+      getSettingsState().translateAiProvider = 'DeletedProvider';
+      switchProviderTab('models');
+      expect(translationProviders.getModels()).toHaveLength(0);
+      expect(countBadge.textContent).toBe('0');
     });
   });
 });
