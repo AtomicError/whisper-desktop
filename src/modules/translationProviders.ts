@@ -2118,6 +2118,7 @@ export function changeModelsPageSize(newSize: any): void {
     if (typeof localStorage !== 'undefined') localStorage.setItem('whisper_models_page_size', String(currentModelsPageSize));
   }
   currentModelsPage = 1;
+  pendingModelsScrollReset = true;
   markModelsTableDirty();
   applyModelsFilterAndRender(0);
 }
@@ -2411,6 +2412,7 @@ export function toggleSortModels(col: string): void {
     currentModelsSortDir = (col === 'id') ? 'asc' : 'desc';
   }
   currentModelsPage = 1;
+  pendingModelsScrollReset = true;
   markModelsTableDirty();
   applyModelsFilterAndRender(0);
 }

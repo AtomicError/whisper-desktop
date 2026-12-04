@@ -32,6 +32,7 @@ import {
   syncActiveModelSelectionUI,
   addManualModelRow,
   changeModelsPage,
+  changeModelsPageSize,
   toggleSortModels,
   filterModelsTable,
   type ModelObject
@@ -4123,6 +4124,71 @@ describe('translationProviders module', () => {
       switchProviderTab('models');
       expect(translationProviders.getModels()).toHaveLength(0);
       expect(countBadge.textContent).toBe('0');
+    });
+
+    it('resets scrollTop when changeModelsPageSize or toggleSortModels re-renders a virtualized table', () => {
+      makeEl('div', 'provider-manager-card');
+      makeEl('select', 'opt-translateAiProvider');
+      makeEl('select', 'opt-translateAiModel');
+      makeEl('div', 'models-placeholder-overlay');
+      makeEl('div', 'models-catalog-fields');
+      const tbody = makeEl('div', 'mgr-models-tbody');
+      tbody.clientHeight = 360;
+      tbody.scrollTop = 0;
+      tbody.appendChild = (child: any) => {
+        if (child && child.tagName === 'FRAGMENT' && Array.isArray(child.children)) {
+          tbody.children.push(...child.children);
+        } else {
+          tbody.children.push(child);
+        }
+        return child;
+      };
+      const origInnerHtmlDescriptor = Object.getOwnPropertyDescriptor(tbody, 'innerHTML');
+      Object.defineProperty(tbody, 'innerHTML', {
+        get: () => origInnerHtmlDescriptor?.get?.call(tbody) ?? tbody._innerHTML,
+        set: (v: string) => {
+          tbody.children = [];
+          origInnerHtmlDescriptor?.set?.call(tbody, v);
+        },
+        configurable: true,
+      });
+
+      const models = Array.from({ length: 200 }, (_, i) => ({
+        id: `openrouter/model-${String(i).padStart(3, '0')}`,
+        contextWindow: 128000,
+        reasoning: 'None',
+        supportsReasoning: false,
+        enabled: true
+      }));
+      setSettingsState({
+        translateAiProvider: 'OpenRouter',
+        translateAiModel: 'openrouter/model-000',
+        translateAiProviders: JSON.stringify([
+          { name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'k', useKeyring: false, models }
+        ])
+      });
+
+      try {
+        translationProviders.setPageSize('all');
+        renderModelsRegistryTable({ name: 'OpenRouter', models });
+
+        // 1. Shrinking page size after scrolling down resets scrollTop and mounts row 0
+        tbody.scrollTop = 5400;
+        changeModelsPageSize('100');
+        expect(tbody.scrollTop).toBe(0);
+        const firstAfterResize = tbody.children.find((c: any) => c.classList?.contains('model-data-row'));
+        expect(firstAfterResize?.dataset?.modelId).toBe('openrouter/model-000');
+
+        // 2. Sorting after scrolling down resets scrollTop and mounts the first sorted row
+        tbody.scrollTop = 3600;
+        toggleSortModels('id'); // asc
+        toggleSortModels('id'); // desc
+        expect(tbody.scrollTop).toBe(0);
+        const firstAfterSort = tbody.children.find((c: any) => c.classList?.contains('model-data-row'));
+        expect(firstAfterSort?.dataset?.modelId).toBe('openrouter/model-199');
+      } finally {
+        translationProviders.setPageSize(20);
+      }
     });
   });
 });
