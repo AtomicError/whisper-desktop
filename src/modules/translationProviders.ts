@@ -219,7 +219,15 @@ let providerModalCloseTimer: ReturnType<typeof setTimeout> | null = null;
 let isSavingProviderConfig = false;
 let isDeletingProvider = false;
 let isModelsTableDirty = true;
+let modelsTableLayoutSeq = 0;
 let renderedActiveModelId = '';
+
+function markModelsTableDirty(bumpLayout = true): void {
+  isModelsTableDirty = true;
+  if (bumpLayout) {
+    modelsTableLayoutSeq++;
+  }
+}
 
 function isModelsTableViewVisible(): boolean {
   if (typeof document === 'undefined') return false;
@@ -387,15 +395,37 @@ function positionSharedReasoningMenu(triggerEl: HTMLElement): void {
   }
 }
 
-function setSharedReasoningFocus(idx: number): void {
+function setSharedReasoningFocus(idx: number, shouldScroll = true): void {
   if (!sharedReasoningMenuEl) return;
   const optEls = Array.from(sharedReasoningMenuEl.querySelectorAll('.custom-select-option')) as HTMLElement[];
   optEls.forEach(el => el.classList.remove('focused'));
   if (idx >= 0 && idx < optEls.length) {
     sharedReasoningFocusedIdx = idx;
-    optEls[idx].classList.add('focused');
-    if (activeReasoningTriggerEl && optEls[idx].id) {
-      activeReasoningTriggerEl.setAttribute('aria-activedescendant', optEls[idx].id);
+    const targetOpt = optEls[idx];
+    targetOpt.classList.add('focused');
+    if (shouldScroll) {
+      if (
+        typeof sharedReasoningMenuEl.scrollTop === 'number' &&
+        typeof sharedReasoningMenuEl.clientHeight === 'number' &&
+        typeof targetOpt.offsetTop === 'number' &&
+        typeof targetOpt.offsetHeight === 'number' &&
+        sharedReasoningMenuEl.clientHeight > 0
+      ) {
+        const optTop = targetOpt.offsetTop;
+        const optBottom = optTop + targetOpt.offsetHeight;
+        const viewTop = sharedReasoningMenuEl.scrollTop;
+        const viewBottom = viewTop + sharedReasoningMenuEl.clientHeight;
+        if (optTop - 4 < viewTop) {
+          sharedReasoningMenuEl.scrollTop = Math.max(0, optTop - 4);
+        } else if (optBottom + 4 > viewBottom) {
+          sharedReasoningMenuEl.scrollTop = Math.max(0, optBottom + 4 - sharedReasoningMenuEl.clientHeight);
+        }
+      } else if (typeof targetOpt.scrollIntoView === 'function') {
+        targetOpt.scrollIntoView({ block: 'nearest' });
+      }
+    }
+    if (activeReasoningTriggerEl && targetOpt.id) {
+      activeReasoningTriggerEl.setAttribute('aria-activedescendant', targetOpt.id);
     }
   } else {
     sharedReasoningFocusedIdx = -1;
@@ -447,7 +477,7 @@ function ensureSharedReasoningMenu(): HTMLElement | null {
     if (!optEl || optEl.dataset.index === undefined) return;
     const idx = Number(optEl.dataset.index);
     if (Number.isFinite(idx) && idx !== sharedReasoningFocusedIdx) {
-      setSharedReasoningFocus(idx);
+      setSharedReasoningFocus(idx, false);
     }
   });
 
@@ -701,13 +731,19 @@ export function syncProviderModelsFromSettings(): void {
   if (!provider) {
     currentProviderModels = [];
     currentModelsProviderName = '';
-    isModelsTableDirty = true;
+    markModelsTableDirty();
+    if (typeof document !== 'undefined') {
+      updateFilterCounts();
+      if (isModelsTableViewVisible()) {
+        applyModelsFilterAndRender(0);
+      }
+    }
     return;
   }
 
   currentProviderModels = buildLiveModelsForProvider(provider);
   currentModelsProviderName = '';
-  isModelsTableDirty = true;
+  markModelsTableDirty();
 
   if (typeof document !== 'undefined') {
     const modelSelect = document.getElementById('opt-translateAiModel') as HTMLSelectElement | null;
@@ -715,14 +751,10 @@ export function syncProviderModelsFromSettings(): void {
       syncProviderModelDropdownOptions(modelSelect, provider.models || [], settingsState);
       syncProviderCustomSelects();
     }
-    const settingsPanel = document.getElementById('panel-settings');
-    const modelsTab = document.getElementById('provider-tab-models');
-    if (
-      settingsPanel?.classList?.contains('active') &&
-      modelsTab &&
-      modelsTab.style.display !== 'none'
-    ) {
+    if (isModelsTableViewVisible()) {
       renderModelsRegistryTable(provider);
+    } else {
+      updateFilterCounts();
     }
   }
 }
@@ -1076,7 +1108,7 @@ export function onProviderChanged(keepCurrentTab: boolean | string = false, skip
     } else {
       currentProviderModels = buildLiveModelsForProvider(provider);
       currentModelsProviderName = '';
-      isModelsTableDirty = true;
+      markModelsTableDirty();
       updateFilterCounts();
     }
   } else {
@@ -1239,6 +1271,45 @@ export async function togglePasswordVisibility(inputId: string, btn: HTMLElement
   }
 }
 
+function syncVisibleModelsTabFromState(
+  settingsState: SettingsState | null,
+  checkEmptyModelsMismatch: boolean
+): void {
+  const activeProviderName = settingsState?.translateAiProvider || '';
+  if (
+    settingsState &&
+    activeProviderName &&
+    (currentModelsProviderName !== activeProviderName ||
+      (checkEmptyModelsMismatch && currentProviderModels.length === 0))
+  ) {
+    const providers = readProvidersSafe(settingsState);
+    const curProv = providers.find((p: ProviderConfig) => p.name === activeProviderName);
+    if (curProv && curProv.models && curProv.models.length > 0) {
+      renderModelsRegistryTable(curProv);
+    } else {
+      const prevCount = currentProviderModels.length;
+      if (curProv) {
+        currentProviderModels = [];
+        currentModelsProviderName = curProv.name;
+      }
+      if (!checkEmptyModelsMismatch) {
+        markModelsTableDirty();
+        updateFilterCounts();
+        applyModelsFilterAndRender(0);
+      } else if (isModelsTableDirty || prevCount !== 0 || currentModelsProviderName !== activeProviderName) {
+        applyModelsFilterAndRender(0);
+      }
+    }
+  } else if (isModelsTableDirty) {
+    applyModelsFilterAndRender(0);
+  } else {
+    const activeModelId = (settingsState && settingsState.translateAiModel) || '';
+    if (activeModelId !== renderedActiveModelId) {
+      applyActiveModelRowHighlights(activeModelId);
+    }
+  }
+}
+
 export function switchProviderTab(tab: string): void {
   closeSharedReasoningMenu(false);
   if (window.customSelectsMap) {
@@ -1282,36 +1353,8 @@ export function switchProviderTab(tab: string): void {
   } else {
     if (btnMod) { btnMod.classList.add('active'); btnMod.setAttribute('aria-selected', 'true'); }
     if (divMod) { divMod.style.display = 'block'; }
-    
-    const settingsState = getSettingsState();
-    const activeProviderName = settingsState?.translateAiProvider || '';
-    if (
-      settingsState &&
-      activeProviderName &&
-      (currentModelsProviderName !== activeProviderName || currentProviderModels.length === 0)
-    ) {
-      const providers = readProvidersSafe(settingsState);
-      const curProv = providers.find((p: any) => p.name === activeProviderName);
-      if (curProv && curProv.models && curProv.models.length > 0) {
-        renderModelsRegistryTable(curProv);
-      } else {
-        const prevCount = currentProviderModels.length;
-        if (curProv) {
-          currentProviderModels = [];
-          currentModelsProviderName = curProv.name;
-        }
-        if (isModelsTableDirty || prevCount !== 0 || currentModelsProviderName !== activeProviderName) {
-          applyModelsFilterAndRender(0);
-        }
-      }
-    } else if (isModelsTableDirty) {
-      applyModelsFilterAndRender(0);
-    } else {
-      const activeModelId = (settingsState && settingsState.translateAiModel) || '';
-      if (activeModelId !== renderedActiveModelId) {
-        applyActiveModelRowHighlights(activeModelId);
-      }
-    }
+
+    syncVisibleModelsTabFromState(getSettingsState(), true);
   }
 }
 
@@ -2059,7 +2102,7 @@ export function changeModelsPageSize(newSize: any): void {
     if (typeof localStorage !== 'undefined') localStorage.setItem('whisper_models_page_size', String(currentModelsPageSize));
   }
   currentModelsPage = 1;
-  isModelsTableDirty = true;
+  markModelsTableDirty();
   applyModelsFilterAndRender(0);
 }
 
@@ -2183,7 +2226,7 @@ export function renderModelsRegistryTable(provider: ProviderConfig): void {
   currentModelsPage = 1;
   currentModelsSortCol = null;
   currentModelsSortDir = 'none';
-  isModelsTableDirty = true;
+  markModelsTableDirty();
   updateFilterCounts();
   applyModelsFilterAndRender(0);
 }
@@ -2195,7 +2238,7 @@ function applyActiveModelRowHighlights(modelId: string): void {
     virtualModelsTable.activeModelId = modelId;
   }
   if (currentModelsSortCol === 'active') {
-    isModelsTableDirty = true;
+    markModelsTableDirty();
     if (isModelsTableViewVisible()) {
       applyModelsFilterAndRender(0);
     }
@@ -2207,8 +2250,7 @@ function applyActiveModelRowHighlights(modelId: string): void {
 
   const rows = tbody.querySelectorAll('.model-data-row') as NodeListOf<HTMLElement>;
   rows.forEach(row => {
-    const rowModelId = (row.dataset.modelId || '').toLowerCase();
-    const isNowActive = rowModelId === modelId.toLowerCase();
+    const isNowActive = isModelIdMatch(row.dataset.modelId, modelId);
     const wasActive = row.classList.contains('active-model-row');
 
     if (isNowActive && !wasActive) {
@@ -2294,23 +2336,7 @@ export function syncTranslationSettingsViewIfVisible(): void {
 
   const modelsTab = document.getElementById('provider-tab-models');
   if (modelsTab && modelsTab.style.display !== 'none' && activeName) {
-    if (currentModelsProviderName !== activeName) {
-      const providers = readProvidersSafe(settingsState);
-      const curProv = providers.find((p: ProviderConfig) => p.name === activeName);
-      if (curProv && curProv.models && curProv.models.length > 0) {
-        renderModelsRegistryTable(curProv);
-      } else {
-        if (curProv) {
-          currentProviderModels = [];
-          currentModelsProviderName = curProv.name;
-        }
-        isModelsTableDirty = true;
-        updateFilterCounts();
-        applyModelsFilterAndRender(0);
-      }
-    } else if (isModelsTableDirty) {
-      applyModelsFilterAndRender(0);
-    }
+    syncVisibleModelsTabFromState(settingsState, false);
   }
 }
 
@@ -2321,6 +2347,7 @@ export async function setActiveModelFromTable(modelId: string): Promise<void> {
   if (prevActiveModelId === modelId) return;
 
   const wasTableDirty = isModelsTableDirty;
+  const layoutSeqBefore = modelsTableLayoutSeq;
   if (settingsState) {
     settingsState.translateAiModel = modelId;
     markProviderModelsCatalogEdited(settingsState.translateAiProvider);
@@ -2339,7 +2366,13 @@ export async function setActiveModelFromTable(modelId: string): Promise<void> {
   }
 
   applyActiveModelRowHighlights(modelId);
-  if (!wasTableDirty && isModelsTableViewVisible() && currentModelsSortCol !== 'active') {
+  if (
+    !wasTableDirty &&
+    modelsTableLayoutSeq === layoutSeqBefore &&
+    isModelsTableViewVisible() &&
+    currentModelsSortCol !== 'active' &&
+    (!settingsState || settingsState.translateAiModel === modelId)
+  ) {
     isModelsTableDirty = false;
   }
 }
@@ -2362,16 +2395,16 @@ export function toggleSortModels(col: string): void {
     currentModelsSortDir = (col === 'id') ? 'asc' : 'desc';
   }
   currentModelsPage = 1;
-  isModelsTableDirty = true;
+  markModelsTableDirty();
   applyModelsFilterAndRender(0);
 }
 
 export function changeModelsPage(delta: number): void {
   currentModelsPage += delta;
-  isModelsTableDirty = true;
-  applyModelsFilterAndRender(0);
-  const container = document.getElementById('mgr-models-tbody');
+  markModelsTableDirty();
+  const container = typeof document !== 'undefined' ? document.getElementById('mgr-models-tbody') : null;
   if (container) container.scrollTop = 0;
+  applyModelsFilterAndRender(0);
 }
 
 function ensureVirtualTableSpacers(): void {
@@ -2508,7 +2541,7 @@ export function applyModelsFilterAndRender(delay = 0): void {
   const execute = () => {
     if (typeof document === 'undefined') return;
     if (!isModelsTableViewVisible()) {
-      isModelsTableDirty = true;
+      markModelsTableDirty();
       return;
     }
     const searchEl = document.getElementById('mgr-models-search') as HTMLInputElement | null;
@@ -2907,7 +2940,7 @@ export function createModelRowElement(modelObj: ModelObject, isActive: boolean, 
       if (idx !== -1) {
         currentProviderModels.splice(idx, 1);
       }
-      isModelsTableDirty = true;
+      markModelsTableDirty();
       updateFilterCounts();
       saveActiveProviderModelsDebounced();
       applyModelsFilterAndRender(0);
@@ -2958,7 +2991,7 @@ export function createModelRowElement(modelObj: ModelObject, isActive: boolean, 
       updateFilterCounts();
       saveActiveProviderModelsDebounced();
       if (currentModelStatusFilter === 'reasoning') {
-        isModelsTableDirty = true;
+        markModelsTableDirty();
         applyModelsFilterAndRender(0);
       }
     });
@@ -3206,8 +3239,17 @@ export function addManualModelRow(
   }
   currentModelsPage = 1;
   currentModelStatusFilter = 'all';
-  isModelsTableDirty = true;
+  if (!modelId) {
+    // Ensure a newly added blank draft row stays at index 0 rather than getting sorted away
+    currentModelsSortCol = null;
+    currentModelsSortDir = 'none';
+  }
+  markModelsTableDirty();
   updateFilterCounts();
+  if ((focus || !modelId) && typeof document !== 'undefined') {
+    const container = document.getElementById('mgr-models-tbody');
+    if (container) container.scrollTop = 0;
+  }
   applyModelsFilterAndRender(0);
   
   if (focus && typeof document !== 'undefined') {
@@ -3416,7 +3458,7 @@ export async function fetchActiveProviderModels(): Promise<void> {
       currentModelsPage = 1;
       currentModelsSortCol = null;
       currentModelsSortDir = 'none';
-      isModelsTableDirty = true;
+      markModelsTableDirty();
       updateFilterCounts();
       await saveActiveProviderModels(true, false, providerName);
       persistedForTarget = true;
@@ -3485,23 +3527,23 @@ export async function saveActiveProviderModels(
       window.translationStudioController.refreshModelOptions();
     }
     if (!skipTableRender) {
-      isModelsTableDirty = true;
+      markModelsTableDirty();
       applyModelsFilterAndRender(0);
     } else {
-      isModelsTableDirty = true;
+      markModelsTableDirty(false);
     }
   }
 }
 
 export function filterModelsTable(delay = 150): void {
   currentModelsPage = 1;
-  isModelsTableDirty = true;
+  markModelsTableDirty();
   applyModelsFilterAndRender(delay);
 }
 
 export function filterModelsStatus(status: string, delay = 0): void {
   currentModelStatusFilter = status;
-  isModelsTableDirty = true;
+  markModelsTableDirty();
   
   if (typeof document !== 'undefined') {
     const pillsContainer = document.getElementById('models-filter-pills') || document.querySelector('.models-filter-pills');
@@ -3743,8 +3785,6 @@ export function setupTranslationEventListeners(): void {
         clearModelsSearch();
       }
       addManualModelRow("", 200000, "None", false, true);
-      const container = document.getElementById('mgr-models-tbody');
-      if (container) container.scrollTop = 0;
     });
   }
 }
