@@ -744,12 +744,13 @@
                   <div class="setting-card" data-search-tags="-bo --best-of">
                     <div class="setting-info">
                       <div class="setting-label-row">
-                        <span class="setting-title" data-i18n="settings.bestOfTitle">Best Candidates Count</span>
+                        <span class="setting-title" data-i18n="settings.bestOfTitle">Candidate Variations (Best Of)</span>
                       </div>
-                      <div class="setting-desc"><span data-i18n="settings.bestOfDesc">Number of candidate sequences sampled during decoding.</span>
+                      <div class="setting-desc"><span data-i18n="settings.bestOfDesc">Number of candidate sequences sampled when temperature is above 0 (including fallback retries).</span>
                         <div class="setting-desc-points" data-i18n-html="settings.bestOfPoints">
                           <span class="setting-desc-point"><strong>Default:</strong> <code>2</code></span>
-                          <span class="setting-desc-point"><strong>Recommendation:</strong> Higher (<code>6–8</code>) boosts accuracy; lower (<code>1–2</code>) runs faster.</span>
+                          <span class="setting-desc-point"><strong>Pure Greedy / Max Speed:</strong> Set to <code>1</code> alongside <code>Beam Search = 1</code> to avoid extra decoder memory and multi-candidate fallback sampling.</span>
+                          <span class="setting-desc-point"><strong>Recommendation:</strong> Higher (<code>6–8</code>) helps when temperature fallback triggers; lower (<code>1–2</code>) runs faster.</span>
                         </div>
                       </div>
                     </div>
@@ -765,12 +766,13 @@
                   <div class="setting-card" data-search-tags="-bs --beam-size">
                     <div class="setting-info">
                       <div class="setting-label-row">
-                        <span class="setting-title" data-i18n="settings.beamSizeTitle">Beam Search Size</span>
+                        <span class="setting-title" data-i18n="settings.beamSizeTitle">Beam Search (Candidate Paths)</span>
                       </div>
-                      <div class="setting-desc"><span data-i18n="settings.beamSizeDesc">Exploration beam width for finding optimal word sequences.</span>
+                      <div class="setting-desc"><span data-i18n="settings.beamSizeDesc">Number of sentence paths evaluated simultaneously to find the most accurate transcript.</span>
                         <div class="setting-desc-points" data-i18n-html="settings.beamSizePoints">
-                          <span class="setting-desc-point"><strong>Default:</strong> <code>2</code></span>
-                          <span class="setting-desc-point"><strong>Trade-off:</strong> Higher values reduce word errors and hallucinations, but increase transcription time.</span>
+                          <span class="setting-desc-point"><strong>Default:</strong> <code>2</code> (Beam Search)</span>
+                          <span class="setting-desc-point"><strong>Greedy Decoding:</strong> Set to <code>1</code> to switch off Beam Search and use single-path greedy decoding.</span>
+                          <span class="setting-desc-point"><strong>Trade-off:</strong> Values above <code>1</code> reduce word errors and hallucinations, but increase transcription time.</span>
                         </div>
                       </div>
                     </div>
@@ -873,9 +875,9 @@
                       <div class="setting-label-row">
                         <span class="setting-title" data-i18n="settings.temperatureTitle">Sampling Temperature</span>
                       </div>
-                      <div class="setting-desc"><span data-i18n="settings.temperatureDesc">Controls decoding randomness and exploration.</span>
+                      <div class="setting-desc"><span data-i18n="settings.temperatureDesc">Initial decoding randomness (0.0 = deterministic, non-random decoding).</span>
                         <div class="setting-desc-points" data-i18n-html="settings.temperaturePoints">
-                          <span class="setting-desc-point"><strong>Default:</strong> <code>0</code> (deterministic greedy decoding &mdash; highest precision)</span>
+                          <span class="setting-desc-point"><strong>Default:</strong> <code>0</code> (deterministic decoding &mdash; highest accuracy and consistency; uses Beam Search when <code>Beam Search &gt; 1</code>, or Greedy when <code>Beam Search = 1</code>)</span>
                           <span class="setting-desc-point"><strong>When to change:</strong> Set to <code>0.2–0.4</code> only if the model gets stuck in repetition loops.</span>
                         </div>
                       </div>
@@ -890,7 +892,7 @@
                       <div class="setting-label-row">
                         <span class="setting-title" data-i18n="settings.tempIncTitle">Temperature Increment</span>
                       </div>
-                      <div class="setting-desc"><span data-i18n="settings.tempIncDesc">Step size to increase temperature on each fallback retry.</span>
+                      <div class="setting-desc"><span data-i18n="settings.tempIncDesc">Step size used to increment temperature when fallback decoding triggers.</span>
                         <div class="setting-desc-points" data-i18n-html="settings.tempIncPoints">
                           <span class="setting-desc-point"><strong>Default:</strong> <code>0.2</code></span>
                           <span class="setting-desc-point"><strong>Retry sequence:</strong> Automatically retries at <code>0.2</code>, <code>0.4</code>, <code>0.6</code>, up to <code>1.0</code>.</span>
@@ -906,9 +908,9 @@
                   <div class="setting-card" data-search-tags="-nf --no-fallback">
                     <div class="setting-info">
                       <div class="setting-label-row">
-                        <span class="setting-title" data-i18n="settings.noFallbackTitle">Disable Temperature Fallback</span>
+                        <span class="setting-title" data-i18n="settings.noFallbackTitle">Single-Pass Only (Skip Retry Fallback)</span>
                       </div>
-                      <div class="setting-desc"><span data-i18n="settings.noFallbackDesc">Skips retry passes with higher temperatures and accepts the first greedy pass.</span>
+                      <div class="setting-desc"><span data-i18n="settings.noFallbackDesc">Skips retry passes when speech is unclear, significantly speeding up transcription.</span>
                         <div class="setting-desc-points" data-i18n-html="settings.noFallbackPoints">
                           <span class="setting-desc-point"><strong>Benefit:</strong> 30–50% faster processing on difficult or noisy files.</span>
                           <span class="setting-desc-point"><strong>Trade-off:</strong> Skips error recovery if speech is unclear.</span>
